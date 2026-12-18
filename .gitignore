@@ -1,44 +1,17 @@
-# Gradle files
+# Build
 .gradle/
 build/
-.kotlin/
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
 *.apk
-output-metadata.json
-
-# IntelliJ
-*.iml
+*.aab
+local.properties
 .idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
+*.iml
+captures/
 
-# Keystore files
-*.jks
-*.keystore
-
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
-
-# Vails Android & signing
+# JANGAN PERNAH di-commit: kunci & kredensial
 *.jks
 *.keystore
 keystore.properties
-local.properties
-.gradle/
-build/
-*.iml
+*.pem
+*.p12
+secrets.properties

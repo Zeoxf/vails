@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hanya subfolder tertentu yang boleh dibagikan lewat FileProvider. -->
+<paths>
+    <cache-path name="apk" path="apk/" />
+    <cache-path name="shared" path="shared/" />
+    <files-path name="packs" path="packs/" />
+    <files-path name="downloads_internal" path="downloads/" />
+    <external-files-path name="downloads" path="Download/" />
+</paths>
