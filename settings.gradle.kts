@@ -14,10 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "vails"
-
-include(":core")
-include(":shared-contract")
-include(":features:converter")
-include(":features:editor")
-include(":features:art")
+rootProject.name = "Vails"
+include(":app")

@@ -1,0 +1,17 @@
+package com.vails.features.art
+
+import android.content.Context
+import com.vails.contract.ModuleEntry
+import com.vails.contract.ModuleId
+import com.vails.contract.ModulePayload
+import com.vails.contract.ModuleResult
+
+/** Placeholder. Dimuat ModuleRouter lewat nama kelas (konstruktor tanpa argumen). */
+class ArtEntry : ModuleEntry {
+    override val moduleId: ModuleId = ModuleId.ART
+
+    override fun execute(context: Context, payload: ModulePayload): ModuleResult =
+        ModuleResult.Success(
+            "Art (placeholder) — aksi '${payload.action}', ${payload.inputUris.size} berkas"
+        )
+}

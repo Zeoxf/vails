@@ -1,17 +1,12 @@
-# Build
 .gradle/
 build/
-*.apk
-*.aab
 local.properties
 .idea/
 *.iml
-captures/
-
-# JANGAN PERNAH di-commit: kunci & kredensial
+*.apk
+*.aab
+# JANGAN PERNAH di-commit
 *.jks
 *.keystore
 keystore.properties
-*.pem
-*.p12
 secrets.properties

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vails</string>
+    <string name="home_title">Vails</string>
+    <string name="home_subtitle">Open-source modular media suite</string>
+    <string name="nav_viewer">Viewer</string>
+    <string name="nav_downloader">Downloader</string>
+    <string name="nav_converter">Converter</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_art">Art</string>
+</resources>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/vails_background"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/home_title"
+            android:textColor="@color/vails_on_background"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            android:text="@string/home_subtitle"
+            android:textColor="@color/vails_muted"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnViewer"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/nav_viewer" />
+
+        <Button
+            android:id="@+id/btnDownloader"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/nav_downloader" />
+
+        <Button
+            android:id="@+id/btnConverter"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/nav_converter" />
+
+        <Button
+            android:id="@+id/btnEditor"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/nav_editor" />
+
+        <Button
+            android:id="@+id/btnArt"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/nav_art" />
+    </LinearLayout>
+</ScrollView>
