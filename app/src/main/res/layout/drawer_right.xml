@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawer kanan: Settings, Package Manager, Termux Bridge, About. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_drawer_right"
+    android:clickable="true"
+    android:elevation="16dp"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="20dp">
+
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_vmark_tile"
+            android:importantForAccessibility="no"
+            android:padding="7dp"
+            android:src="@drawable/ic_vails_v_mark" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Vails.Text.RowTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/drawer_right_title"
+                android:textSize="18sp" />
+
+            <TextView
+                style="@style/Vails.Text.RowSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/drawer_right_sub" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@drawable/bg_divider" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <!-- Settings (expandable) -->
+            <LinearLayout
+                android:id="@+id/rowSettings"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_settings" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_settings" />
+
+                    <TextView
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_settings_sub" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/imgSettingsChevron"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_chevron_right"
+                    android:tint="@color/vails_muted" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/settingsGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <Switch
+                    android:id="@+id/swSplit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/switch_split"
+                    android:textColor="@color/vails_on_background"
+                    android:textSize="14sp" />
+
+                <TextView
+                    style="@style/Vails.Text.RowSub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:singleLine="false"
+                    android:text="@string/settings_split_hint" />
+            </LinearLayout>
+
+            <!-- Package Manager -->
+            <LinearLayout
+                android:id="@+id/rowPackage"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_package" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_package" />
+
+                    <TextView
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_package_sub" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Termux Bridge -->
+            <LinearLayout
+                android:id="@+id/rowBridge"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_bridge" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_bridge" />
+
+                    <TextView
+                        android:id="@+id/tvBridgeRight"
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- About -->
+            <LinearLayout
+                android:id="@+id/rowAbout"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_info" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_about" />
+
+                    <TextView
+                        android:id="@+id/tvAboutVersion"
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

@@ -3,6 +3,7 @@ package com.vails.core.viewer
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.AdapterView
@@ -67,6 +68,9 @@ class ViewerScreen : Activity() {
         }
         root.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+
+        // Dibuka dari modul lain lewat ModuleRouter dengan satu berkas: tampilkan langsung.
+        if (savedInstanceState == null) intent?.data?.let { openUri(it) }
     }
 
     override fun onResume() {
@@ -131,6 +135,17 @@ class ViewerScreen : Activity() {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, "Tidak ada aplikasi untuk membuka ${item.kind.label.lowercase()} ini", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openUri(uri: Uri) {
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, contentResolver.getType(uri) ?: "*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "Tidak ada aplikasi untuk membuka berkas ini", Toast.LENGTH_SHORT).show()
         }
     }
 

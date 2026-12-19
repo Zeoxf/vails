@@ -23,7 +23,27 @@ data class DownloadEntry(
     val sha256: String?,
     val status: DownloadStatus,
     val createdAt: Long,
+    /** Preferensi pengguna (dicatat saja; pengunduh nyata menyusul). null = tidak diset. */
+    val format: String? = null,
+    val quality: String? = null,
 )
+
+/** Pilihan chip Format/Kualitas. Logika murni (tanpa UI) agar bisa diuji. */
+object DownloadOptions {
+    const val AUTO = "Auto"
+    val FORMATS = listOf(AUTO, "MP4", "MP3", "Gambar")
+
+    fun qualitiesFor(format: String?): List<String> = when (format) {
+        "MP4" -> listOf("Terbaik", "1080p", "720p", "480p")
+        "MP3" -> listOf("Terbaik", "320k", "192k", "128k")
+        else -> listOf("Asli")
+    }
+
+    fun sanitizeFormat(format: String?): String? = format?.takeIf { it in FORMATS }
+
+    fun sanitizeQuality(format: String?, quality: String?): String? =
+        quality?.takeIf { it in qualitiesFor(format) }
+}
 
 object UrlRules {
     const val MAX_URL_LENGTH = 2048

@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawer kiri: perpindahan modul + quick shortcuts. State aktif = android:state_activated pada baris. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_drawer_left"
+    android:clickable="true"
+    android:elevation="16dp"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <!-- Kepala -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="20dp">
+
+        <ImageView
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_vmark_tile"
+            android:importantForAccessibility="no"
+            android:padding="7dp"
+            android:src="@drawable/ic_vails_v_mark" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Vails.Text.RowTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/drawer_left_title"
+                android:textSize="18sp" />
+
+            <TextView
+                style="@style/Vails.Text.RowSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/drawer_left_sub" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@drawable/bg_divider" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                style="@style/Vails.Text.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/section_modules" />
+
+            <!-- Downloader -->
+            <LinearLayout
+                android:id="@+id/navDownloader"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_download" />
+
+                <TextView
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/nav_downloader" />
+
+                <TextView
+                    android:id="@+id/tvNavStatusDownloader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Viewer -->
+            <LinearLayout
+                android:id="@+id/navViewer"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_viewer" />
+
+                <TextView
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/nav_viewer" />
+
+                <TextView
+                    android:id="@+id/tvNavStatusViewer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Converter -->
+            <LinearLayout
+                android:id="@+id/navConverter"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_converter" />
+
+                <TextView
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/nav_converter" />
+
+                <TextView
+                    android:id="@+id/tvNavStatusConverter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Editor -->
+            <LinearLayout
+                android:id="@+id/navEditor"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_editor" />
+
+                <TextView
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/nav_editor" />
+
+                <TextView
+                    android:id="@+id/tvNavStatusEditor"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Art -->
+            <LinearLayout
+                android:id="@+id/navArt"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_art" />
+
+                <TextView
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/nav_art" />
+
+                <TextView
+                    android:id="@+id/tvNavStatusArt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_divider" />
+
+            <TextView
+                style="@style/Vails.Text.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="14dp"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/section_shortcuts" />
+
+            <!-- Paste URL -->
+            <LinearLayout
+                android:id="@+id/scPasteUrl"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_paste"
+                    android:tint="@color/vails_accent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sc_paste_url" />
+
+                    <TextView
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sc_paste_url_sub" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Open Output -->
+            <LinearLayout
+                android:id="@+id/scOpenOutput"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_folder_open"
+                    android:tint="@color/vails_accent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sc_open_output" />
+
+                    <TextView
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sc_open_output_sub" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Bridge Status -->
+            <LinearLayout
+                android:id="@+id/scBridgeStatus"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_bridge"
+                    android:tint="@color/vails_accent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sc_bridge_status" />
+
+                    <TextView
+                        android:id="@+id/tvBridgeShort"
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

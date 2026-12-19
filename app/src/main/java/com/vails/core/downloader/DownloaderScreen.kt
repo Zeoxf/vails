@@ -1,105 +1,50 @@
 package com.vails.core.downloader
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Bundle
-import android.text.InputType
-import android.widget.ArrayAdapter
-import android.widget.EditText
-import android.widget.ListView
-import android.widget.Toast
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.vails.contract.ModuleRouter
+import com.vails.core.R
+import com.vails.core.RouterPrefs
 import com.vails.core.ui.Ui
-import java.io.File
-import java.net.URI
 
-/** Downloader MVP: mencatat antrean (metadata + status) secara lokal. Unduhan nyata menyusul. */
+/**
+ * Layar Downloader mandiri (dipanggil ModuleRouter → [DownloaderEntry]).
+ * Isinya sama dengan modul default di beranda: [DownloaderPanel].
+ */
 class DownloaderScreen : Activity() {
 
-    private lateinit var store: DownloadStore
-    private lateinit var urlInput: EditText
-    private lateinit var shaInput: EditText
-    private lateinit var listView: ListView
-    private lateinit var adapter: ArrayAdapter<String>
-    private var entries: List<DownloadEntry> = emptyList()
+    private lateinit var panel: DownloaderPanel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Downloader"
-        store = DownloadStore(File(filesDir, "downloads_queue.json"))
+        val router = ModuleRouter(this, RouterPrefs.load(this))
+        panel = DownloaderPanel(this, router)
 
-        val root = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            val p = Ui.dp(this@DownloaderScreen, 16)
-            setPadding(p, p, p, p)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, Ui.dp(this@DownloaderScreen, 16), 0, 0)
+            addView(Ui.title(this@DownloaderScreen, "Downloader").apply {
+                val h = Ui.dp(this@DownloaderScreen, 20)
+                setPadding(h, 0, h, Ui.dp(this@DownloaderScreen, 12))
+            })
+            addView(
+                panel.root,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
         }
-        root.addView(Ui.title(this, "Downloader"))
-        root.addView(Ui.body(this, "MVP: URL dicatat ke antrean lokal. Pengunduhan sebenarnya belum aktif."))
-
-        urlInput = EditText(this).apply {
-            hint = "https://contoh.com/berkas.mp4"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine()
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(getColor(R.color.vails_background))
+            addView(column)
         }
-        root.addView(urlInput)
-        shaInput = EditText(this).apply {
-            hint = "SHA-256 (opsional, 64 hex)"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setSingleLine()
-        }
-        root.addView(shaInput)
-        root.addView(Ui.button(this, "Antrekan") { onAdd() })
-
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
-        listView = ListView(this).apply {
-            adapter = this@DownloaderScreen.adapter
-            setOnItemClickListener { _, _, pos, _ -> entries.getOrNull(pos)?.let { showActions(it) } }
-        }
-        root.addView(listView, android.widget.LinearLayout.LayoutParams(
-            android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
-        render()
+        setContentView(scroll)
     }
 
-    private fun onAdd() {
-        when (val r = store.add(urlInput.text.toString(), shaInput.text.toString())) {
-            is DownloadStore.AddResult.Added -> {
-                urlInput.text.clear()
-                shaInput.text.clear()
-                toast("Ditambahkan: ${r.entry.fileName}")
-            }
-            is DownloadStore.AddResult.Duplicate -> toast("URL ini sudah ada di antrean")
-            is DownloadStore.AddResult.Invalid -> toast(r.reason)
-            DownloadStore.AddResult.Full -> toast("Antrean penuh (maks ${DownloadStore.MAX_ENTRIES})")
-        }
-        render()
+    override fun onResume() {
+        super.onResume()
+        panel.refresh()
     }
-
-    private fun showActions(e: DownloadEntry) {
-        val toggle = if (e.status == DownloadStatus.QUEUED) "Batalkan" else "Antrekan ulang"
-        AlertDialog.Builder(this)
-            .setTitle(e.fileName)
-            .setItems(arrayOf(toggle, "Hapus")) { _, which ->
-                when (which) {
-                    0 -> store.setStatus(
-                        e.id,
-                        if (e.status == DownloadStatus.QUEUED) DownloadStatus.CANCELED else DownloadStatus.QUEUED,
-                    )
-                    1 -> store.remove(e.id)
-                }
-                render()
-            }
-            .show()
-    }
-
-    private fun render() {
-        entries = store.list().sortedByDescending { it.createdAt }
-        adapter.clear()
-        adapter.addAll(entries.map { e ->
-            val host = try { URI(e.url).host.orEmpty() } catch (ex: Exception) { "" }
-            "${e.fileName}\n${e.status.label} • $host" + if (e.sha256 != null) " • sha256 ✓" else ""
-        })
-        adapter.notifyDataSetChanged()
-    }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

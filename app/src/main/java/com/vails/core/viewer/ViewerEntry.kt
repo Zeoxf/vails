@@ -15,6 +15,11 @@ class ViewerEntry : ModuleEntry {
 
     override fun execute(context: Context, payload: ModulePayload): ModuleResult {
         val intent = Intent(context, ViewerScreen::class.java)
+        // Hasil dari modul lain (mis. Downloader) dikirim sebagai content:// URI lewat ModuleRouter.
+        payload.inputUris.firstOrNull()?.let { uri ->
+            intent.data = uri
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         return ModuleResult.Launched

@@ -1,140 +1,163 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!--
+  Beranda Vails. Urutan anak DualEdgeDrawerLayout WAJIB: [0] konten, [1] panel kiri, [2] panel kanan.
+  Panel kiri  = modul + pintasan   (tombol ⋮ kiri / swipe kanan dari tepi kiri)
+  Panel kanan = sistem             (tombol ⋮ kanan / swipe kiri dari tepi kanan)
+-->
+<com.vails.core.ui.DualEdgeDrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/drawerRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vails_background"
-    android:fillViewport="true">
+    android:background="@color/vails_background">
 
+    <!-- [0] Konten -->
     <LinearLayout
+        android:id="@+id/contentRoot"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/home_title"
-            android:textColor="@color/vails_on_background"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+        <!-- Header: kubah + signature + dua tombol ⋮ -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-        <TextView
-            android:id="@+id/tvSubtitle"
+            <ImageView
+                android:id="@+id/imgDome"
+                android:layout_width="320dp"
+                android:layout_height="160dp"
+                android:layout_gravity="top|center_horizontal"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/bg_dome_header" />
+
+            <ImageView
+                android:id="@+id/imgSignature"
+                android:layout_width="150dp"
+                android:layout_height="103dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="22dp"
+                android:contentDescription="@string/cd_signature"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_vails_signature" />
+
+            <ImageButton
+                android:id="@+id/btnMenuLeft"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="top|left"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_icon_button"
+                android:contentDescription="@string/cd_menu_left"
+                android:src="@drawable/ic_menu_dots_vertical"
+                android:tint="@color/vails_on_background" />
+
+            <ImageButton
+                android:id="@+id/btnMenuRight"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="top|right"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_icon_button"
+                android:contentDescription="@string/cd_menu_right"
+                android:src="@drawable/ic_menu_dots_vertical"
+                android:tint="@color/vails_on_background" />
+        </FrameLayout>
+
+        <!-- Slot indikator modul aktif + ringkasan status (menempel di dasar kubah) -->
+        <LinearLayout
+            android:id="@+id/slotModule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:text="@string/home_subtitle"
-            android:textColor="@color/vails_muted"
-            android:textSize="14sp" />
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="-22dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_module_slot"
+            android:elevation="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp">
 
-        <Button
-            android:id="@+id/btnViewer"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/nav_viewer" />
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_vmark_tile"
+                android:importantForAccessibility="no"
+                android:padding="7dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_vails_v_mark" />
 
-        <TextView
-            android:id="@+id/tvStatusViewer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:paddingStart="4dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btnDownloader"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/nav_downloader" />
+                <TextView
+                    android:id="@+id/tvModuleName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.16"
+                    android:text="@string/nav_downloader"
+                    android:textColor="@color/vails_accent"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvStatusDownloader"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:paddingStart="4dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/tvModuleSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="@color/vails_on_background"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
-        <Button
-            android:id="@+id/btnConverter"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/nav_converter" />
+            <ImageView
+                android:id="@+id/imgModuleDot"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="6dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_status_dot" />
+        </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvStatusConverter"
+        <!-- Konten modul default: Downloader -->
+        <ScrollView
+            android:id="@+id/homeScroll"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:paddingStart="4dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="ifContentScrolls"
+            android:paddingTop="16dp">
 
-        <Button
-            android:id="@+id/btnEditor"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/nav_editor" />
-
-        <TextView
-            android:id="@+id/tvStatusEditor"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:paddingStart="4dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btnArt"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/nav_art" />
-
-        <TextView
-            android:id="@+id/tvStatusArt"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:paddingStart="4dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
-
-        <Switch
-            android:id="@+id/swSplit"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/switch_split"
-            android:textColor="@color/vails_on_background" />
-
-        <Button
-            android:id="@+id/btnImport"
-            style="@style/Widget.Vails.NavButton"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="16dp"
-            android:text="@string/nav_import" />
-
-        <TextView
-            android:id="@+id/tvBridge"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="@color/vails_muted"
-            android:textSize="12sp" />
+            <FrameLayout
+                android:id="@+id/panelHost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </ScrollView>
     </LinearLayout>
-</ScrollView>
+
+    <!-- [1] Drawer kiri -->
+    <include
+        android:id="@+id/drawerLeft"
+        layout="@layout/drawer_left"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="left" />
+
+    <!-- [2] Drawer kanan -->
+    <include
+        android:id="@+id/drawerRight"
+        layout="@layout/drawer_right"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="right" />
+</com.vails.core.ui.DualEdgeDrawerLayout>

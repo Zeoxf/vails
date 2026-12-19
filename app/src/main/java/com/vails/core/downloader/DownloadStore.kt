@@ -22,13 +22,19 @@ class DownloadStore(
     fun list(): List<DownloadEntry> = load()
 
     @Synchronized
-    fun add(rawUrl: String, rawSha256: String? = null): AddResult {
+    fun add(
+        rawUrl: String,
+        rawSha256: String? = null,
+        rawFormat: String? = null,
+        rawQuality: String? = null,
+    ): AddResult {
         UrlRules.validate(rawUrl)?.let { return AddResult.Invalid(it) }
         val url = rawUrl.trim()
         val sha = rawSha256?.trim()?.takeIf { it.isNotEmpty() }
         if (sha != null && !SecurityUtils.isValidSha256(sha)) {
             return AddResult.Invalid("SHA-256 harus 64 karakter hex")
         }
+        val format = DownloadOptions.sanitizeFormat(rawFormat)
         val items = load()
         items.firstOrNull { it.url == url && it.status == DownloadStatus.QUEUED }
             ?.let { return AddResult.Duplicate(it) }
@@ -41,6 +47,8 @@ class DownloadStore(
             sha256 = sha?.lowercase(),
             status = DownloadStatus.QUEUED,
             createdAt = clock(),
+            format = format,
+            quality = DownloadOptions.sanitizeQuality(format, rawQuality),
         )
         items.add(entry)
         save(items)
@@ -81,6 +89,8 @@ class DownloadStore(
                             sha256 = o.optString("sha256", "").ifEmpty { null },
                             status = DownloadStatus.fromName(o.optString("status", "")),
                             createdAt = o.optLong("createdAt", 0L),
+                            format = o.optString("format", "").ifEmpty { null },
+                            quality = o.optString("quality", "").ifEmpty { null },
                         )
                     )
                 } catch (e: Exception) {
@@ -103,6 +113,8 @@ class DownloadStore(
                 .put("status", e.status.name)
                 .put("createdAt", e.createdAt)
             e.sha256?.let { o.put("sha256", it) }
+            e.format?.let { o.put("format", it) }
+            e.quality?.let { o.put("quality", it) }
             arr.put(o)
         }
         file.parentFile?.mkdirs()
