@@ -46,7 +46,7 @@
     </style>
 
     <!-- ===== Drawer ===== -->
-    <style name="Vails.Drawer.Row">
+    <style name="Vails.Drawer.Row" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">56dp</item>
         <item name="android:layout_marginBottom">4dp</item>
@@ -59,7 +59,7 @@
         <item name="android:focusable">true</item>
     </style>
 
-    <style name="Vails.Drawer.RowIcon">
+    <style name="Vails.Drawer.RowIcon" parent="">
         <item name="android:layout_width">22dp</item>
         <item name="android:layout_height">22dp</item>
         <item name="android:layout_marginEnd">16dp</item>
