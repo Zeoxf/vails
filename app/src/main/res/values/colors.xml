@@ -5,4 +5,7 @@
     <color name="vails_primary">#6366F1</color>
     <color name="vails_on_background">#E6E8EE</color>
     <color name="vails_muted">#9AA1B2</color>
+    <color name="vails_ok">#4ADE80</color>
+    <color name="vails_warn">#FBBF24</color>
+    <color name="vails_bad">#F87171</color>
 </resources>

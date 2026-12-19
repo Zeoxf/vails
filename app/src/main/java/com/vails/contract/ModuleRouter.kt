@@ -10,10 +10,9 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 
 /**
- * Pintu tunggal pemanggilan fitur.
- *  - MONOLITH: entry dimuat lewat nama kelas & dipanggil in-process
- *    (core tidak meng-import kelas fitur).
- *  - SPLIT: cek paket plugin, lalu Intent eksplisit + FLAG_GRANT_READ_URI_PERMISSION.
+ * Pintu tunggal pemanggilan modul (termasuk Viewer & Downloader).
+ *  - MONOLITH (atau modul core): entry dimuat lewat nama kelas & dipanggil in-process.
+ *  - SPLIT (modul fitur): cek paket plugin, lalu Intent eksplisit + FLAG_GRANT_READ_URI_PERMISSION.
  */
 class ModuleRouter(
     private val context: Context,
@@ -21,11 +20,20 @@ class ModuleRouter(
 ) {
     enum class Mode { MONOLITH, SPLIT }
 
-    fun route(module: ModuleId, payload: ModulePayload = ModulePayload()): ModuleResult = try {
-        when (mode) {
-            Mode.MONOLITH -> routeInProcess(module, payload)
-            Mode.SPLIT -> routeViaIntent(module, payload)
+    private val entries = HashMap<ModuleId, ModuleEntry>()
+
+    private fun inProcess(module: ModuleId) = module.isCore || mode == Mode.MONOLITH
+
+    /** Status untuk UI. Pada split, status plugin hanya "terpasang atau tidak". */
+    fun statusOf(module: ModuleId): ModuleStatus =
+        if (inProcess(module)) {
+            loadEntry(module)?.status ?: ModuleStatus.NOT_INSTALLED
+        } else {
+            if (isInstalled(module.pluginPackage!!)) ModuleStatus.AVAILABLE else ModuleStatus.NOT_INSTALLED
         }
+
+    fun route(module: ModuleId, payload: ModulePayload = ModulePayload()): ModuleResult = try {
+        if (inProcess(module)) routeInProcess(module, payload) else routeViaIntent(module, payload)
     } catch (e: ActivityNotFoundException) {
         ModuleResult.Failure("Aktivitas modul tidak ditemukan", e)
     } catch (e: SecurityException) {
@@ -33,19 +41,17 @@ class ModuleRouter(
     }
 
     private fun routeInProcess(module: ModuleId, payload: ModulePayload): ModuleResult {
-        val entry = try {
-            Class.forName(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry
-        } catch (e: ReflectiveOperationException) {
-            null
-        } ?: return ModuleResult.Failure("Entry monolith tidak ditemukan: ${module.entryClass}")
+        val entry = loadEntry(module)
+            ?: return ModuleResult.Failure("Entry monolith tidak ditemukan: ${module.entryClass}")
         return entry.execute(context, payload)
     }
 
     private fun routeViaIntent(module: ModuleId, payload: ModulePayload): ModuleResult {
-        if (!isInstalled(module.pluginPackage)) return ModuleResult.NotInstalled(module)
+        val pkg = module.pluginPackage!!
+        if (!isInstalled(pkg)) return ModuleResult.NotInstalled(module)
 
         val intent = Intent().apply {
-            component = ComponentName(module.pluginPackage, module.pluginActivity)
+            component = ComponentName(pkg, module.pluginActivity!!)
             putExtra(EXTRA_MODULE_ID, module.id)
             putExtra(EXTRA_ACTION, payload.action)
             putExtra(EXTRA_PARAMS, Bundle().also { b -> payload.params.forEach { (k, v) -> b.putString(k, v) } })
@@ -58,7 +64,18 @@ class ModuleRouter(
             if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-        return ModuleResult.Success("${module.displayName} dibuka (plugin APK)")
+        return ModuleResult.Launched
+    }
+
+    @Synchronized
+    private fun loadEntry(module: ModuleId): ModuleEntry? {
+        entries[module]?.let { return it }
+        return try {
+            (Class.forName(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry)
+                ?.also { entries[module] = it }
+        } catch (e: ReflectiveOperationException) {
+            null
+        }
     }
 
     @Suppress("DEPRECATION")

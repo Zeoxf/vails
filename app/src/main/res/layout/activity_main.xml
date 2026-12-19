@@ -23,7 +23,7 @@
             android:id="@+id/tvSubtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
+            android:layout_marginBottom="16dp"
             android:text="@string/home_subtitle"
             android:textColor="@color/vails_muted"
             android:textSize="14sp" />
@@ -33,39 +33,108 @@
             style="@style/Widget.Vails.NavButton"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/nav_viewer" />
+
+        <TextView
+            android:id="@+id/tvStatusViewer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:paddingStart="4dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnDownloader"
             style="@style/Widget.Vails.NavButton"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/nav_downloader" />
+
+        <TextView
+            android:id="@+id/tvStatusDownloader"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:paddingStart="4dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnConverter"
             style="@style/Widget.Vails.NavButton"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/nav_converter" />
+
+        <TextView
+            android:id="@+id/tvStatusConverter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:paddingStart="4dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnEditor"
             style="@style/Widget.Vails.NavButton"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/nav_editor" />
+
+        <TextView
+            android:id="@+id/tvStatusEditor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:paddingStart="4dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnArt"
             style="@style/Widget.Vails.NavButton"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/nav_art" />
+
+        <TextView
+            android:id="@+id/tvStatusArt"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:paddingStart="4dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
+
+        <Switch
+            android:id="@+id/swSplit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/switch_split"
+            android:textColor="@color/vails_on_background" />
+
+        <Button
+            android:id="@+id/btnImport"
+            style="@style/Widget.Vails.NavButton"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="16dp"
+            android:text="@string/nav_import" />
+
+        <TextView
+            android:id="@+id/tvBridge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/vails_muted"
+            android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

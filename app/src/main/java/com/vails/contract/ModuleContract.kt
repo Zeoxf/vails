@@ -10,17 +10,29 @@ object ModuleActions {
     const val EDIT = "edit"
 }
 
-/** Identitas modul + info yang dibutuhkan mode monolith (entryClass) dan split (plugin APK). */
+/** Status modul yang ditampilkan di UI. */
+enum class ModuleStatus(val label: String) {
+    AVAILABLE("Tersedia"),
+    PLACEHOLDER("Placeholder"),
+    NOT_INSTALLED("Belum terpasang"),
+}
+
+/**
+ * Identitas modul. Modul "core" (pluginPackage == null) selalu berjalan in-process;
+ * modul fitur bisa dipecah menjadi plugin APK pada mode split.
+ */
 enum class ModuleId(
     val id: String,
     val displayName: String,
-    /** Mode monolith: nama kelas ModuleEntry penuh, dimuat lewat reflection. */
+    /** Nama kelas ModuleEntry penuh, dimuat lewat reflection (core tidak meng-import fitur). */
     val entryClass: String,
-    /** Mode split: applicationId plugin APK. */
-    val pluginPackage: String,
+    /** Mode split: applicationId plugin APK. null = bagian dari core. */
+    val pluginPackage: String?,
     /** Mode split: Activity penerima Intent eksplisit di plugin APK. */
-    val pluginActivity: String,
+    val pluginActivity: String?,
 ) {
+    VIEWER("viewer", "Viewer", "com.vails.core.viewer.ViewerEntry", null, null),
+    DOWNLOADER("downloader", "Downloader", "com.vails.core.downloader.DownloaderEntry", null, null),
     CONVERTER(
         "converter", "Converter",
         "com.vails.features.converter.ConverterEntry",
@@ -35,10 +47,12 @@ enum class ModuleId(
         "art", "Art",
         "com.vails.features.art.ArtEntry",
         "com.vails.pkg.art", "com.vails.pkg.art.EntryActivity",
-    ),
+    );
+
+    val isCore: Boolean get() = pluginPackage == null
 }
 
-/** Payload aksi. Berkas masukan selalu berupa content:// URI (lihat FileProvider). */
+/** Payload aksi. Berkas masukan selalu berupa content:// URI (lihat VailsFiles / FileProvider). */
 data class ModulePayload(
     val action: String = ModuleActions.OPEN,
     val inputUris: List<Uri> = emptyList(),
@@ -46,6 +60,9 @@ data class ModulePayload(
 )
 
 sealed class ModuleResult {
+    /** Layar modul sudah diluncurkan. */
+    object Launched : ModuleResult()
+
     data class Success(val message: String, val outputUris: List<Uri> = emptyList()) : ModuleResult()
 
     /** Mode split: plugin APK belum terpasang. */
@@ -54,8 +71,9 @@ sealed class ModuleResult {
     data class Failure(val reason: String, val cause: Throwable? = null) : ModuleResult()
 }
 
-/** Diimplementasikan oleh tiap fitur. Wajib punya konstruktor tanpa argumen. */
+/** Diimplementasikan oleh tiap modul. Wajib punya konstruktor tanpa argumen. */
 interface ModuleEntry {
     val moduleId: ModuleId
+    val status: ModuleStatus
     fun execute(context: Context, payload: ModulePayload): ModuleResult
 }

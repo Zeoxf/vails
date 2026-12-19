@@ -45,6 +45,17 @@ object SecurityUtils {
         return MessageDigest.isEqual(sha256Hex(file).toByteArray(), exp.lowercase().toByteArray())
     }
 
+    // ---------- Path policy ----------
+
+    /** true jika [file] (canonical, setelah resolusi symlink/..) berada di dalam [root]. */
+    fun isInside(root: File, file: File): Boolean {
+        val r = root.canonicalFile
+        val f = file.canonicalFile
+        return f.path == r.path || f.path.startsWith(r.path + File.separator)
+    }
+
+    fun isInsideAny(roots: List<File>, file: File): Boolean = roots.any { isInside(it, file) }
+
     // ---------- Zip Slip ----------
 
     /** File tujuan [entryName] di dalam [root], atau lempar [ZipSlipException] bila keluar dari root. */

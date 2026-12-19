@@ -8,4 +8,6 @@
     <string name="nav_converter">Converter</string>
     <string name="nav_editor">Editor</string>
     <string name="nav_art">Art</string>
+    <string name="nav_import">Impor Paket (.zip)</string>
+    <string name="switch_split">Mode Split (simulasi rilis: modul fitur = APK terpisah)</string>
 </resources>
