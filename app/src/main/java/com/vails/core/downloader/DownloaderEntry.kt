@@ -8,6 +8,7 @@ import com.vails.contract.ModuleId
 import com.vails.contract.ModulePayload
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleStatus
+import com.vails.core.downloader.ui.DownloaderScreen
 
 class DownloaderEntry : ModuleEntry {
     override val moduleId: ModuleId = ModuleId.DOWNLOADER

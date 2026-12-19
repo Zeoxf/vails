@@ -2,12 +2,10 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="8dp"
-    android:background="@drawable/bg_row"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="64dp"
+    android:minHeight="60dp"
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingTop="12dp"
@@ -29,21 +27,46 @@
         android:orientation="vertical">
 
         <TextView
+            android:tag="vt:text vt:font.display"
             android:id="@+id/tvName"
             style="@style/Vails.Text.RowTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
         <TextView
+            android:tag="vt:text.muted"
             android:id="@+id/tvMeta"
             style="@style/Vails.Text.RowSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp" />
+
+        <ProgressBar
+            android:id="@+id/pbItem"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="8dp"
+            android:max="100"
+            android:visibility="gone" />
+
+        <TextView
+            android:tag="vt:text.muted vt:font.mono"
+            android:id="@+id/tvDetail"
+            style="@style/Vails.Text.RowSub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:singleLine="false"
+            android:textSize="11sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView
-        android:id="@+id/btnOpen"
+        android:tag="vt:pill vt:text.accent"
+        android:id="@+id/btnAction"
         android:layout_width="wrap_content"
         android:layout_height="36dp"
         android:layout_marginStart="10dp"

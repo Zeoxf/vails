@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Drawer kanan: Settings, Package Manager, Termux Bridge, About. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout android:tag="vt:drawer.right" xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_drawer_right"
@@ -17,6 +17,7 @@
         android:padding="20dp">
 
         <ImageView
+            android:tag="vt:vtile"
             android:layout_width="44dp"
             android:layout_height="44dp"
             android:background="@drawable/bg_vmark_tile"
@@ -32,6 +33,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:tag="vt:text vt:font.display"
                 style="@style/Vails.Text.RowTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -39,6 +41,7 @@
                 android:textSize="18sp" />
 
             <TextView
+                android:tag="vt:text.muted"
                 style="@style/Vails.Text.RowSub"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -47,6 +50,7 @@
     </LinearLayout>
 
     <View
+        android:tag="vt:divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="@drawable/bg_divider" />
@@ -65,10 +69,12 @@
 
             <!-- Settings (expandable) -->
             <LinearLayout
+                android:tag="vt:drawer.item"
                 android:id="@+id/rowSettings"
                 style="@style/Vails.Drawer.Row">
 
                 <ImageView
+                    android:tag="vt:tint.primary"
                     style="@style/Vails.Drawer.RowIcon"
                     android:src="@drawable/ic_settings" />
 
@@ -79,12 +85,14 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:tag="vt:text vt:font.display"
                         style="@style/Vails.Text.RowTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/row_settings" />
 
                     <TextView
+                        android:tag="vt:text.muted"
                         style="@style/Vails.Text.RowSub"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -92,6 +100,7 @@
                 </LinearLayout>
 
                 <ImageView
+                    android:tag="vt:tint.muted"
                     android:id="@+id/imgSettingsChevron"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
@@ -101,6 +110,7 @@
             </LinearLayout>
 
             <LinearLayout
+                android:tag="vt:card"
                 android:id="@+id/settingsGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -113,6 +123,7 @@
                 android:visibility="gone">
 
                 <Switch
+                    android:tag="vt:text"
                     android:id="@+id/swSplit"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -121,20 +132,71 @@
                     android:textSize="14sp" />
 
                 <TextView
+                    android:tag="vt:text.muted"
                     style="@style/Vails.Text.RowSub"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:singleLine="false"
                     android:text="@string/settings_split_hint" />
+
+                <View
+                    android:tag="vt:divider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_divider" />
+
+                <!-- Theme Pack picker -->
+                <LinearLayout
+                    android:id="@+id/rowTheme"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:tag="vt:text vt:font.display"
+                            style="@style/Vails.Text.RowTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/row_theme" />
+
+                        <TextView
+                            android:tag="vt:text.muted"
+                            android:id="@+id/tvThemeName"
+                            style="@style/Vails.Text.RowSub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:tag="vt:tint.muted"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        android:tint="@color/vails_muted" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Package Manager -->
             <LinearLayout
+                android:tag="vt:drawer.item"
                 android:id="@+id/rowPackage"
                 style="@style/Vails.Drawer.Row">
 
                 <ImageView
+                    android:tag="vt:tint.primary"
                     style="@style/Vails.Drawer.RowIcon"
                     android:src="@drawable/ic_package" />
 
@@ -145,25 +207,30 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:tag="vt:text vt:font.display"
                         style="@style/Vails.Text.RowTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/row_package" />
 
                     <TextView
+                        android:tag="vt:text.muted"
                         style="@style/Vails.Text.RowSub"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:id="@+id/tvPackageSub"
                         android:text="@string/row_package_sub" />
                 </LinearLayout>
             </LinearLayout>
 
             <!-- Termux Bridge -->
             <LinearLayout
+                android:tag="vt:drawer.item"
                 android:id="@+id/rowBridge"
                 style="@style/Vails.Drawer.Row">
 
                 <ImageView
+                    android:tag="vt:tint.primary"
                     style="@style/Vails.Drawer.RowIcon"
                     android:src="@drawable/ic_bridge" />
 
@@ -174,12 +241,14 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:tag="vt:text vt:font.display"
                         style="@style/Vails.Text.RowTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/row_bridge" />
 
                     <TextView
+                        android:tag="vt:text.muted"
                         android:id="@+id/tvBridgeRight"
                         style="@style/Vails.Text.RowSub"
                         android:layout_width="match_parent"
@@ -189,10 +258,12 @@
 
             <!-- About -->
             <LinearLayout
+                android:tag="vt:drawer.item"
                 android:id="@+id/rowAbout"
                 style="@style/Vails.Drawer.Row">
 
                 <ImageView
+                    android:tag="vt:tint.primary"
                     style="@style/Vails.Drawer.RowIcon"
                     android:src="@drawable/ic_info" />
 
@@ -203,12 +274,14 @@
                     android:orientation="vertical">
 
                     <TextView
+                        android:tag="vt:text vt:font.display"
                         style="@style/Vails.Text.RowTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/row_about" />
 
                     <TextView
+                        android:tag="vt:text.muted"
                         android:id="@+id/tvAboutVersion"
                         style="@style/Vails.Text.RowSub"
                         android:layout_width="match_parent"

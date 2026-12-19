@@ -1,4 +1,4 @@
-package com.vails.core.downloader
+package com.vails.core.downloader.ui
 
 import android.app.Activity
 import android.os.Bundle
@@ -8,10 +8,11 @@ import android.widget.ScrollView
 import com.vails.contract.ModuleRouter
 import com.vails.core.R
 import com.vails.core.RouterPrefs
+import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 
 /**
- * Layar Downloader mandiri (dipanggil ModuleRouter → [DownloaderEntry]).
+ * Layar Downloader mandiri (dipanggil ModuleRouter → DownloaderEntry).
  * Isinya sama dengan modul default di beranda: [DownloaderPanel].
  */
 class DownloaderScreen : Activity() {
@@ -28,6 +29,7 @@ class DownloaderScreen : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, Ui.dp(this@DownloaderScreen, 16), 0, 0)
             addView(Ui.title(this@DownloaderScreen, "Downloader").apply {
+                tag = "vt:text vt:font.display"
                 val h = Ui.dp(this@DownloaderScreen, 20)
                 setPadding(h, 0, h, Ui.dp(this@DownloaderScreen, 12))
             })
@@ -38,13 +40,20 @@ class DownloaderScreen : Activity() {
         }
         val scroll = ScrollView(this).apply {
             setBackgroundColor(getColor(R.color.vails_background))
+            tag = "vt:window"
             addView(column)
         }
         setContentView(scroll)
+        ThemeManager.bind(this, scroll) { panel.onThemeChanged() }
     }
 
     override fun onResume() {
         super.onResume()
-        panel.refresh()
+        panel.attach()
+    }
+
+    override fun onPause() {
+        panel.detach()
+        super.onPause()
     }
 }

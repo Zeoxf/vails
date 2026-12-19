@@ -25,6 +25,10 @@ class JsonInstalledRegistry(private val file: File) : InstalledRegistry {
         }
     }
 
+    /** Jumlah paket terpasang (untuk ringkasan Package Manager). */
+    @Synchronized
+    fun count(): Int = read().length()
+
     private fun read(): JSONObject = try {
         if (file.exists()) JSONObject(file.readText()) else JSONObject()
     } catch (e: Exception) {

@@ -6,6 +6,7 @@
 -->
 <com.vails.core.ui.DualEdgeDrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/drawerRoot"
+    android:tag="vt:window"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/vails_background">
@@ -41,7 +42,21 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_vails_signature" />
 
+            <!-- Signature berbasis teks: tampil hanya bila tema membawa font signature kustom (fonts.signature). -->
+            <TextView
+                android:id="@+id/tvSignature"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="34dp"
+                android:tag="vt:text vt:font.signature"
+                android:text="@string/home_title"
+                android:textColor="@color/vails_on_background"
+                android:textSize="52sp"
+                android:visibility="gone" />
+
             <ImageButton
+                android:tag="vt:iconbtn vt:tint"
                 android:id="@+id/btnMenuLeft"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -54,6 +69,7 @@
                 android:tint="@color/vails_on_background" />
 
             <ImageButton
+                android:tag="vt:iconbtn vt:tint"
                 android:id="@+id/btnMenuRight"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -68,6 +84,7 @@
 
         <!-- Slot indikator modul aktif + ringkasan status (menempel di dasar kubah) -->
         <LinearLayout
+            android:tag="vt:card"
             android:id="@+id/slotModule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -81,6 +98,7 @@
             android:padding="10dp">
 
             <ImageView
+                android:tag="vt:vtile"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:background="@drawable/bg_vmark_tile"
@@ -97,6 +115,7 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:tag="vt:text.accent"
                     android:id="@+id/tvModuleName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -108,6 +127,7 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:tag="vt:text"
                     android:id="@+id/tvModuleSummary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -10,6 +10,7 @@
 
     <!-- Kartu input -->
     <LinearLayout
+        android:tag="vt:card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_card"
@@ -17,6 +18,7 @@
         android:padding="16dp">
 
         <TextView
+            android:tag="vt:text.muted vt:font.display"
             style="@style/Vails.Text.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -29,6 +31,7 @@
             android:orientation="horizontal">
 
             <EditText
+                android:tag="vt:input vt:text"
                 android:id="@+id/etUrl"
                 android:layout_width="0dp"
                 android:layout_height="52dp"
@@ -45,6 +48,22 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:tag="vt:btn.ghost vt:text"
+                android:id="@+id/btnClear"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_ghost"
+                android:clickable="true"
+                android:contentDescription="@string/cd_clear"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✕"
+                android:textColor="@color/vails_on_background"
+                android:textSize="16sp" />
+
+            <TextView
+                android:tag="vt:btn.ghost vt:text vt:drawtint.accent"
                 android:id="@+id/btnPaste"
                 android:layout_width="wrap_content"
                 android:layout_height="52dp"
@@ -65,18 +84,39 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvAdvanced"
+            android:tag="vt:text.muted vt:font.display"
+            style="@style/Vails.Text.Section"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginTop="4dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:text="@string/advanced_sha"
-            android:textColor="@color/vails_primary"
-            android:textSize="13sp" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/section_target" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/chipsTarget"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <Switch
+            android:tag="vt:text"
+            android:id="@+id/swSha"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:text="@string/toggle_sha"
+            android:textColor="@color/vails_on_background"
+            android:textSize="14sp" />
 
         <EditText
+            android:tag="vt:input vt:text vt:font.mono"
             android:id="@+id/etSha"
             android:layout_width="match_parent"
             android:layout_height="48dp"
@@ -91,49 +131,17 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <TextView
-            style="@style/Vails.Text.Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/section_format" />
-
-        <HorizontalScrollView
+        <Switch
+            android:tag="vt:text"
+            android:id="@+id/swAutoOpen"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:overScrollMode="never"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chipsFormat"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <TextView
-            style="@style/Vails.Text.Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/section_quality" />
-
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:overScrollMode="never"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chipsQuality"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+            android:layout_height="48dp"
+            android:text="@string/toggle_auto_open"
+            android:textColor="@color/vails_on_background"
+            android:textSize="14sp" />
 
         <Button
+            android:tag="vt:btn.primary vt:text.onprimary vt:font.display"
             android:id="@+id/btnQueue"
             android:layout_width="match_parent"
             android:layout_height="52dp"
@@ -147,6 +155,7 @@
             android:textSize="16sp" />
 
         <TextView
+            android:tag="vt:text.muted"
             style="@style/Vails.Text.RowSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -162,11 +171,11 @@
         android:layout_marginStart="4dp"
         android:layout_marginTop="24dp"
         android:layout_marginEnd="4dp"
-        android:layout_marginBottom="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
+            android:tag="vt:text.muted vt:font.display"
             style="@style/Vails.Text.Section"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -174,13 +183,47 @@
             android:text="@string/section_queue" />
 
         <TextView
+            android:tag="vt:text.primary"
+            android:id="@+id/tvClearFinished"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:text="@string/action_clear_finished"
+            android:textColor="@color/vails_primary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:layout_marginBottom="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:tag="vt:text.muted"
+            android:id="@+id/tvQueueState"
+            style="@style/Vails.Text.RowSub"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1" />
+
+        <TextView
+            android:tag="vt:text.muted"
             android:id="@+id/tvQueueCount"
             style="@style/Vails.Text.RowSub"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp" />
     </LinearLayout>
 
     <TextView
+        android:tag="vt:card vt:text.muted"
         android:id="@+id/tvQueueEmpty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -191,9 +234,45 @@
         android:textColor="@color/vails_muted"
         android:textSize="13sp" />
 
+    <!-- Tabel antrean: border + header gradien + baris zebra (semua dari SurfaceTokens tema aktif). -->
     <LinearLayout
-        android:id="@+id/queueContainer"
+        android:id="@+id/queueTable"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical" />
+        android:tag="vt:table"
+        android:orientation="vertical"
+        android:padding="1dp">
+
+        <LinearLayout
+            android:id="@+id/queueTableHeader"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:tag="vt:table.header"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:tag="vt:text.muted vt:font.display"
+                style="@style/Vails.Text.Section"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/table_col_item" />
+
+            <TextView
+                android:tag="vt:text.muted vt:font.display"
+                style="@style/Vails.Text.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/table_col_status" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/queueContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
 </LinearLayout>

@@ -33,7 +33,7 @@ Default `baseDir` = `getExternalFilesDir("bridge")` (lihat `VailsFiles.bridgeDir
 }
 ```
 
-- `type` dibatasi enum (`convert.media`, `probe.media`). Worker memetakan tiap jenis ke perintah **tetap**;
+- `type` dibatasi enum (`convert.media`, `probe.media`, `fetch.media`). Worker memetakan tiap jenis ke perintah **tetap**;
   tidak ada baris perintah/shell string dari app. Worker harus memperlakukan semua nilai sebagai data
   dan memanggil program dengan argumen terpisah (bukan lewat `sh -c`).
 - `input`/`output`: hanya nama berkas polos (`[A-Za-z0-9._-]`, tanpa `/` dan `..`).
@@ -55,3 +55,14 @@ Default `baseDir` = `getExternalFilesDir("bridge")` (lihat `VailsFiles.bridgeDir
 `state`: `queued | running | done | error` (selain itu dibaca `unknown`). App menolak status.json
 yang >64 KB, skemanya salah, `jobId`-nya tidak cocok, atau `output`-nya bukan nama berkas polos;
 `progress` dijepit 0–100 dan `message` dibersihkan serta dipotong 500 karakter.
+
+## fetch.media (dipakai Downloader, 1.1.2 part 3)
+
+Untuk tautan **halaman** media (tanpa ekstensi berkas) dengan chip target *Media*:
+
+- App menulis `inbox/<jobId>/in/url.txt` (satu baris, URL https) lalu `job.json` dengan `type: "fetch.media"`,
+  `input: "url.txt"`, `params: {"target":"media"}`. URL sengaja tidak ditaruh di `params` (batas 256 karakter).
+- Worker membaca `url.txt` sebagai **data**, memanggil alat unduh dengan argumen tetap & terpisah (bukan `sh -c`),
+  menulis hasil ke `outbox/<jobId>/<nama>` dan `status.json` (`state: done`, `output: <nama>`), atau `state: error` + `message`.
+- App menyalin hasil ke `cacheDir/<id>.part`, lalu memeriksa SHA-256 (bila diisi), Zip Slip, dan commit seperti unduhan biasa.
+  Job dibersihkan setelah selesai/gagal/dibatalkan. Bila bridge tidak tersedia, strategi ini dilewati.

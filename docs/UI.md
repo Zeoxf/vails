@@ -1,14 +1,26 @@
-# UI beranda (1.1.2)
+# UI beranda (1.1.2 · part 2)
 
 ## Struktur layar
 ```
 DualEdgeDrawerLayout            core/ui   (anak: [0] konten, [1] panel kiri, [2] panel kanan)
 ├─ konten: header kubah (bg_dome_header + ic_vails_signature + 2 tombol ⋮)
 │          slot modul aktif (tvModuleName / tvModuleSummary / imgModuleDot)
-│          ScrollView -> DownloaderPanel (view_downloader_panel)
+│          ScrollView -> panelHost: DownloaderPanel (inline, default) ATAU ModuleCardPanel (modul lain)
 ├─ drawer_left   : Modul (Downloader, Viewer, Converter, Editor, Art) + Pintasan
 └─ drawer_right  : Settings (Mode Split), Package Manager, Termux Bridge, About
 ```
+
+## Modul aktif
+`MainActivity.activeModule` (default `DOWNLOADER`) menentukan isi slot dan area bawah:
+
+| Modul aktif | Area bawah | Ringkasan slot |
+|---|---|---|
+| Downloader | `DownloaderPanel` inline | antrean · Bridge · mode router |
+| Viewer / Converter / Editor / Art | `ModuleCardPanel` (deskripsi, status, tombol Buka) | status · mode router |
+
+Cara ganti: pilih di drawer kiri, atau ketuk slot modul (membuka drawer kiri). Tombol **Buka** memanggil
+`ModuleRouter.route(...)`; `core/` tetap tidak meng-import `features/`. Back dari modul non-default = kembali ke Downloader.
+State `active_module` disimpan di `onSaveInstanceState` (rotasi), bukan lintas sesi.
 
 ## Gestur
 | Aksi | Hasil |
@@ -29,7 +41,7 @@ Baris modul aktif memakai `android:state_activated` (`bg_drawer_item.xml`).
 ## Batas arsitektur
 - `core/` (MainActivity, DownloaderPanel, DualEdgeDrawerLayout, Viewer) tidak meng-import `features/`.
 - Semua perpindahan modul & "buka hasil ke Viewer" lewat `contract.ModuleRouter.route(...)`.
-- `contract/` tidak berubah. `features/` tidak berubah.
+- `contract/`: hanya tambahan `JsonInstalledRegistry.count()`. `features/` tidak berubah.
 
 ## Aset
 `ic_vails_v_mark.xml` dan `ic_vails_signature.xml` adalah hasil trace vektor dari dua gambar referensi

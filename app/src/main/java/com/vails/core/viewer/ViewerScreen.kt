@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -14,6 +15,7 @@ import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 import java.util.concurrent.Executors
 
@@ -44,9 +46,7 @@ class ViewerScreen : Activity() {
         root.addView(Ui.title(this, "Viewer"))
 
         spinner = Spinner(this).apply {
-            this.adapter = ArrayAdapter(
-                this@ViewerScreen, android.R.layout.simple_spinner_dropdown_item, filters.map { it.first },
-            )
+            this.adapter = themedAdapter(android.R.layout.simple_spinner_dropdown_item, filters.map { it.first })
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = reload()
                 override fun onNothingSelected(p: AdapterView<*>?) = Unit
@@ -61,17 +61,37 @@ class ViewerScreen : Activity() {
         }
         root.addView(grant)
 
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+        adapter = themedAdapter(android.R.layout.simple_list_item_1, mutableListOf())
         val list = ListView(this).apply {
             this.adapter = this@ViewerScreen.adapter
             setOnItemClickListener { _, _, pos, _ -> items.getOrNull(pos)?.let { open(it) } }
         }
         root.addView(list, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        ThemeManager.bind(this, root) { adapter.notifyDataSetChanged() }
 
         // Dibuka dari modul lain lewat ModuleRouter dengan satu berkas: tampilkan langsung.
         if (savedInstanceState == null) intent?.data?.let { openUri(it) }
     }
+
+    /** Adapter sederhana yang mewarnai teks sesuai tema aktif (daftar/spinner dibuat oleh adapter, bukan layout). */
+    private fun themedAdapter(layout: Int, data: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(this, layout, data.toMutableList()) {
+            private fun themed(v: View): View {
+                (v as? TextView)?.apply {
+                    val t = ThemeManager.current
+                    setTextColor(t.colors.onBackground)
+                    setTypeface(t.typeface(com.vails.core.theme.ThemeApplier.Slot.BODY))
+                }
+                return v
+            }
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                themed(super.getView(position, convertView, parent))
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                themed(super.getDropDownView(position, convertView, parent))
+        }
 
     override fun onResume() {
         super.onResume()

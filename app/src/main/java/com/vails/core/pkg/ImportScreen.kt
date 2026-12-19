@@ -13,6 +13,7 @@ import com.vails.contract.ImportResult
 import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.PackageImporter
 import com.vails.contract.VailsFiles
+import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 import java.io.File
 import java.io.FileOutputStream
@@ -62,6 +63,7 @@ class ImportScreen : Activity() {
         result = Ui.body(this, "")
         root.addView(result)
         setContentView(scroll)
+        ThemeManager.bind(this, scroll)
     }
 
     override fun onDestroy() {

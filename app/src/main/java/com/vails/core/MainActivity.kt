@@ -3,13 +3,16 @@ package com.vails.core
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.Toast
 import android.widget.Switch
 import android.widget.TextView
+import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.ModuleId
 import com.vails.contract.ModulePayload
 import com.vails.contract.ModuleRouter
@@ -17,13 +20,21 @@ import com.vails.contract.ModuleStatus
 import com.vails.contract.TermuxBridge
 import com.vails.contract.TermuxBridgeFactory
 import com.vails.core.downloader.DownloadEntry
-import com.vails.core.downloader.DownloadStatus
-import com.vails.core.downloader.DownloaderPanel
+import com.vails.core.downloader.DownloadSummary
+import com.vails.core.downloader.ui.DownloaderPanel
 import com.vails.core.pkg.ImportScreen
+import com.vails.core.theme.ThemeApplier
+import com.vails.core.theme.ThemeImporter
+import com.vails.core.theme.ThemeManager
+import com.vails.core.theme.ThemePickerDialog
+import com.vails.core.theme.ThemeRegistry
 import com.vails.core.ui.DualEdgeDrawerLayout
 import com.vails.core.ui.DualEdgeDrawerLayout.Side
+import com.vails.core.ui.ModuleCardPanel
 import com.vails.core.ui.Ui
 import android.content.res.ColorStateList
+import java.io.File
+import java.util.concurrent.Executors
 
 /**
  * Beranda Vails. Modul default = Downloader (panel inline).
@@ -43,20 +54,29 @@ class MainActivity : Activity() {
         NavRow(ModuleId.ART, R.id.navArt, R.id.tvNavStatusArt),
     )
 
-    /** Modul yang sedang ditampilkan di beranda. Default (dan saat ini satu-satunya inline): Downloader. */
-    private val activeModule = ModuleId.DOWNLOADER
+    /**
+     * Modul aktif di slot beranda. Default = Downloader (tampil inline). Modul lain tampil sebagai kartu
+     * ringkasan + tombol buka; peluncurannya tetap lewat [ModuleRouter].
+     */
+    private var activeModule = ModuleId.DOWNLOADER
 
     private lateinit var router: ModuleRouter
     private lateinit var bridge: TermuxBridge
     private lateinit var drawer: DualEdgeDrawerLayout
     private lateinit var panel: DownloaderPanel
-    private var queuedCount = 0
+    private lateinit var moduleCard: ModuleCardPanel
+    private var downloadSummary = DownloadSummary.of(emptyList())
+    private val worker = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
         bridge = TermuxBridgeFactory.create(this)
+
+        activeModule = savedInstanceState?.getString(STATE_MODULE)
+            ?.let { id -> ModuleId.values().firstOrNull { it.id == id } }
+            ?: ModuleId.DOWNLOADER
 
         setContentView(R.layout.activity_main)
         drawer = findViewById(R.id.drawerRoot)
@@ -68,12 +88,38 @@ class MainActivity : Activity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
 
+        // --- Kartu modul (untuk modul non-inline)
+        moduleCard = ModuleCardPanel(this) { module -> Ui.report(this, router.route(module)) }
+        findViewById<FrameLayout>(R.id.panelHost).addView(
+            moduleCard.root,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+
         // --- Tombol ⋮ kiri/kanan (gesture tepi ditangani DualEdgeDrawerLayout)
         findViewById<View>(R.id.btnMenuLeft).setOnClickListener { drawer.openDrawer(Side.LEFT) }
         findViewById<View>(R.id.btnMenuRight).setOnClickListener { drawer.openDrawer(Side.RIGHT) }
 
+        // Ketuk slot modul = buka drawer kiri (jalan pintas ganti modul).
+        findViewById<View>(R.id.slotModule).apply {
+            contentDescription = getString(R.string.cd_module_slot)
+            setOnClickListener { drawer.openDrawer(Side.LEFT) }
+        }
+
+        // Saat drawer terbuka, sembunyikan konten dari TalkBack agar fokus tetap di panel.
+        drawer.listener = object : DualEdgeDrawerLayout.Listener {
+            override fun onStateChanged(openSide: Side?) {
+                findViewById<View>(R.id.contentRoot).importantForAccessibility =
+                    if (openSide == null) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+        }
+
         setUpLeftDrawer()
         setUpRightDrawer(mode)
+        showModule(activeModule)
+
+        // Tema: terapkan sekarang + re-render otomatis tiap tema berubah (tag vt:* + bagian dinamis).
+        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t) }
 
         // Pulihkan drawer yang sedang terbuka (mis. setelah rotasi).
         savedInstanceState?.getString(STATE_DRAWER)
@@ -83,18 +129,34 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        panel.refresh()
+        panel.attach()
+        refreshPackageSummary()
         refreshStatus()
+    }
+
+    override fun onPause() {
+        panel.detach()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         drawer.openSide?.let { outState.putString(STATE_DRAWER, it.name) }
+        outState.putString(STATE_MODULE, activeModule.id)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (drawer.isOpen) drawer.closeDrawers() else super.onBackPressed()
+        when {
+            drawer.isOpen -> drawer.closeDrawers()
+            activeModule != ModuleId.DOWNLOADER -> showModule(ModuleId.DOWNLOADER) // kembali ke default
+            else -> super.onBackPressed()
+        }
     }
 
     // ------------------------------------------------------------------ drawer kiri
@@ -108,6 +170,7 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.scPasteUrl).setOnClickListener {
             drawer.closeDrawers()
+            showModule(ModuleId.DOWNLOADER) // tempel selalu mendarat di Downloader
             panel.pasteFromClipboard(focus = true)
         }
         findViewById<View>(R.id.scOpenOutput).setOnClickListener {
@@ -123,8 +186,18 @@ class MainActivity : Activity() {
 
     private fun onModuleSelected(module: ModuleId) {
         drawer.closeDrawers()
-        if (module == activeModule) return
-        Ui.report(this, router.route(module))
+        showModule(module)
+    }
+
+    /** Jadikan [module] aktif: ganti konten beranda, tanda aktif di drawer kiri, dan slot ringkasan. */
+    private fun showModule(module: ModuleId) {
+        activeModule = module
+        val inline = module == ModuleId.DOWNLOADER
+        panel.root.visibility = if (inline) View.VISIBLE else View.GONE
+        moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
+        navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
+        findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
+        refreshSummary()
     }
 
     // ------------------------------------------------------------------ drawer kanan
@@ -145,6 +218,9 @@ class MainActivity : Activity() {
                 refreshStatus()
             }
         }
+        findViewById<View>(R.id.rowTheme).setOnClickListener {
+            ThemePickerDialog.show(this) { pickThemeFile() }
+        }
         findViewById<View>(R.id.rowPackage).setOnClickListener {
             drawer.closeDrawers()
             startActivity(Intent(this, ImportScreen::class.java))
@@ -158,12 +234,20 @@ class MainActivity : Activity() {
             showAboutDialog()
         }
         findViewById<TextView>(R.id.tvAboutVersion).text = "Vails v${versionName()}"
+        refreshPackageSummary()
+    }
+
+    /** Subjudul Package Manager: jumlah paket terpasang (installed_packages.json). */
+    private fun refreshPackageSummary() {
+        val count = runCatching { JsonInstalledRegistry(File(filesDir, "installed_packages.json")).count() }.getOrDefault(0)
+        findViewById<TextView>(R.id.tvPackageSub).text =
+            if (count > 0) getString(R.string.row_package_sub_count, count) else getString(R.string.row_package_sub)
     }
 
     // ------------------------------------------------------------------ status
 
     private fun onQueueChanged(entries: List<DownloadEntry>) {
-        queuedCount = entries.count { it.status == DownloadStatus.QUEUED }
+        downloadSummary = DownloadSummary.of(entries)
         if (::router.isInitialized && ::bridge.isInitialized) refreshSummary()
     }
 
@@ -172,7 +256,7 @@ class MainActivity : Activity() {
             val status = router.statusOf(r.module)
             findViewById<TextView>(r.status).apply {
                 text = "● ${status.label}"
-                setTextColor(getColor(colorFor(status)))
+                setTextColor(colorFor(status))
             }
         }
         val reason = bridge.unavailableReason()
@@ -184,19 +268,85 @@ class MainActivity : Activity() {
 
     /** Slot header: nama modul aktif + ringkasan singkat. */
     private fun refreshSummary() {
+        val status = router.statusOf(activeModule)
+        val statusColor = colorFor(status)
         findViewById<TextView>(R.id.tvModuleName).text = activeModule.displayName.uppercase()
-        val queue = if (queuedCount == 0) "Antrean kosong" else "$queuedCount antre"
-        val bridgeText = if (bridge.unavailableReason() == null) "Bridge siap" else "Bridge off"
-        findViewById<TextView>(R.id.tvModuleSummary).text =
-            "$queue · $bridgeText · ${router.mode.name.lowercase()}"
-        findViewById<ImageView>(R.id.imgModuleDot).imageTintList =
-            ColorStateList.valueOf(getColor(colorFor(router.statusOf(activeModule))))
+        val mode = router.mode.name.lowercase()
+        findViewById<TextView>(R.id.tvModuleSummary).text = if (activeModule == ModuleId.DOWNLOADER) {
+            val queue = downloadSummary.describe()
+            val bridgeText = if (bridge.unavailableReason() == null) "Bridge siap" else "Bridge off"
+            "$queue · $bridgeText · $mode"
+        } else {
+            "${status.label} · $mode"
+        }
+        findViewById<ImageView>(R.id.imgModuleDot).imageTintList = ColorStateList.valueOf(statusColor)
+        if (activeModule != ModuleId.DOWNLOADER && ::moduleCard.isInitialized) moduleCard.bind(activeModule, status, statusColor, router.mode)
     }
 
-    private fun colorFor(status: ModuleStatus): Int = when (status) {
-        ModuleStatus.AVAILABLE -> R.color.vails_ok
-        ModuleStatus.PLACEHOLDER -> R.color.vails_warn
-        ModuleStatus.NOT_INSTALLED -> R.color.vails_bad
+    private fun colorFor(status: ModuleStatus): Int {
+        val c = ThemeManager.current.colors
+        return when (status) {
+            ModuleStatus.AVAILABLE -> c.ok
+            ModuleStatus.PLACEHOLDER -> c.warn
+            ModuleStatus.NOT_INSTALLED -> c.bad
+        }
+    }
+
+    // ------------------------------------------------------------------ tema
+
+    /** Bagian tema yang tidak bisa ditangani tag: kubah, signature, status berwarna, panel Downloader. */
+    private fun onThemeApplied(t: ThemeApplier) {
+        findViewById<ImageView>(R.id.imgDome).setImageDrawable(t.domeDrawable())
+
+        // Signature: vektor bawaan, kecuali tema membawa font signature kustom → teks "Vails" dengan font itu.
+        val customSignature = t.isCustomFont(ThemeApplier.Slot.SIGNATURE)
+        findViewById<View>(R.id.tvSignature).visibility = if (customSignature) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.imgSignature).visibility = if (customSignature) View.GONE else View.VISIBLE
+
+        findViewById<TextView>(R.id.tvThemeName).text = "${t.spec.name} · ${t.spec.author}"
+        panel.onThemeChanged()
+        refreshStatus()
+    }
+
+    private fun pickThemeFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/zip", "application/x-zip-compressed", "text/markdown", "text/plain", "application/octet-stream"),
+            )
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_THEME_IMPORT)
+    }
+
+    @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_THEME_IMPORT || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        Toast.makeText(this, "Memeriksa theme pack…", Toast.LENGTH_SHORT).show()
+        worker.execute {
+            val result = ThemeImporter.fromUri(applicationContext, ThemeManager.registry, uri)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                when (result) {
+                    is ThemeRegistry.InstallResult.Ok -> {
+                        val w = result.entry.warnings
+                        val msg = "Tema terpasang: ${result.entry.spec.name}" +
+                            if (w.isEmpty()) "" else "\n⚠ ${w.first()}" + if (w.size > 1) " (+${w.size - 1})" else ""
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        // Bila id sama dengan tema aktif (pembaruan), bangun ulang; lalu buka picker untuk memilih.
+                        ThemeManager.reload()
+                        ThemePickerDialog.show(this) { pickThemeFile() }
+                    }
+                    is ThemeRegistry.InstallResult.Error ->
+                        Toast.makeText(this, result.reason, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ dialog
@@ -232,5 +382,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val STATE_DRAWER = "drawer_side"
+        const val STATE_MODULE = "active_module"
+        const val REQ_THEME_IMPORT = 4201
     }
 }

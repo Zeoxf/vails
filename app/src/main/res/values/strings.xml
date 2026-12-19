@@ -34,6 +34,7 @@
     <string name="row_settings_sub">Mode router &amp; preferensi</string>
     <string name="row_package">Package Manager</string>
     <string name="row_package_sub">manifest.json · SHA-256</string>
+    <string name="row_theme">Theme Pack</string>
     <string name="row_bridge">Termux Bridge</string>
     <string name="row_about">About</string>
     <string name="settings_split_hint">Simulasi rilis terpisah: Converter, Editor, dan Art dipanggil sebagai plugin APK.</string>
@@ -43,13 +44,28 @@
     <string name="hint_url">https://contoh.com/berkas.mp4</string>
     <string name="cd_paste">Tempel tautan dari clipboard</string>
     <string name="action_paste">Tempel</string>
-    <string name="advanced_sha">SHA-256 (opsional)</string>
+    <string name="toggle_sha">Verifikasi SHA-256</string>
+    <string name="toggle_auto_open">Buka di Viewer setelah selesai</string>
+    <string name="cd_clear">Kosongkan kolom tautan</string>
+    <string name="action_clear_finished">Bersihkan selesai</string>
     <string name="hint_sha">64 karakter hex</string>
-    <string name="section_format">FORMAT</string>
-    <string name="section_quality">KUALITAS</string>
+    <string name="section_target">TARGET</string>
     <string name="action_queue">Queue</string>
-    <string name="queue_note">Antrean dicatat lokal; pengunduhan sebenarnya belum aktif.</string>
+    <string name="queue_note">Unduhan berjalan selama aplikasi aktif; bila proses dimatikan, item dilanjutkan otomatis dari berkas .part saat Vails dibuka lagi.</string>
     <string name="section_queue">ANTREAN</string>
+    <string name="table_col_item">ITEM</string>
+    <string name="table_col_status">STATUS</string>
     <string name="queue_empty">Antrean kosong. Tempel tautan https:// lalu ketuk Queue.</string>
     <string name="action_open">Buka</string>
+    <!-- Slot modul aktif / kartu modul (1.1.2 part 2) -->
+    <string name="cd_module_slot">Modul aktif: ketuk untuk berganti modul</string>
+    <string name="card_open_module">Buka %1$s</string>
+    <string name="card_status_label">Status</string>
+    <string name="card_mode_label">Mode router</string>
+    <string name="desc_downloader">Unduh media, arsip, dan paket. Antrean tampil di beranda.</string>
+    <string name="desc_viewer">Telusuri gambar, video, dan audio lokal lewat MediaStore.</string>
+    <string name="desc_converter">Konversi format media. Dimuat sebagai fitur atau plugin terpisah.</string>
+    <string name="desc_editor">Edit gambar dan video. Dimuat sebagai fitur atau plugin terpisah.</string>
+    <string name="desc_art">Ruang kreasi dan seni. Dimuat sebagai fitur atau plugin terpisah.</string>
+    <string name="row_package_sub_count">manifest.json · SHA-256 · %1$d terpasang</string>
 </resources>

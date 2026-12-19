@@ -11,6 +11,13 @@ import java.util.UUID
 enum class BridgeJobType(val wire: String) {
     CONVERT_MEDIA("convert.media"),
     PROBE_MEDIA("probe.media"),
+
+    /**
+     * Ambil media dari tautan halaman (mis. yt-dlp di Termux). URL TIDAK dikirim sebagai parameter: ia ditulis
+     * ke berkas masukan `url.txt` (1 baris) sehingga batas 256 karakter parameter tidak berlaku, dan worker
+     * tetap memakai perintah TETAP. Hasil: outbox/<jobId>/<output> + status.json.
+     */
+    FETCH_MEDIA("fetch.media"),
 }
 
 /**
