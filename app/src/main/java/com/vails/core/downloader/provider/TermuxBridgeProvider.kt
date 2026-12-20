@@ -32,6 +32,8 @@ class TermuxBridgeProvider(
     private val unavailableHint: () -> String? = { null },
     private val pollMs: Long = 1_500L,
     private val maxWaitMs: Long = 10 * 60 * 1000L,
+    /** Batas menunggu worker PERTAMA menulis status.json; lewat = gagal jelas (bukan menunggu 10 menit). */
+    private val ackTimeoutMs: Long = 45_000L,
     private val maxBytes: Long = DownloadLimits.MAX_BYTES,
 ) : DownloadProvider {
 
@@ -80,14 +82,21 @@ class TermuxBridgeProvider(
         }
 
         val started = System.currentTimeMillis()
+        var acked = false
         ctx.progress.report(0, 100)
         while (true) {
             if (ctx.token.isCancelled) return FetchOutcome.Interrupted
             when (val st = b.readStatus(jobId)) {
-                StatusResult.Pending -> Unit
+                StatusResult.Pending -> if (!acked && System.currentTimeMillis() - started > ackTimeoutMs) {
+                    return fatalAndCleanup(
+                        b, jobId, ctx,
+                        "Worker Termux belum menjawab dalam ${ackTimeoutMs / 1000} dtk — jalankan worker di Termux (docs/BRIDGE.md) atau matikan Manual Bridge",
+                    )
+                }
                 is StatusResult.Unavailable -> return FetchOutcome.Retry("Bridge tidak tersedia: ${st.reason}")
                 is StatusResult.Invalid -> return fatalAndCleanup(b, jobId, ctx, "Status worker tidak valid: ${st.reason}")
                 is StatusResult.Found -> {
+                    acked = true
                     val s = st.status
                     when (s.state) {
                         BridgeState.QUEUED, BridgeState.RUNNING, BridgeState.UNKNOWN -> ctx.progress.report(s.progress.toLong(), 100)

@@ -55,7 +55,7 @@ class DownloadEngine private constructor(context: Context) {
         val bridge = { TermuxBridgeFactory.create(app, settingsStore.load().bridgeDir) }
         providers = ProviderRegistry(
             listOf(
-                GitHubReleaseProvider(transport),                               // halaman repo/rilis GitHub -> aset (+ SHA-256 digest)
+                GitHubReleaseProvider(transport, abis = android.os.Build.SUPPORTED_ABIS.toList()),                               // halaman repo/rilis GitHub -> aset (+ SHA-256 digest)
                 DirectHttpProvider(transport),
                 PinterestProvider(transport),                                    // pin tunggal tanpa API pihak ketiga
                 ConfigurableApiProvider(transport, settingsStore::load),          // prioritas 1: Cobalt-style utama

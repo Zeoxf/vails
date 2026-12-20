@@ -11,7 +11,7 @@ object DownloadMime {
         "wav" to "audio/x-wav", "ogg" to "audio/ogg", "opus" to "audio/opus",
         "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "gif" to "image/gif",
         "webp" to "image/webp", "avif" to "image/avif", "heic" to "image/heic",
-        "zip" to "application/zip", "rar" to "application/vnd.rar", "7z" to "application/x-7z-compressed",
+        "apk" to "application/vnd.android.package-archive", "zip" to "application/zip", "rar" to "application/vnd.rar", "7z" to "application/x-7z-compressed",
         "tar" to "application/x-tar", "gz" to "application/gzip", "tgz" to "application/gzip",
         "bz2" to "application/x-bzip2", "xz" to "application/x-xz",
         "pdf" to "application/pdf", "json" to "application/json", "txt" to "text/plain",

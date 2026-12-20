@@ -3,6 +3,9 @@ package com.vails.core.viewer
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Dialog
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -14,6 +17,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -42,6 +46,7 @@ import com.vails.contract.ModuleRouter
 import com.vails.contract.TimeFormat
 import com.vails.core.RouterPrefs
 import com.vails.core.library.FrameBookmark
+import com.vails.core.downloader.UrlRules
 import com.vails.core.library.Library
 import com.vails.core.theme.ThemeApplier
 import com.vails.core.theme.ThemeManager
@@ -82,6 +87,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private lateinit var titleView: TextView
     private lateinit var counterView: TextView
     private lateinit var hintView: TextView
+    private lateinit var typeBadge: TextView
+    private lateinit var noteBtn: TextView
+    private lateinit var notesChip: TextView
+    private lateinit var redactChip: TextView
+    private lateinit var stateBox: LinearLayout
+    private lateinit var stateText: TextView
+    private lateinit var stateActions: LinearLayout
+    private var stateIsError = false
+    private var playingNow = false
     private lateinit var markerText: TextView
     private lateinit var waveform: WaveformView
     private lateinit var filmstripScroll: HorizontalScrollView
@@ -179,6 +193,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
         textSize = 13f
         gravity = Gravity.CENTER
         setPadding(dp(12), dp(8), dp(12), dp(8))
+        minWidth = dp(48)   // area sentuh minimal 48dp
+        minHeight = dp(48)
         setOnClickListener { v -> onClick(v) }
         chips += this
     }.also {
@@ -210,9 +226,18 @@ class ViewerHost : Activity(), PlayerController.Listener {
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(8), 0, dp(8), 0)
         }
-        topBar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        counterView = TextView(this).apply { textSize = 12f; setPadding(dp(4), 0, dp(8), 0) }
-        topBar.addView(counterView)
+        typeBadge = TextView(this).apply { textSize = 11f; maxLines = 1; setPadding(dp(8), 0, dp(8), 0) }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(titleView)
+            addView(typeBadge)
+        }
+        topBar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        counterView = TextView(this)   // penghitung kini ada di typeBadge ("VIDEO · 2/5")
+        notesChip = chip("Notes: 0") { Ui.report(this, router.openNotesFor(asset.id)) }
+        topBar.addView(notesChip)
+        redactChip = chip("◉") { toggleRedact() }
+        topBar.addView(redactChip)
         topBar.addView(chip("ⓘ") { showInspector() })
         topBar.addView(chip("⋮") { showMenu(it) })
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
@@ -285,7 +310,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
         tools.addView(speedBtn); tools.addView(loopBtn); tools.addView(abBtn)
         tools.addView(captureBtn); tools.addView(bookmarkBtn)
         tools.addView(chip("Bandingkan") { showCompareChooser() })
-        tools.addView(chip("+ Note") { addQuickNote() })
+        noteBtn = chip("+ Note") { addQuickNote() }
+        tools.addView(noteBtn)
         tools.addView(chip("Catatan") { Ui.report(this, router.openNotesFor(asset.id)) })
         val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
         bottomPanel.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -299,6 +325,28 @@ class ViewerHost : Activity(), PlayerController.Listener {
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
         root.addView(hintView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+
+        // ---- overlay status: Memuat… / Corrupt-Unsupported (dengan jalur keluar) ----
+        stateText = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+        stateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        stateActions.addView(chip("Buka di aplikasi lain") { openExternal() })
+        stateActions.addView(chip("Bagikan") { Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.SHARE)) })
+        stateActions.addView(chip("Unduh ulang (DM)") { redownloadViaDm() })
+        stateBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            background = scrim(0x000000, 0xCC, dp(16).toFloat())
+            setPadding(dp(8), dp(8), dp(8), dp(12))
+            addView(stateText)
+            addView(stateActions)
+        }
+        root.addView(stateBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         setContentView(root)
     }
@@ -319,6 +367,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
         titleView.setTextColor(c.onBackground)
         titleView.typeface = t.typeface(ThemeApplier.Slot.DISPLAY)
         counterView.setTextColor(c.muted)
+        typeBadge.setTextColor(accent)
+        typeBadge.typeface = t.typeface(ThemeApplier.Slot.MONO)
         timeCur.setTextColor(c.muted); timeTotal.setTextColor(c.muted)
         timeCur.typeface = t.typeface(ThemeApplier.Slot.MONO); timeTotal.typeface = t.typeface(ThemeApplier.Slot.MONO)
         markerText.setTextColor(c.accent)
@@ -339,11 +389,113 @@ class ViewerHost : Activity(), PlayerController.Listener {
         mediaHolder.setBackgroundColor(if (asset.kind == AssetKind.AUDIO) c.background else Color.BLACK)
     }
 
-    private fun toggleControls() {
-        controlsVisible = !controlsVisible
-        val v = if (controlsVisible) View.VISIBLE else View.GONE
+    private fun toggleControls() = setControls(!controlsVisible)
+
+    private fun setControls(visible: Boolean) {
+        controlsVisible = visible
+        val v = if (visible) View.VISIBLE else View.GONE
         topBar.visibility = v
         bottomPanel.visibility = v
+        main.removeCallbacks(autoHide)
+        if (visible) scheduleAutoHide()
+    }
+
+    /** Video yang sedang diputar: chrome menyembunyikan diri setelah 3,5 dtk agar layar maksimal. */
+    private fun scheduleAutoHide() {
+        main.removeCallbacks(autoHide)
+        if (playingNow && asset.kind == AssetKind.VIDEO) main.postDelayed(autoHide, 3500)
+    }
+
+    private val autoHide = Runnable { if (controlsVisible && playingNow) setControls(false) }
+
+    // ---- overlay status ----
+    private fun showState(msg: String, error: Boolean) {
+        stateIsError = error
+        stateText.text = msg
+        stateActions.visibility = if (error) View.VISIBLE else View.GONE
+        stateBox.visibility = View.VISIBLE
+        main.removeCallbacks(loadTimeout)
+        if (!error) main.postDelayed(loadTimeout, 15_000)
+    }
+
+    private fun hideState() {
+        main.removeCallbacks(loadTimeout)
+        stateBox.visibility = View.GONE
+    }
+
+    private val loadTimeout = Runnable {
+        if (stateBox.visibility == View.VISIBLE && !stateIsError) {
+            showState("Terlalu lama memuat. Berkas mungkin rusak atau formatnya tidak didukung.", true)
+        }
+    }
+
+    private fun openExternal() {
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(asset.uri), asset.mimeType.ifBlank { "*/*" })
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(Intent.createChooser(i, "Buka dengan…"))
+        } catch (e: ActivityNotFoundException) {
+            toast("Tidak ada aplikasi untuk membuka berkas ini")
+        } catch (e: SecurityException) {
+            toast("Aplikasi tujuan ditolak sistem")
+        }
+    }
+
+    /** Jalur cadangan: unduh ulang lewat DownloadManager Android bila sumbernya tautan berkas langsung. */
+    private fun redownloadViaDm() {
+        val src = asset.sourceUrl?.let { UrlRules.withoutFragment(it) }
+        if (src == null || UrlRules.validate(src) != null || !UrlRules.hasDirectFileExtension(src)) {
+            toast("Sumber asli bukan tautan berkas langsung — pakai Downloader atau browser")
+            return
+        }
+        try {
+            val name = UrlRules.fileNameFor(src)
+            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            dm.enqueue(
+                DownloadManager.Request(Uri.parse(src))
+                    .setTitle(name)
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vails/$name"),
+            )
+            toast("Diteruskan ke Download Manager (Download/Vails)")
+        } catch (e: Exception) {
+            toast("Download Manager gagal: ${e.message}")
+        }
+    }
+
+    private fun toggleRedact() {
+        val on = !GestureZonePrefs.redact(this)
+        GestureZonePrefs.setRedact(this, on)
+        updateRedactChip()
+        flash(if (on) "Redaksi aktif" else "Redaksi mati")
+    }
+
+    private fun updateRedactChip() {
+        redactChip.text = if (GestureZonePrefs.redact(this)) "◉" else "○"
+    }
+
+    private fun updateTypeBadge() {
+        typeBadge.text = asset.kind.name + if (playlist.size > 1) " · ${index + 1}/${playlist.size}" else ""
+    }
+
+    private fun refreshNoteBadge() {
+        if (!::asset.isInitialized || !::notesChip.isInitialized) return
+        val a = asset
+        val gen = generation
+        try {
+            worker.execute {
+                val n = Library.notes.countForAsset(a.id)
+                runOnUiThread { if (!isDestroyed && gen == generation) notesChip.text = "Notes: $n" }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // activity sedang ditutup
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::redactChip.isInitialized) updateRedactChip()
+        refreshNoteBadge()   // setelah kembali dari Laci Catatan
     }
 
     private fun flash(text: String) {
@@ -379,6 +531,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
         titleView.text = a.title
         counterView.text = if (playlist.size > 1) "${index + 1}/${playlist.size}" else ""
+        updateTypeBadge()
+        noteBtn.text = "+ Note"
+        updateRedactChip()
+        setControls(true)
+        showState("Memuat…", false)
         seekBar.progress = 0
         seekBar.max = 1
         timeCur.text = "00:00"
@@ -413,6 +570,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
         refreshMarkers()
         refreshFilmstrip()
+        refreshNoteBadge()
     }
 
     private fun startVideo(uri: Uri, startMs: Int) {
@@ -486,7 +644,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
             val bmp = decodePhoto(uri)
             runOnUiThread {
                 if (isDestroyed || gen != generation) return@runOnUiThread
-                if (bmp == null) toast("Gagal memuat gambar") else { photoBitmap = bmp; iv.setImageBitmap(bmp) }
+                if (bmp == null) {
+                    showState("Gambar tidak bisa dimuat. Berkas mungkin rusak atau formatnya tidak didukung.", true)
+                } else {
+                    photoBitmap = bmp; iv.setImageBitmap(bmp); hideState()
+                }
             }
         }
     }
@@ -528,6 +690,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     // ------------------------------------------------------------------------------------ PlayerController.Listener
 
     override fun onPrepared(durationMs: Int, videoWidth: Int, videoHeight: Int) {
+        hideState()
         videoW = videoWidth; videoH = videoHeight
         seekBar.max = max(durationMs, 1)
         timeTotal.text = TimeFormat.clock(durationMs.toLong())
@@ -536,6 +699,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onProgress(positionMs: Int) {
+        if (asset.kind != AssetKind.PHOTO) {
+            val label = "+ Note @ " + TimeFormat.clock(positionMs.toLong())
+            if (noteBtn.text != label) noteBtn.text = label
+        }
         if (!seeking) {
             seekBar.progress = positionMs
             timeCur.text = TimeFormat.clock(positionMs.toLong())
@@ -552,6 +719,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     override fun onPlayingChanged(playing: Boolean) {
         playBtn.text = if (playing) "⏸" else "▶"
+        playingNow = playing
+        if (playing) scheduleAutoHide() else if (!controlsVisible) setControls(true)
         root.keepScreenOn = playing && asset.kind == AssetKind.VIDEO
     }
 
@@ -567,7 +736,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onError(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        showState("$message\nBerkas mungkin rusak atau formatnya tidak didukung.", true)
     }
 
     // ------------------------------------------------------------------------------------ kontrol
@@ -858,7 +1027,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 worker.execute {
                     Library.notes.put(note)
                     Library.refreshNoteCount(note.targetAssetId!!)
-                    runOnUiThread { if (!isDestroyed) { flash("Catatan tersimpan"); refreshMarkers() } }
+                    runOnUiThread { if (!isDestroyed) { flash("Catatan tersimpan"); refreshMarkers(); refreshNoteBadge() } }
                 }
             }
             .show()
@@ -913,6 +1082,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         m.menu.add(0, 7, 6, "Bagikan berkas")
         m.menu.add(0, 8, 7, "Reset zoom")
         m.menu.add(0, 9, 8, "Laci catatan")
+        m.menu.add(0, 10, 9, "Buka di aplikasi lain")
         m.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> showInspector()
@@ -924,6 +1094,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 7 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.SHARE))
                 8 -> zoom.resetZoom()
                 9 -> Ui.report(this, router.openNotesFor(asset.id))
+                10 -> openExternal()
             }
             true
         }

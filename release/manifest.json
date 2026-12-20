@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "core": {
     "packageId": "com.vails.core",
-    "versionCode": 10,
+    "versionCode": 11,
     "versionName": "1.1.8"
   },
   "packages": []
