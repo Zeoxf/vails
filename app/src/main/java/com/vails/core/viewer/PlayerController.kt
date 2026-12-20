@@ -160,7 +160,11 @@ class PlayerController(private val context: Context, private val listener: Liste
     fun markAB(): String {
         val pos = positionMs
         return when {
-            pointA < 0 || (pointA >= 0 && pointB >= 0) -> {
+            pointA >= 0 && pointB >= 0 -> {
+                clearAB()
+                "A-B dihapus"
+            }
+            pointA < 0 -> {
                 pointA = pos; pointB = -1
                 if (loopMode == LoopMode.AB) loopMode = LoopMode.OFF
                 "A = " + TimeLabel.clock(pos.toLong())
@@ -172,6 +176,14 @@ class PlayerController(private val context: Context, private val listener: Liste
             }
             else -> "B harus setelah A"
         }
+    }
+
+    /** Atur rentang A-B langsung (gagang di waveform). Rentang terlalu pendek diabaikan. */
+    fun setAB(a: Int, b: Int) {
+        if (b <= a + MIN_AB_MS) return
+        pointA = a.coerceAtLeast(0)
+        pointB = b
+        loopMode = LoopMode.AB
     }
 
     fun setClip(inMs: Long?, outMs: Long?) {

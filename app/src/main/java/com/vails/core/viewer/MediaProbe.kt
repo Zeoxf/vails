@@ -3,7 +3,10 @@ package com.vails.core.viewer
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.vails.contract.AssetKind
@@ -12,7 +15,7 @@ import com.vails.core.library.Library
 import java.security.MessageDigest
 
 /** Info teknis untuk File Inspector. Semua field opsional. Panggil dari thread kerja. */
-data class ProbeInfo(val width: Int = 0, val height: Int = 0, val bitrate: Long = 0L, val durationMs: Long = 0L, val title: String? = null, val artist: String? = null)
+data class ProbeInfo(val width: Int = 0, val height: Int = 0, val bitrate: Long = 0L, val durationMs: Long = 0L, val title: String? = null, val artist: String? = null, val fps: Float = 0f)
 
 object MediaProbe {
     fun probe(context: Context, asset: MediaAsset): ProbeInfo {
@@ -28,6 +31,8 @@ object MediaProbe {
                 try {
                     r.setDataSource(context, uri)
                     fun num(k: Int) = r.extractMetadata(k)?.toLongOrNull() ?: 0L
+                    val dur = num(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    val fps = if (asset.kind == AssetKind.VIDEO) frameRate(context, uri, r, dur) else 0f
                     ProbeInfo(
                         width = num(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt(),
                         height = num(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt(),
@@ -35,6 +40,7 @@ object MediaProbe {
                         durationMs = num(MediaMetadataRetriever.METADATA_KEY_DURATION),
                         title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE),
                         artist = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST),
+                        fps = fps,
                     )
                 } catch (e: Exception) {
                     ProbeInfo()
@@ -43,6 +49,35 @@ object MediaProbe {
                 }
             }
         }
+    }
+
+    /**
+     * FPS video: header trek (MediaExtractor) dulu; bila tidak ada, jumlah frame / durasi (API 28+);
+     * terakhir frame rate tangkapan. 0 = tidak diketahui.
+     */
+    private fun frameRate(context: Context, uri: Uri, r: MediaMetadataRetriever, durationMs: Long): Float {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(context, uri, null)
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (!mime.startsWith("video/")) continue
+                if (f.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                    val v = try { f.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() } catch (e: Exception) { f.getFloat(MediaFormat.KEY_FRAME_RATE) }
+                    if (v > 0f) return v
+                }
+            }
+        } catch (e: Exception) {
+            // lanjut ke cara berikutnya
+        } finally {
+            try { ex.release() } catch (e: Exception) { }
+        }
+        if (Build.VERSION.SDK_INT >= 28 && durationMs > 0) {
+            val frames = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull() ?: 0L
+            if (frames > 0) return frames * 1000f / durationMs
+        }
+        return r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull() ?: 0f
     }
 
     /** Sampul album tertanam (audio), atau null. */

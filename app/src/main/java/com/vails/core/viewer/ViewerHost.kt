@@ -12,15 +12,20 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -51,13 +56,35 @@ import com.vails.core.ui.Icons
 import com.vails.core.library.FrameBookmark
 import com.vails.core.downloader.UrlRules
 import com.vails.core.library.Library
+import com.vails.core.notes.NoteGraph
+import com.vails.core.notes.NoteTemplate
+import com.vails.core.notes.NoteTemplates
+import com.vails.core.viewer.sheet.InspectorSheet
+import com.vails.core.viewer.sheet.NotesSheet
+import com.vails.core.viewer.sheet.TranscriptRow
+import com.vails.core.viewer.sheet.TranscriptSheet
+import com.vails.core.viewer.stage.AudioStage
+import com.vails.core.viewer.stage.DockChip
+import com.vails.core.viewer.stage.PhotoStage
+import com.vails.core.viewer.stage.PinnedNote
+import com.vails.core.viewer.stage.StageAction
+import com.vails.core.viewer.stage.StageContext
+import com.vails.core.viewer.stage.StageInfo
+import com.vails.core.viewer.stage.StageRenderer
+import com.vails.core.viewer.stage.StageState
+import com.vails.core.viewer.stage.VideoStage
+import com.vails.core.theme.ModuleAccentPrefs
 import com.vails.core.theme.ThemeApplier
 import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
+import com.vails.core.viewer.chrome.ChromeController
+import com.vails.core.viewer.glass.GlassBackdrop
+import com.vails.core.viewer.glass.GlassStyle
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -85,13 +112,29 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private lateinit var root: FrameLayout
     private lateinit var zoom: ZoomLayout
     private lateinit var mediaHolder: FrameLayout
-    private lateinit var topBar: LinearLayout
+    private lateinit var microPill: LinearLayout
+    private lateinit var pillMark: ImageView
+    private lateinit var bottomHost: LinearLayout
     private lateinit var bottomPanel: LinearLayout
+    private lateinit var grabberRow: FrameLayout
+    private lateinit var grabber: View
+    private lateinit var toolScroll: HorizontalScrollView
+    private lateinit var toolsRow: LinearLayout
+    private lateinit var fitChip: TextView
+    private lateinit var flashView: View
+    private lateinit var chrome: ChromeController
+    private lateinit var backdrop: GlassBackdrop
+    private var dockExpanded = false
+    private var filmstripHasItems = false
+    private var noteCount = 0
+    private var insetL = 0
+    private var insetT = 0
+    private var insetR = 0
+    private var insetB = 0
     private lateinit var titleView: TextView
     private lateinit var counterView: TextView
     private lateinit var hintView: TextView
     private lateinit var typeBadge: TextView
-    private lateinit var noteBtn: TextView
     private lateinit var notesChip: TextView
     private lateinit var redactChip: IconChip
     private lateinit var stateBox: LinearLayout
@@ -101,27 +144,35 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private var playingNow = false
     private lateinit var markerText: TextView
     private lateinit var waveform: WaveformView
+    private lateinit var transcriptSheet: TranscriptSheet
+    private var transcriptRows: List<TranscriptRow> = emptyList()
     private lateinit var filmstripScroll: HorizontalScrollView
     private lateinit var filmstrip: LinearLayout
-    private lateinit var seekBar: SeekBar
+    private lateinit var seekBar: MarkerSeekBar
+    private lateinit var notesSheet: NotesSheet
+    private lateinit var inspectorSheet: InspectorSheet
+    private lateinit var radar: RadarView
+    private var compareView: CompareView? = null
+    private var comparing = false
+    private var radarTouching = false
     private lateinit var timeCur: TextView
     private lateinit var timeTotal: TextView
     private lateinit var transportRow: LinearLayout
     private lateinit var seekRow: LinearLayout
     private lateinit var playBtn: IconChip
-    private lateinit var speedBtn: TextView
-    private lateinit var loopBtn: TextView
-    private lateinit var abBtn: TextView
-    private lateinit var bookmarkBtn: TextView
-    private lateinit var captureBtn: TextView
     private val chips = ArrayList<TextView>()
 
-    private var textureView: TextureView? = null
-    private var photoView: ImageView? = null
-    private var photoBitmap: Bitmap? = null
-    private var videoW = 0
-    private var videoH = 0
-    private var controlsVisible = true
+    // ---- stage renderer (tahap 7) ----
+    private var renderer: StageRenderer? = null
+    private var lastState: StageState? = null
+    private var lastZoomed = false
+    private var pendingStartMs = 0
+    private val dockViews = HashMap<String, View>()
+    private val dockRingIds = HashSet<String>()
+    private var dockOrder: List<String> = emptyList()
+    private var pinnedNotes: List<MediaNote> = emptyList()
+    private var noteMarkerTimes: List<Long> = emptyList()
+
     private var seeking = false
     private var captureAfterSeek = false
 
@@ -147,7 +198,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
         buildPlaylist(startAsset)
         buildUi()
+        installStageWindow()
         ThemeManager.bind(this, root) { t -> applyTheme(t) }
+        applySecure()
         loadAsset(asset, intent.getLongExtra(com.vails.core.viewer.ViewerEntry.EXTRA_POSITION_MS, 0L).toInt())
     }
 
@@ -176,15 +229,26 @@ class ViewerHost : Activity(), PlayerController.Listener {
     override fun onDestroy() {
         generation++
         main.removeCallbacksAndMessages(null)
+        if (::chrome.isInitialized) chrome.release()
+        if (::backdrop.isInitialized) backdrop.release()
         player.release()
         worker.shutdownNow()
         if (active?.get() === this) active = null
         super.onDestroy()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (::inspectorSheet.isInitialized && inspectorSheet.isOpen) inspectorSheet.close()
+        else if (::notesSheet.isInitialized && notesSheet.isOpen) notesSheet.close()
+        else if (::transcriptSheet.isInitialized && transcriptSheet.isOpen) transcriptSheet.close()
+        else if (comparing) closeCompare()
+        else super.onBackPressed()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        mediaHolder.post { fitVideo() }
+        mediaHolder.post { renderer?.onLayoutChanged(); notesSheet.relayout(); inspectorSheet.relayout() }
     }
 
     // ------------------------------------------------------------------------------------ UI
@@ -220,49 +284,130 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private fun buildUi() {
         root = FrameLayout(this)
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
 
+        // ---- stage: konten penuh layar, chrome hanya overlay ----
         mediaHolder = FrameLayout(this)
         zoom = ZoomLayout(this).apply {
-            addView(mediaHolder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            onSingleTap = { toggleControls() }
+            addView(mediaHolder, FrameLayout.LayoutParams(match, match))
+            onSingleTap = { onStageTap() }
             onDoubleTap = { zone, x, y -> perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y) }
+            onZoomChanged = { s -> handleZoomChanged(s) }
         }
-        root.addView(zoom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(zoom, FrameLayout.LayoutParams(match, match))
 
-        // ---- bar atas ----
-        topBar = LinearLayout(this).apply {
+        // kilat putih saat Capture (120ms)
+        flashView = View(this).apply {
+            setBackgroundColor(Color.WHITE)
+            alpha = 0f
+            visibility = View.GONE
+        }
+        root.addView(flashView, FrameLayout.LayoutParams(match, match))
+
+        // ---- micro-pill atas: [V] | TIPE n/total | [catatan n] | [redact] ----
+        microPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(8), 0, dp(8), 0)
+            elevation = dp(8).toFloat()
         }
-        topBar.addView(iconChip(R.drawable.ic_chevron_left, "Kembali") { finish() })
+        pillMark = ImageView(this).apply {
+            setImageResource(R.drawable.ic_vails_v_mark)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(6), dp(13), dp(6), dp(13))
+            contentDescription = "Menu Viewer"
+            setOnClickListener { v -> showMenu(v) }
+        }
+        microPill.addView(pillMark, LinearLayout.LayoutParams(dp(44), dp(48)))
+        typeBadge = TextView(this).apply {
+            textSize = 12f
+            maxLines = 1
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            setPadding(dp(8), 0, dp(8), 0)
+            contentDescription = "Daftar playlist"
+            setOnClickListener { showPlaylist() }
+        }
+        microPill.addView(typeBadge, LinearLayout.LayoutParams(wrap, dp(48)))
+        counterView = TextView(this)   // tidak dipasang; penghitung ada di typeBadge ("VIDEO · 2/5")
+        notesChip = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            setPadding(dp(6), 0, dp(6), 0)
+            contentDescription = "Catatan"
+            setOnClickListener { notesSheet.toggle() }
+        }
+        microPill.addView(notesChip, LinearLayout.LayoutParams(wrap, dp(48)))
+        redactChip = IconChip(this).apply {
+            setIconRes(R.drawable.ic_visibility_off, "Redaksi")
+            gravity = Gravity.CENTER
+            setOnClickListener { toggleRedact() }
+            setOnLongClickListener { toast("Redaksi: samarkan judul, thumbnail, dan path berkas"); true }
+        }
+        microPill.addView(redactChip, LinearLayout.LayoutParams(dp(48), dp(48)))
+        // tinggi sentuh 48dp; kaca terlihat 40dp (InsetDrawable 4dp atas/bawah di applyTheme)
+        root.addView(microPill, FrameLayout.LayoutParams(wrap, dp(48), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+
+        // judul berkas: muncul 2 detik di bawah pill saat aset berganti (tidak tampil saat Redact)
         titleView = TextView(this).apply {
-            textSize = 16f
+            textSize = 13f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(8), 0, dp(8), 0)
+            maxWidth = resources.displayMetrics.widthPixels - dp(48)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            visibility = View.GONE
         }
-        typeBadge = TextView(this).apply { textSize = 11f; maxLines = 1; setPadding(dp(8), 0, dp(8), 0) }
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(titleView)
-            addView(typeBadge)
-        }
-        topBar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        counterView = TextView(this)   // penghitung kini ada di typeBadge ("VIDEO · 2/5")
-        notesChip = chip("Notes: 0") { Ui.report(this, router.openNotesFor(asset.id)) }
-        topBar.addView(notesChip)
-        redactChip = iconChip(R.drawable.ic_visibility_off, "Redaksi") { toggleRedact() }
-        topBar.addView(redactChip)
-        topBar.addView(iconChip(R.drawable.ic_info, "Info berkas") { showInspector() })
-        topBar.addView(iconChip(R.drawable.ic_menu_dots_vertical, "Menu lainnya") { showMenu(it) })
-        root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        root.addView(titleView, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
-        // ---- panel bawah ----
+        // corner zoom radar (foto, muncul saat zoom > 1.2×)
+        radar = RadarView(this).apply {
+            visibility = View.GONE
+            elevation = dp(8).toFloat()
+            contentDescription = "Radar zoom"
+            onPan = { fx, fy -> zoom.centerOn(fx, fy) }
+            onTouching = { touching -> radarTouching = touching; if (!touching) scheduleRadarHide() }
+        }
+        root.addView(radar, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.TOP or Gravity.START))
+
+        // ---- dock kaca bawah (chip Fit di atasnya) ----
+        bottomHost = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fitChip = TextView(this).apply {
+            textSize = 12f
+            gravity = Gravity.CENTER
+            minHeight = dp(40)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            visibility = View.GONE
+            contentDescription = "Kembali ke Fit"
+            setOnClickListener { zoom.animateReset(); flash("Fit") }
+            chips += this
+        }
+        bottomHost.addView(fitChip, LinearLayout.LayoutParams(wrap, wrap).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(8)
+        })
+
+        // lembar transkrip & hook (audio): melayang tepat di atas dock, default tertutup
+        transcriptSheet = TranscriptSheet(this, object : TranscriptSheet.Host {
+            override fun seekTo(ms: Long) = player.seekTo(ms.toInt())
+            override fun onSheetChanged(open: Boolean) { chrome.poke() }
+        })
+        bottomHost.addView(transcriptSheet.view, LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(8) })
+
         bottomPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(10))
+            setPadding(dp(12), dp(4), dp(12), dp(12))
+            elevation = dp(12).toFloat()
         }
+        grabber = View(this)
+        grabberRow = FrameLayout(this).apply {
+            contentDescription = "Perluas atau ciutkan kontrol"
+            addView(grabber, FrameLayout.LayoutParams(dp(32), dp(4), Gravity.CENTER))
+            setOnTouchListener(grabberTouch())
+        }
+        bottomPanel.addView(grabberRow, LinearLayout.LayoutParams(match, dp(24)))
+
         markerText = TextView(this).apply {
             textSize = 15f
             gravity = Gravity.CENTER
@@ -276,8 +421,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
         waveform = WaveformView(this).apply {
             visibility = View.GONE
             onSeek = { ms -> player.seekTo(ms.toInt()) }
+            onSeekBy = { d -> player.seekBy(d) }
+            onAbChange = { a, b -> player.setAB(a.toInt(), b.toInt()); updateAbLabel(); chrome.poke() }
         }
-        bottomPanel.addView(waveform, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
+        bottomPanel.addView(waveform, LinearLayout.LayoutParams(match, dp(64)))
 
         filmstrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         filmstripScroll = HorizontalScrollView(this).apply {
@@ -285,13 +432,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
             visibility = View.GONE
             addView(filmstrip)
         }
-        bottomPanel.addView(filmstripScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        bottomPanel.addView(filmstripScroll, LinearLayout.LayoutParams(match, wrap))
 
         seekRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         timeCur = TextView(this).apply { textSize = 12f; text = "00:00" }
         timeTotal = TextView(this).apply { textSize = 12f; text = "00:00" }
-        seekBar = SeekBar(this).apply {
+        seekBar = MarkerSeekBar(this).apply {
             max = 1
+            onMarkerTap = { ms -> player.seekTo(ms.toInt()); notesSheet.open() }
+            onSeekBy = { d -> player.seekBy(d) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
@@ -304,7 +453,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             })
         }
         seekRow.addView(timeCur)
-        seekRow.addView(seekBar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        seekRow.addView(seekBar, LinearLayout.LayoutParams(0, wrap, 1f))
         seekRow.addView(timeTotal)
         bottomPanel.addView(seekRow)
 
@@ -317,22 +466,20 @@ class ViewerHost : Activity(), PlayerController.Listener {
         transportRow.addView(iconChip(R.drawable.ic_skip_next, "Berikutnya") { step(1) })
         bottomPanel.addView(transportRow)
 
-        val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        speedBtn = chip("1x") { cycleSpeed() }
-        loopBtn = chip(PlayerController.LoopMode.OFF.label) { cycleLoop() }
-        abBtn = chip("A-B") { toast(player.markAB()); updateAbLabel() }
-        captureBtn = chip("Capture") { captureAt(if (asset.kind == AssetKind.PHOTO) 0L else player.positionMs.toLong()) }
-        bookmarkBtn = chip("Bookmark") { addBookmark() }
-        tools.addView(speedBtn); tools.addView(loopBtn); tools.addView(abBtn)
-        tools.addView(captureBtn); tools.addView(bookmarkBtn)
-        tools.addView(chip("Bandingkan") { showCompareChooser() })
-        noteBtn = chip("+ Note") { addQuickNote() }
-        tools.addView(noteBtn)
-        tools.addView(chip("Catatan") { Ui.report(this, router.openNotesFor(asset.id)) })
-        val toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tools) }
-        bottomPanel.addView(toolScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // baris alat: chip dibangun dari DockSpec renderer aktif (lihat applyDockMode)
+        toolsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        toolScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(toolsRow) }
+        bottomPanel.addView(toolScroll, LinearLayout.LayoutParams(match, wrap))
 
-        root.addView(bottomPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        bottomHost.addView(bottomPanel, LinearLayout.LayoutParams(match, wrap))
+        root.addView(bottomHost, FrameLayout.LayoutParams(match, wrap, Gravity.BOTTOM))
+
+        notesSheet = NotesSheet(this, sheetHost)
+        root.addView(notesSheet.view, FrameLayout.LayoutParams(match, wrap, Gravity.BOTTOM))
+        inspectorSheet = InspectorSheet(this, object : InspectorSheet.Host {
+            override fun onSheetChanged(open: Boolean) { chrome.poke() }
+        })
+        root.addView(inspectorSheet.view, FrameLayout.LayoutParams(match, wrap, Gravity.BOTTOM))
 
         hintView = TextView(this).apply {
             textSize = 22f
@@ -340,13 +487,12 @@ class ViewerHost : Activity(), PlayerController.Listener {
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
-        root.addView(hintView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(hintView, FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER))
 
-        // ---- overlay status: Memuat… / Corrupt-Unsupported (dengan jalur keluar) ----
+        // ---- kartu status kaca: Memuat… / Error (dengan jalur keluar) ----
         stateText = TextView(this).apply {
             textSize = 15f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
             setPadding(dp(20), dp(16), dp(20), dp(8))
         }
         stateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -362,9 +508,256 @@ class ViewerHost : Activity(), PlayerController.Listener {
             addView(stateText)
             addView(stateActions)
         }
-        root.addView(stateBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(stateBox, FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER))
+
+        // blur latar sungguhan (§2.2): salinan stage yang dikaburkan di belakang pill & dock (API ≥ 31)
+        backdrop = GlassBackdrop(this, root, zoom, mediaHolder) { renderer?.captureFrame(BACKDROP_FRAME_EDGE) }.also { b ->
+            b.isActive = {
+                blurEnabled() && !isDestroyed && stateBox.visibility != View.VISIBLE &&
+                    !(asset.kind == AssetKind.VIDEO && playingNow)
+            }
+            b.attach(microPill, 4, bottomPanel)
+        }
+        microPill.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or2, ob -> if (r - l != or2 - ol || b - t != ob - ot) backdrop.request() }
+        bottomPanel.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or2, ob -> if (r - l != or2 - ol || b - t != ob - ot) backdrop.request() }
+
+        chrome = ChromeController(this, listOf(microPill, bottomHost) + backdrop.views).also {
+            it.policy = { chromePolicy() }
+            it.onVisibilityChanged = { shown -> applyImmersive(!shown); if (shown) backdrop.request() }
+        }
+
+        // urutan fokus TalkBack (§9): pill → stage → dock
+        if (zoom.id == View.NO_ID) zoom.id = View.generateViewId()
+        if (bottomHost.id == View.NO_ID) bottomHost.id = View.generateViewId()
+        zoom.contentDescription = "Panggung media"
+        microPill.accessibilityTraversalBefore = zoom.id
+        zoom.accessibilityTraversalBefore = bottomHost.id
 
         setContentView(root)
+    }
+
+    /** Stage layar penuh di bawah bilah sistem; margin panel melayang = 12dp + inset sistem. */
+    @Suppress("DEPRECATION")
+    private fun installStageWindow() {
+        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        root.setOnApplyWindowInsetsListener { _, ins ->
+            insetL = max(ins.systemWindowInsetLeft, ins.stableInsetLeft)
+            insetT = max(ins.systemWindowInsetTop, ins.stableInsetTop)
+            insetR = max(ins.systemWindowInsetRight, ins.stableInsetRight)
+            insetB = max(ins.systemWindowInsetBottom, ins.stableInsetBottom)
+            applyInsets()
+            ins
+        }
+        applyInsets()
+        root.requestApplyInsets()
+    }
+
+    private fun applyInsets() {
+        val m = dp(12)
+        (microPill.layoutParams as FrameLayout.LayoutParams).let { it.topMargin = insetT + m - dp(4); microPill.layoutParams = it }
+        (titleView.layoutParams as FrameLayout.LayoutParams).let { it.topMargin = insetT + m + dp(40) + dp(8); titleView.layoutParams = it }
+        notesSheet.setInsets(insetL, insetT, insetR, insetB)
+        inspectorSheet.setInsets(insetL, insetT, insetR, insetB)
+        (radar.layoutParams as FrameLayout.LayoutParams).let {
+            val end = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_RADAR_END, false)
+            it.gravity = Gravity.TOP or (if (end) Gravity.END else Gravity.START)
+            it.topMargin = insetT + m + dp(40) + dp(12)
+            it.leftMargin = if (end) 0 else insetL + m
+            it.rightMargin = if (end) insetR + m else 0
+            radar.layoutParams = it
+        }
+        (bottomHost.layoutParams as FrameLayout.LayoutParams).let {
+            it.leftMargin = insetL + m; it.rightMargin = insetR + m; it.bottomMargin = insetB + m
+            bottomHost.layoutParams = it
+        }
+    }
+
+    /** Chrome hilang = status/nav bar ikut imersif; stage tidak bergeser karena layout sudah di bawah bilah. */
+    @Suppress("DEPRECATION")
+    private fun applyImmersive(on: Boolean) {
+        val d = window.decorView
+        val mask = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        d.systemUiVisibility = if (on) d.systemUiVisibility or mask else d.systemUiVisibility and mask.inv()
+    }
+
+    /** Geser gagang ke atas = lengkap, ke bawah = ringkas, ketuk = ganti. */
+    private fun grabberTouch(): View.OnTouchListener {
+        var downY = 0f
+        return View.OnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> downY = e.rawY
+                MotionEvent.ACTION_UP -> {
+                    val dy = e.rawY - downY
+                    when {
+                        dy < -dp(24) -> setDockExpanded(true)
+                        dy > dp(24) -> setDockExpanded(false)
+                        abs(dy) < dp(8) -> setDockExpanded(!dockExpanded)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    private fun setDockExpanded(expanded: Boolean) {
+        dockExpanded = expanded
+        getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).edit().putBoolean(KEY_DOCK + asset.kind.name, expanded).apply()
+        applyDockMode()
+        chrome.poke()
+    }
+
+    /**
+     * Dock mengikuti [com.vails.core.viewer.stage.DockSpec] renderer aktif (§3.2). Ringkas: seekbar + transport;
+     * lengkap: + filmstrip + baris alat; foto: hanya baris alat; Comparing: Mode, Tukar A/B, Snapshot, Tutup.
+     */
+    private fun applyDockMode() {
+        val r = renderer ?: return
+        if (!::toolsRow.isInitialized) return
+        val spec = r.buildDock(dockExpanded)
+        val full = spec.expandable && dockExpanded
+        grabberRow.visibility = if (spec.expandable) View.VISIBLE else View.GONE
+        seekRow.visibility = if (spec.showSeek) View.VISIBLE else View.GONE
+        transportRow.visibility = if (spec.showTransport) View.VISIBLE else View.GONE
+        waveform.visibility = if (spec.showWaveform) View.VISIBLE else View.GONE
+        filmstripScroll.visibility = if (spec.showFilmstrip && filmstripHasItems) View.VISIBLE else View.GONE
+        toolScroll.visibility = if (spec.chips.isEmpty()) View.GONE else View.VISIBLE
+        grabberRow.contentDescription = if (full) "Ciutkan kontrol" else "Perluas kontrol"
+        renderDockChips(spec.chips)
+    }
+
+    private fun renderDockChips(list: List<DockChip>) {
+        val ids = list.map { it.id }
+        if (ids != dockOrder) {
+            toolsRow.removeAllViews()
+            for (c in list) {
+                val v = dockView(c)
+                (v.parent as? ViewGroup)?.removeView(v)
+                toolsRow.addView(v)
+            }
+            dockOrder = ids
+        }
+        for (c in list) dockViews[c.id]?.let { bindDockChip(it, c) }
+    }
+
+    private fun dockView(c: DockChip): View = dockViews.getOrPut(c.id) {
+        val ring = c.style == DockChip.Style.RING
+        val v: View = if (ring) {
+            dockRingIds += c.id
+            IconChip(this).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(56), dp(56)).apply { setMargins(dp(6), 0, dp(6), 0) }
+            }
+        } else {
+            TextView(this).apply {
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                minWidth = dp(48)   // area sentuh minimal 48dp
+                minHeight = dp(48)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { setMargins(dp(3), 0, dp(3), 0) }
+            }
+        }
+        styleDockView(c.id, v)
+        v
+    }
+
+    private fun bindDockChip(v: View, c: DockChip) {
+        v.isEnabled = c.enabled
+        v.alpha = if (c.enabled) 1f else 0.4f
+        v.isSelected = c.selected
+        v.contentDescription = c.description ?: c.label
+        v.setOnClickListener { c.onClick() }
+        val longClick = c.onLongClick
+        if (longClick != null) v.setOnLongClickListener { longClick(); true } else v.setOnLongClickListener(null)
+        if (v is IconChip) {
+            c.iconRes?.let { v.setIconRes(it, c.description ?: "") }
+        } else if (v is TextView) {
+            val icon = c.iconRes
+            val label = c.label ?: ""
+            val text: CharSequence = if (icon != null && label.isNotEmpty()) Icons.withPrefix(v, icon, label, v.currentTextColor) else label
+            if (v.text.toString() != text.toString()) v.text = text
+        }
+    }
+
+    private fun styleDockView(id: String, v: View) {
+        val t = ThemeManager.current
+        if (v !is TextView) return
+        if (id in dockRingIds) {
+            v.background = GlassStyle.ring(t, accentColor(t.colors))
+            v.setTextColor(t.colors.onBackground)
+        } else {
+            v.background = t.chip()
+            v.setTextColor(t.chipTextColors())
+            v.typeface = t.typeface(ThemeApplier.Slot.BODY)
+        }
+    }
+
+    private fun restyleDock() {
+        for ((id, v) in dockViews) styleDockView(id, v)
+    }
+
+    private fun chromePolicy(): ChromeController.Idle = when {
+        stateBox.visibility == View.VISIBLE -> ChromeController.Idle.NONE        // memuat / error: selalu tampil
+        notesSheet.isOpen -> ChromeController.Idle.NONE                          // sheet terbuka: chrome tertahan
+        inspectorSheet.isOpen -> ChromeController.Idle.NONE
+        ::transcriptSheet.isInitialized && transcriptSheet.isOpen -> ChromeController.Idle.NONE
+        asset.kind == AssetKind.AUDIO -> ChromeController.Idle.DIM               // audio: redup, tidak hilang
+        asset.kind == AssetKind.VIDEO && playingNow -> ChromeController.Idle.HIDE
+        else -> ChromeController.Idle.NONE                                       // jeda/selesai/foto: tetap
+    }
+
+    private fun onStageTap() {
+        when (asset.kind) {
+            AssetKind.PHOTO -> chrome.toggle()
+            AssetKind.VIDEO ->
+                if (chrome.visible && playingNow && stateBox.visibility != View.VISIBLE) chrome.hide() else chrome.poke()
+            AssetKind.AUDIO -> chrome.poke()
+        }
+    }
+
+    private fun handleZoomChanged(s: Float) {
+        if (!::fitChip.isInitialized) return
+        val zoomed = s > 1.05f
+        fitChip.visibility = if (zoomed && asset.kind == AssetKind.VIDEO) View.VISIBLE else View.GONE
+        if (zoomed) fitChip.text = "Fit · " + (s * 100).toInt() + "%"
+        if (::backdrop.isInitialized) backdrop.onStageMoved()
+        if (zoomed != lastZoomed) {
+            lastZoomed = zoomed
+            applyDockMode()   // tombol Fit (foto) aktif hanya saat zoom ≠ fit
+            notifyState()
+        }
+        updateRadar(s)
+    }
+
+    private val hideRadar = Runnable { if (!radarTouching) radar.visibility = View.GONE }
+
+    private fun scheduleRadarHide() {
+        main.removeCallbacks(hideRadar)
+        if (radar.visibility == View.VISIBLE && !radarTouching) main.postDelayed(hideRadar, 1500)
+    }
+
+    /** Radar tampil saat foto di-zoom > 1.2×; hilang 1,5 dtk setelah gestur berhenti dan saat zoom kembali ≤ 1.2×. */
+    private fun updateRadar(s: Float) {
+        if (!::radar.isInitialized) return
+        val bmp = radar.bitmap
+        if (asset.kind != AssetKind.PHOTO || comparing || bmp == null || s <= 1.2f) {
+            main.removeCallbacks(hideRadar)
+            radar.visibility = View.GONE
+            return
+        }
+        radar.setViewport(zoom.visibleRectNorm(), zoom.width, zoom.height)
+        radar.visibility = View.VISIBLE
+        scheduleRadarHide()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // sentuhan apa pun saat chrome terlihat: bangunkan penuh dan ulang hitung mundur
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ::chrome.isInitialized && chrome.visible) chrome.poke()
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun scrim(color: Int, alpha: Int, radius: Float = 0f) = GradientDrawable().apply {
@@ -372,19 +765,36 @@ class ViewerHost : Activity(), PlayerController.Listener {
         cornerRadius = radius
     }
 
+    private fun accentColor(c: com.vails.contract.ThemeColors): Int =
+        ModuleAccentPrefs.get(this, "viewer") ?: renderer?.accent(c) ?: GlassStyle.accentFor(asset.kind, c)
+
     private fun applyTheme(t: ThemeApplier) {
         val c = t.colors
-        val accent = ThemeManager.accentFor("viewer")
+        val accent = accentColor(c)
         root.setBackgroundColor(c.background)
-        topBar.background = scrim(c.surface, 0xE6)
-        bottomPanel.background = scrim(c.surface, 0xE6)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        microPill.background = android.graphics.drawable.InsetDrawable(GlassStyle.pill(t), 0, dp(4), 0, dp(4))
+        bottomPanel.background = GlassStyle.dock(t)
+        titleView.background = GlassStyle.card(t)
+        stateBox.background = GlassStyle.card(t)
+        grabber.background = scrim(c.muted, 0xFF, dp(2).toFloat())
         hintView.background = scrim(0x000000, 0xB0, dp(14).toFloat())
         hintView.setTextColor(Color.WHITE)
+        stateText.setTextColor(c.onBackground)
+        stateText.typeface = t.typeface(ThemeApplier.Slot.BODY)
         titleView.setTextColor(c.onBackground)
         titleView.typeface = t.typeface(ThemeApplier.Slot.DISPLAY)
+        pillMark.setColorFilter(c.onBackground)
         counterView.setTextColor(c.muted)
         typeBadge.setTextColor(accent)
         typeBadge.typeface = t.typeface(ThemeApplier.Slot.MONO)
+        notesChip.setTextColor(c.onBackground)
+        notesChip.typeface = t.typeface(ThemeApplier.Slot.MONO)
+        renderNotesChip()
+        redactChip.setTextColor(
+            ColorStateList(arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()), intArrayOf(c.ok, c.onBackground)),
+        )
         timeCur.setTextColor(c.muted); timeTotal.setTextColor(c.muted)
         timeCur.typeface = t.typeface(ThemeApplier.Slot.MONO); timeTotal.typeface = t.typeface(ThemeApplier.Slot.MONO)
         markerText.setTextColor(c.accent)
@@ -394,35 +804,75 @@ class ViewerHost : Activity(), PlayerController.Listener {
         waveform.colorBar = c.muted
         waveform.colorPlayed = accent
         waveform.colorMarker = c.warn
+        waveform.colorHook = c.accent
+        waveform.colorBand = (0x4D shl 24) or (accent and 0x00FFFFFF)
+        waveform.colorBubbleBg = (0xF2 shl 24) or (c.surface and 0x00FFFFFF)
+        waveform.colorBubbleText = c.onBackground
+        waveform.bubbleTypeface = t.typeface(ThemeApplier.Slot.MONO)
+        renderer?.onThemeChanged(t, accent)
+        transcriptSheet.applyTheme(t, accent)
+        seekBar.colorMarker = c.warn
+        seekBar.colorBand = (0x4D shl 24) or (accent and 0x00FFFFFF)
+        notesSheet.applyTheme(t)
+        inspectorSheet.applyTheme(t)
+        radar.background = GlassStyle.card(t)
+        radar.frameColor = accent
         waveform.invalidate()
         for (ch in chips) {
             ch.background = t.chip()
             ch.setTextColor(t.chipTextColors())
             ch.typeface = t.typeface(ThemeApplier.Slot.BODY)
         }
+        fitChip.background = GlassStyle.pill(t)
+        fitChip.setTextColor(c.onBackground)
+        fitChip.typeface = t.typeface(ThemeApplier.Slot.MONO)
         playBtn.background = t.buttonPrimary()
         playBtn.setTextColor(c.onPrimary)
+        restyleDock()
+        if (::backdrop.isInitialized) backdrop.request()
         mediaHolder.setBackgroundColor(if (asset.kind == AssetKind.AUDIO) c.background else Color.BLACK)
     }
 
-    private fun toggleControls() = setControls(!controlsVisible)
+    private fun renderNotesChip() {
+        notesChip.text = Icons.withPrefix(notesChip, R.drawable.ic_editor, noteCount.toString(), notesChip.currentTextColor)
+        notesChip.contentDescription = "Catatan: $noteCount"
+    }
 
+    /** Kompatibel dengan pemanggil lama: true = tampil penuh, false = sembunyikan. */
     private fun setControls(visible: Boolean) {
-        controlsVisible = visible
-        val v = if (visible) View.VISIBLE else View.GONE
-        topBar.visibility = v
-        bottomPanel.visibility = v
-        main.removeCallbacks(autoHide)
-        if (visible) scheduleAutoHide()
+        if (visible) chrome.poke() else chrome.hide()
     }
 
-    /** Video yang sedang diputar: chrome menyembunyikan diri setelah 3,5 dtk agar layar maksimal. */
-    private fun scheduleAutoHide() {
-        main.removeCallbacks(autoHide)
-        if (playingNow && asset.kind == AssetKind.VIDEO) main.postDelayed(autoHide, 3500)
+    private fun flashTitle(text: String) {
+        main.removeCallbacks(hideTitle)
+        if (GestureZonePrefs.redact(this)) { titleView.visibility = View.GONE; return }
+        titleView.text = text
+        titleView.visibility = View.VISIBLE
+        main.postDelayed(hideTitle, 2000)
     }
 
-    private val autoHide = Runnable { if (controlsVisible && playingNow) setControls(false) }
+    private val hideTitle = Runnable { titleView.visibility = View.GONE }
+
+    private fun showPlaylist() {
+        if (playlist.size <= 1) { toast("Hanya satu aset di pustaka"); return }
+        val redact = GestureZonePrefs.redact(this)
+        val items = playlist.mapIndexed { i, a -> "${i + 1}. " + (if (redact) "(disamarkan)" else a.title) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Playlist")
+            .setItems(items) { _, which -> index = which; loadAsset(playlist[which], 0) }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun shutterFlash() {
+        flashView.animate().cancel()
+        flashView.visibility = View.VISIBLE
+        flashView.alpha = 0.85f
+        flashView.animate().alpha(0f).setDuration(120).withEndAction { flashView.visibility = View.GONE }.start()
+        flashView.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY,
+        )
+    }
 
     // ---- overlay status ----
     private fun showState(msg: String, error: Boolean) {
@@ -432,11 +882,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
         stateBox.visibility = View.VISIBLE
         main.removeCallbacks(loadTimeout)
         if (!error) main.postDelayed(loadTimeout, 15_000)
+        chrome.poke()   // memuat/error: chrome selalu tampil
+        notifyState()
     }
 
     private fun hideState() {
         main.removeCallbacks(loadTimeout)
         stateBox.visibility = View.GONE
+        chrome.poke()
+        notifyState()
     }
 
     private val loadTimeout = Runnable {
@@ -483,7 +937,19 @@ class ViewerHost : Activity(), PlayerController.Listener {
         val on = !GestureZonePrefs.redact(this)
         GestureZonePrefs.setRedact(this, on)
         updateRedactChip()
+        applySecure()
+        renderer?.onRedactChanged()
+        notifyState()
+        if (on) titleView.visibility = View.GONE
+        refreshFilmstrip()
         flash(if (on) "Redaksi aktif" else "Redaksi mati")
+    }
+
+    /** Opsional (Menu [V]): saat Redaksi aktif, layar recents/tangkapan layar dihitamkan (FLAG_SECURE). */
+    private fun applySecure() {
+        val on = GestureZonePrefs.redact(this) && getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_SECURE, false)
+        if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     private fun updateRedactChip() {
@@ -493,7 +959,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun updateTypeBadge() {
-        typeBadge.text = asset.kind.name + if (playlist.size > 1) " · ${index + 1}/${playlist.size}" else ""
+        typeBadge.text = if (comparing) "COMPARE A/B" else asset.kind.name + if (playlist.size > 1) " · ${index + 1}/${playlist.size}" else ""
     }
 
     private fun refreshNoteBadge() {
@@ -503,7 +969,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         try {
             worker.execute {
                 val n = Library.notes.countForAsset(a.id)
-                runOnUiThread { if (!isDestroyed && gen == generation) notesChip.text = "Notes: $n" }
+                runOnUiThread { if (!isDestroyed && gen == generation) { noteCount = n; renderNotesChip() } }
             }
         } catch (e: java.util.concurrent.RejectedExecutionException) {
             // activity sedang ditutup
@@ -513,7 +979,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
     override fun onResume() {
         super.onResume()
         if (::redactChip.isInitialized) updateRedactChip()
+        applySecure()
         refreshNoteBadge()   // setelah kembali dari Laci Catatan
+        if (::notesSheet.isInitialized && notesSheet.isOpen) refreshSheet()
     }
 
     private fun flash(text: String) {
@@ -527,30 +995,161 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+    // ------------------------------------------------------------------------------------ renderer stage
+
+    /** Jembatan sempit untuk [StageRenderer]; renderer tidak mengenal ViewerHost. */
+    private val stageCtx = object : StageContext {
+        override val activity: Activity get() = this@ViewerHost
+        override val mediaHolder: FrameLayout get() = this@ViewerHost.mediaHolder
+        override val player: PlayerController get() = this@ViewerHost.player
+        override val startMs: Int get() = pendingStartMs
+        override val redacted: Boolean get() = GestureZonePrefs.redact(this@ViewerHost)
+        override val generation: Int get() = this@ViewerHost.generation
+        override fun isAlive(gen: Int): Boolean = !isDestroyed && gen == this@ViewerHost.generation
+        override fun theme(): ThemeApplier = ThemeManager.current
+        override fun runBackground(block: () -> Unit) {
+            try { worker.execute(block) } catch (e: java.util.concurrent.RejectedExecutionException) { /* activity sedang ditutup */ }
+        }
+        override fun runOnUi(block: () -> Unit) { runOnUiThread(block) }
+        override fun showState(message: String, error: Boolean) = this@ViewerHost.showState(message, error)
+        override fun hideState() = this@ViewerHost.hideState()
+        override fun info(): StageInfo = this@ViewerHost.stageInfo()
+        override fun noteMarkersMs(): List<Long> = noteMarkerTimes
+        override fun perform(action: StageAction) = performStageAction(action)
+        override fun openPinned(p: PinnedNote) = this@ViewerHost.openPinned(p)
+        override fun startPlayback() {
+            applyClip(pendingStartMs)
+            updateAbLabel()
+            player.play()
+        }
+        override fun onWaveformPeaks(peaks: FloatArray?) { waveform.peaks = peaks; backdrop.request() }
+        override fun amplitudeAt(positionMs: Long): Float = waveform.amplitudeAt(positionMs)
+        override fun onPhotoReady(radarSample: Bitmap) { radar.bitmap = radarSample; backdrop.request() }
+        override fun setKeepScreenOn(on: Boolean) { root.keepScreenOn = on }
+    }
+
+    private fun stageInfo(): StageInfo {
+        val ab = player.pointA >= 0 && player.pointB > player.pointA
+        val cv = compareView
+        return StageInfo(
+            positionMs = player.positionMs.toLong(),
+            speedLabel = fmtSpeed(player.speed),
+            loopLabel = player.loopMode.label,
+            abLabel = if (player.pointA >= 0 && player.pointB <= player.pointA) "A…" else "A-B",
+            abActive = ab,
+            zoomed = lastZoomed,
+            comparing = comparing,
+            compareModeLabel = if (cv != null && cv.mode != CompareView.Mode.SPLIT) "Mode: Ketuk A↔B" else "Mode: Geser",
+            hasTranscript = transcriptRows.isNotEmpty(),
+            pinned = pinnedNotes.map { PinnedNote(it.noteId, it.title, it.timestampMs) },
+        )
+    }
+
+    private fun performStageAction(action: StageAction) {
+        when (action) {
+            StageAction.SPEED -> cycleSpeed()
+            StageAction.LOOP -> cycleLoop()
+            StageAction.AB -> { toast(player.markAB()); updateAbLabel() }
+            StageAction.CAPTURE -> captureAt(player.positionMs.toLong())
+            StageAction.CAPTURE_NOTE -> { captureAt(player.positionMs.toLong()); addQuickNote() }
+            StageAction.BOOKMARK -> addBookmark()
+            StageAction.FIT -> { zoom.animateReset(); flash("Fit") }
+            StageAction.COMPARE -> showCompareChooser()
+            StageAction.SNAPSHOT -> captureAt(0L)
+            StageAction.NOTE -> addQuickNote()
+            StageAction.NOTES -> notesSheet.toggle()
+            StageAction.TRANSCRIPT -> if (transcriptRows.isEmpty()) importTranscript() else transcriptSheet.toggle()
+            StageAction.COMPARE_MODE -> toggleCompareMode()
+            StageAction.COMPARE_SWAP -> swapCompare()
+            StageAction.COMPARE_CLOSE -> closeCompare()
+        }
+    }
+
+    /** Hitung keadaan utama (§6) dan beri tahu renderer hanya bila berubah. */
+    private fun notifyState() {
+        val r = renderer ?: return
+        if (!::stateBox.isInitialized) return
+        val shown = stateBox.visibility == View.VISIBLE
+        val st = StageState.resolve(
+            loading = shown && !stateIsError,
+            error = shown && stateIsError,
+            comparing = comparing,
+            zoomed = lastZoomed,
+            playing = playingNow,
+            redacted = GestureZonePrefs.redact(this),
+        )
+        if (st == lastState) return
+        lastState = st
+        r.onStateChanged(st)
+        if (::backdrop.isInitialized) backdrop.request()
+    }
+
+    private fun photoBmp(): Bitmap? = (renderer as? PhotoStage)?.bitmap
+
+    /** Blur latar: hanya API ≥ 31 dan bila tidak dimatikan pengguna (Menu [V]); bawaan ON. */
+    private fun blurEnabled(): Boolean =
+        Build.VERSION.SDK_INT >= 31 && getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_BLUR, true)
+
+    /** Catatan yang di-pin untuk aset ini → chip "edit cepat" di dock. */
+    private fun refreshPins() {
+        val a = asset
+        val gen = generation
+        try {
+            worker.execute {
+                val ids = Library.notes.pinned().map { it.noteId }.toSet()
+                val mine = Library.notes.forAsset(a.id).filter { it.noteId in ids }.sortedBy { it.timestampMs ?: Long.MAX_VALUE }
+                runOnUiThread {
+                    if (isDestroyed || gen != generation) return@runOnUiThread
+                    pinnedNotes = mine
+                    applyDockMode()
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // activity sedang ditutup
+        }
+    }
+
+    private fun openPinned(p: PinnedNote) {
+        val n = pinnedNotes.firstOrNull { it.noteId == p.id } ?: return
+        val ts = p.timestampMs
+        if (ts != null && asset.kind != AssetKind.PHOTO) player.seekTo(ts.toInt())
+        showEditNote(n)
+    }
+
     // ------------------------------------------------------------------------------------ memuat aset
 
     private fun loadAsset(a: MediaAsset, startMs: Int) {
         generation++
         val gen = generation
+        closeCompare()
+        radar.bitmap = null
+        renderer?.detach()
+        renderer = null
         player.release()
         player.clearAB()
         player.changeLoopMode(PlayerController.LoopMode.OFF)
         mediaHolder.removeAllViews()
         zoom.resetZoom()
-        textureView = null
-        photoView = null
-        photoBitmap = null
         markers = emptyList()
+        transcriptRows = emptyList()
+        transcriptSheet.setRows(emptyList())
+        waveform.hooksMs = emptyList()
+        waveform.abRange = null
+        seekBar.markersMs = emptyList()
         lastMarkerIdx = -2
-        videoW = 0; videoH = 0
+        playingNow = false
+        noteMarkerTimes = emptyList()
+        pinnedNotes = emptyList()
+        lastZoomed = false
+        lastState = null
+        pendingStartMs = startMs
         asset = a
         // Handoff/share lewat router butuh resolver yang mengenal aset sementara (belum ada di indeks).
         router.assetResolver = AssetResolver { id -> if (id == asset.id) asset else Library.index.resolve(id) }
 
-        titleView.text = a.title
+        flashTitle(a.title)
         counterView.text = if (playlist.size > 1) "${index + 1}/${playlist.size}" else ""
         updateTypeBadge()
-        noteBtn.text = "+ Note"
         updateRedactChip()
         setControls(true)
         showState("Memuat…", false)
@@ -562,57 +1161,27 @@ class ViewerHost : Activity(), PlayerController.Listener {
         waveform.durationMs = a.durationMs
         waveform.positionMs = 0
         playBtn.setIconRes(R.drawable.ic_play)
-        speedBtn.text = fmtSpeed(player.speed)
-        loopBtn.text = PlayerController.LoopMode.OFF.label
-        updateAbLabel()
-        ThemeManager.current.let { applyTheme(it) }
 
-        val timed = a.kind != AssetKind.PHOTO
-        seekRow.visibility = if (timed) View.VISIBLE else View.GONE
-        transportRow.visibility = if (timed) View.VISIBLE else View.GONE
-        speedBtn.visibility = if (timed) View.VISIBLE else View.GONE
-        loopBtn.visibility = if (timed) View.VISIBLE else View.GONE
-        abBtn.visibility = if (timed) View.VISIBLE else View.GONE
-        bookmarkBtn.visibility = if (timed) View.VISIBLE else View.GONE
-        captureBtn.text = if (a.kind == AssetKind.PHOTO) "Screenshot" else "Capture"
-        captureBtn.visibility = if (a.kind == AssetKind.AUDIO) View.GONE else View.VISIBLE
-        waveform.visibility = if (a.kind == AssetKind.AUDIO) View.VISIBLE else View.GONE
-        zoom.maxScale = if (a.kind == AssetKind.AUDIO) 1f else 6f
-        zoom.zoomEnabled = a.kind != AssetKind.AUDIO
-
-        val uri = Uri.parse(a.uri)
-        when (a.kind) {
-            AssetKind.VIDEO -> startVideo(uri, startMs)
-            AssetKind.AUDIO -> startAudio(a, uri, startMs, gen)
-            AssetKind.PHOTO -> startPhoto(uri, gen)
+        val r: StageRenderer = when (a.kind) {
+            AssetKind.VIDEO -> VideoStage(stageCtx)
+            AssetKind.AUDIO -> AudioStage(stageCtx)
+            AssetKind.PHOTO -> PhotoStage(stageCtx)
         }
+        renderer = r
+        dockExpanded = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_DOCK + a.kind.name, false)
+        filmstripHasItems = false
+        zoom.maxScale = r.maxZoom
+        zoom.zoomEnabled = r.maxZoom > 1f
+        updateAbLabel()
+        handleZoomChanged(1f)
+        ThemeManager.current.let { applyTheme(it) }
+        applyDockMode()
+        r.attach(mediaHolder, a)
+        notifyState()
         refreshMarkers()
         refreshFilmstrip()
         refreshNoteBadge()
-    }
-
-    private fun startVideo(uri: Uri, startMs: Int) {
-        val tv = TextureView(this)
-        textureView = tv
-        mediaHolder.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-        var surface: Surface? = null
-        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                surface = Surface(st)
-                player.load(uri, surface, startMs)
-                applyClip(startMs)
-                updateAbLabel()
-                player.play()
-            }
-            override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
-            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                player.attachSurface(null)
-                surface?.release()
-                surface = null
-                return true
-            }
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
-        }
+        if (notesSheet.isOpen) refreshSheet()
     }
 
     /** Klip non-destruktif dari MediaAsset: jadikan batas loop A-B dan mulai dari titik masuk. */
@@ -624,108 +1193,29 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (cin != null && startMs == 0) player.seekTo(cin.toInt())
     }
 
-    private fun startAudio(a: MediaAsset, uri: Uri, startMs: Int, gen: Int) {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        val cover = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
-        panel.addView(cover, LinearLayout.LayoutParams(dp(220), dp(220)))
-        val label = TextView(this).apply {
-            text = a.title
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(16), dp(24), 0)
-            setTextColor(ThemeManager.current.colors.onBackground)
-        }
-        panel.addView(label)
-        mediaHolder.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-
-        player.load(uri, null, startMs)
-        applyClip(startMs)
-        updateAbLabel()
-        player.play()
-
-        worker.execute {
-            val art = MediaProbe.coverArt(this, uri)
-            val peaks = WaveformExtractor.extract(this, uri) { gen != generation }
-            runOnUiThread {
-                if (isDestroyed || gen != generation) return@runOnUiThread
-                if (art != null) { cover.setImageBitmap(art); cover.visibility = View.VISIBLE }
-                waveform.peaks = peaks
-            }
-        }
-    }
-
-    private fun startPhoto(uri: Uri, gen: Int) {
-        val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        photoView = iv
-        mediaHolder.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        worker.execute {
-            val bmp = decodePhoto(uri)
-            runOnUiThread {
-                if (isDestroyed || gen != generation) return@runOnUiThread
-                if (bmp == null) {
-                    showState("Gambar tidak bisa dimuat. Berkas mungkin rusak atau formatnya tidak didukung.", true)
-                } else {
-                    photoBitmap = bmp; iv.setImageBitmap(bmp); hideState()
-                }
-            }
-        }
-    }
-
-    private fun decodePhoto(uri: Uri): Bitmap? = try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_PHOTO_EDGE) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        val degrees = try {
-            contentResolver.openInputStream(uri)?.use { s ->
-                when (ExifInterface(s).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f
-        } catch (e: Exception) { 0f }
-        if (bmp != null && degrees != 0f) {
-            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(degrees) }, true)
-        } else bmp
-    } catch (e: Exception) {
-        null
-    }
-
-    private fun fitVideo() {
-        val tv = textureView ?: return
-        if (videoW <= 0 || videoH <= 0) return
-        val cw = mediaHolder.width
-        val ch = mediaHolder.height
-        if (cw == 0 || ch == 0) { mediaHolder.post { fitVideo() }; return }
-        val s = min(cw / videoW.toFloat(), ch / videoH.toFloat())
-        tv.layoutParams = FrameLayout.LayoutParams((videoW * s).toInt(), (videoH * s).toInt(), Gravity.CENTER)
-    }
-
     // ------------------------------------------------------------------------------------ PlayerController.Listener
 
     override fun onPrepared(durationMs: Int, videoWidth: Int, videoHeight: Int) {
         hideState()
-        videoW = videoWidth; videoH = videoHeight
         seekBar.max = max(durationMs, 1)
         timeTotal.text = TimeFormat.clock(durationMs.toLong())
         waveform.durationMs = durationMs.toLong()
-        fitVideo()
+        renderer?.onPrepared(durationMs, videoWidth, videoHeight)
     }
 
     override fun onProgress(positionMs: Int) {
         if (asset.kind != AssetKind.PHOTO) {
             val label = "+ Note @ " + TimeFormat.clock(positionMs.toLong())
-            if (noteBtn.text != label) noteBtn.text = label
+            (dockViews["note"] as? TextView)?.let { if (it.text.toString() != label) it.text = label }
         }
         if (!seeking) {
             seekBar.progress = positionMs
             timeCur.text = TimeFormat.clock(positionMs.toLong())
         }
         waveform.positionMs = positionMs.toLong()
+        renderer?.onProgress(positionMs.toLong())
+        if (transcriptRows.isNotEmpty()) transcriptSheet.setPosition(positionMs.toLong())
+        if (notesSheet.isOpen) notesSheet.setPosition(positionMs.toLong())
         if (markers.isNotEmpty()) {
             val i = TranscriptMarkers.currentIndex(markers, positionMs.toLong())
             if (i != lastMarkerIdx) {
@@ -738,11 +1228,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
     override fun onPlayingChanged(playing: Boolean) {
         playBtn.setIconRes(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playingNow = playing
-        if (playing) scheduleAutoHide() else if (!controlsVisible) setControls(true)
-        root.keepScreenOn = playing && asset.kind == AssetKind.VIDEO
+        renderer?.onPlayingChanged(playing)
+        chrome.poke()   // memutar: hitung mundur hide (video); jeda: tampil tetap
+        notifyState()
     }
 
     override fun onSeekComplete(positionMs: Int) {
+        if (::backdrop.isInitialized) backdrop.request()
         if (captureAfterSeek) {
             captureAfterSeek = false
             main.postDelayed({ captureNow(positionMs.toLong()) }, 250)
@@ -751,6 +1243,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     override fun onCompleted() {
         playBtn.setIconRes(R.drawable.ic_play)
+        renderer?.onPlayingChanged(false)
     }
 
     override fun onError(message: String) {
@@ -765,8 +1258,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
         val i = speeds.indexOfFirst { it == player.speed }
         val next = speeds[(i + 1).mod(speeds.size)]
         player.changeSpeed(next)
-        speedBtn.text = fmtSpeed(next)
         flash(fmtSpeed(next))
+        applyDockMode()
     }
 
     private fun cycleLoop() {
@@ -777,14 +1270,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
             PlayerController.LoopMode.AB -> PlayerController.LoopMode.OFF
         }
         player.changeLoopMode(next)
-        loopBtn.text = next.label
         flash(next.label)
+        applyDockMode()
     }
 
     private fun updateAbLabel() {
-        abBtn.text = if (player.pointA >= 0 && player.pointB <= player.pointA) "A…" else "A-B"
-        abBtn.isSelected = player.pointA >= 0 && player.pointB > player.pointA
-        loopBtn.text = player.loopMode.label
+        val range = if (player.pointA >= 0 && player.pointB > player.pointA) player.pointA.toLong() to player.pointB.toLong() else null
+        seekBar.abRange = range
+        waveform.abRange = range
+        applyDockMode()   // label dan status chip A-B / Loop
     }
 
     private fun seekStep(dir: Int) {
@@ -806,8 +1300,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
             ZoneAction.SEEK_BACK -> if (timed) seekStep(-1) else step(-1)
             ZoneAction.SEEK_FORWARD -> if (timed) seekStep(1) else step(1)
             ZoneAction.PLAY_PAUSE -> if (timed) player.toggle() else zoom.toggleZoom(x, y)
-            ZoneAction.ZOOM_RESET -> { zoom.resetZoom(); flash("Fit") }
-            ZoneAction.OPEN_NOTES -> Ui.report(this, router.openNotesFor(asset.id))
+            ZoneAction.ZOOM_RESET -> { zoom.animateReset(); flash("Fit") }
+            ZoneAction.OPEN_NOTES -> notesSheet.open()
             ZoneAction.NEXT_ASSET -> step(1)
         }
     }
@@ -827,19 +1321,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun currentFrameBitmap(): Bitmap? = when (asset.kind) {
-        AssetKind.VIDEO -> textureView?.let { tv ->
-            if (videoW > 0 && videoH > 0) {
-                val s = min(1f, MAX_CAPTURE_EDGE / max(videoW, videoH).toFloat())
-                tv.getBitmap(max(1, (videoW * s).toInt()), max(1, (videoH * s).toInt()))
-            } else tv.bitmap
-        }
-        AssetKind.PHOTO -> zoom.snapshot()
+        AssetKind.VIDEO -> renderer?.captureFrame(MAX_CAPTURE_EDGE)
+        AssetKind.PHOTO -> if (comparing) compareView?.snapshot() else zoom.snapshot()
         AssetKind.AUDIO -> null
     }
 
     private fun captureNow(positionMs: Long) {
         val bmp = currentFrameBitmap()
         if (bmp == null) { toast("Tidak ada gambar untuk ditangkap"); return }
+        shutterFlash()
         val parent = asset
         worker.execute {
             try {
@@ -867,7 +1357,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private fun refreshFilmstrip() {
         val a = asset
         val gen = generation
-        if (a.kind == AssetKind.PHOTO) { filmstripScroll.visibility = View.GONE; return }
+        if (a.kind == AssetKind.PHOTO) { filmstripHasItems = false; applyDockMode(); return }
         worker.execute {
             val list = Library.bookmarks.forAsset(a.id)
             val thumbs = list.map { b -> b.thumbPath?.let { p -> if (File(p).exists()) BitmapFactory.decodeFile(p) else null } }
@@ -875,7 +1365,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 if (isDestroyed || gen != generation) return@runOnUiThread
                 currentBookmarks = list
                 filmstrip.removeAllViews()
-                filmstripScroll.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+                filmstripHasItems = list.isNotEmpty()
+                applyDockMode()
                 val t = ThemeManager.current
                 list.forEachIndexed { i, b ->
                     val cell = LinearLayout(this).apply {
@@ -887,6 +1378,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         val bmp = thumbs[i]
                         if (bmp != null) setImageBitmap(bmp) else setBackgroundColor(t.colors.surfaceHigh)
+                        if (GestureZonePrefs.redact(this@ViewerHost)) {
+                            if (Build.VERSION.SDK_INT >= 31) setRenderEffect(RenderEffect.createBlurEffect(24f, 24f, Shader.TileMode.CLAMP))
+                            else alpha = 0.15f
+                        }
                     }
                     cell.addView(img, LinearLayout.LayoutParams(dp(96), dp(54)))
                     cell.addView(TextView(this).apply {
@@ -921,6 +1416,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     // ------------------------------------------------------------------------------------ A/B compare
 
     private fun showCompareChooser() {
+        if (asset.kind == AssetKind.PHOTO) { showPhotoCompareChooser(); return }
         val withImage = currentBookmarks.filter { it.capturePath != null }
         if (asset.kind == AssetKind.AUDIO) { toast("Bandingkan hanya untuk video/foto"); return }
         if (withImage.isEmpty()) { toast("Ambil minimal satu capture dulu"); return }
@@ -941,6 +1437,65 @@ class ViewerHost : Activity(), PlayerController.Listener {
             }
             .setNegativeButton("Batal", null)
             .show()
+    }
+
+    /** Curtain A/B foto: pilih foto B dari pustaka, tirai tampil langsung di stage. */
+    private fun showPhotoCompareChooser() {
+        if (photoBmp() == null) { toast("Foto belum siap"); return }
+        val others = Library.index.all().map { it.asset }.filter { it.kind == AssetKind.PHOTO && it.id != asset.id }
+        if (others.isEmpty()) { toast("Tidak ada foto lain di pustaka untuk dibandingkan"); return }
+        val redact = GestureZonePrefs.redact(this)
+        val labels = others.map { if (redact) "(disamarkan)" else it.title }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Pilih foto B")
+            .setItems(labels) { _, which ->
+                val pick = others[which]
+                val gen = generation
+                worker.execute {
+                    val bmp = PhotoStage.decode(this, Uri.parse(pick.uri))
+                    runOnUiThread {
+                        if (isDestroyed || gen != generation) return@runOnUiThread
+                        if (bmp == null) toast("Foto B tidak bisa dibaca") else startCompare(bmp)
+                    }
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun startCompare(b: Bitmap) {
+        val a = photoBmp() ?: return
+        closeCompare()
+        val cv = CompareView(this).apply { this.a = a; this.b = b }
+        compareView = cv
+        comparing = true
+        root.addView(cv, root.indexOfChild(zoom) + 1, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateTypeBadge()
+        applyDockMode()
+        updateRadar(1f)
+        chrome.poke()
+        notifyState()
+    }
+
+    private fun closeCompare() {
+        val cv = compareView ?: return
+        root.removeView(cv)
+        compareView = null
+        comparing = false
+        if (::bottomPanel.isInitialized) { updateTypeBadge(); applyDockMode(); notifyState() }
+    }
+
+    private fun toggleCompareMode() {
+        val cv = compareView ?: return
+        cv.mode = if (cv.mode == CompareView.Mode.SPLIT) CompareView.Mode.TOGGLE else CompareView.Mode.SPLIT
+        applyDockMode()
+    }
+
+    private fun swapCompare() {
+        val cv = compareView ?: return
+        val t = cv.a
+        cv.a = cv.b
+        cv.b = t
     }
 
     private fun decodeFileBounded(path: String): Bitmap? = try {
@@ -984,6 +1539,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private fun refreshMarkers() {
         val a = asset
         val gen = generation
+        refreshPins()
         if (a.kind == AssetKind.PHOTO) { markerText.visibility = View.GONE; return }
         worker.execute {
             val notes = Library.notes.forAsset(a.id)
@@ -993,12 +1549,30 @@ class ViewerHost : Activity(), PlayerController.Listener {
             notes.filter { it.timestampMs != null && it.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) } }
                 .forEach { list += Marker(it.timestampMs!!, it.title.ifBlank { "Catatan" }) }
             val sorted = list.sortedBy { it.timeMs }
+            val noteTimes = notes.filter { it.timestampMs != null && it.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) } }.map { it.timestampMs!! }
+            // lembar transkrip audio (§4.3): baris lirik/transkrip + hook (catatan bertag "hook" ber-timestamp)
+            val lineRows = ArrayList<TranscriptRow>()
+            notes.filter { n -> n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) } }
+                .forEach { n -> TranscriptMarkers.parse(n.bodyMd).filter { it.text.isNotBlank() }.forEach { lineRows += TranscriptRow(it.timeMs, it.text) } }
+            val hookNotes = notes.filter { n ->
+                n.timestampMs != null && n.tags.any { it.equals("hook", true) } &&
+                    n.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) }
+            }
+            val hookTimes = hookNotes.map { it.timestampMs!! }
+            val rows = (lineRows + hookNotes.map { TranscriptRow(it.timestampMs!!, it.title.ifBlank { "Hook" }, true) }).sortedBy { it.timeMs }
             runOnUiThread {
                 if (isDestroyed || gen != generation) return@runOnUiThread
                 markers = sorted
                 lastMarkerIdx = -2
-                waveform.markersMs = sorted.map { it.timeMs }
-                markerText.visibility = if (sorted.isEmpty()) View.GONE else View.VISIBLE
+                val isAudio = a.kind == AssetKind.AUDIO
+                transcriptRows = if (isAudio) rows else emptyList()
+                transcriptSheet.setRows(transcriptRows)
+                waveform.markersMs = if (isAudio) noteTimes.filter { it !in hookTimes } else sorted.map { it.timeMs }
+                waveform.hooksMs = if (isAudio) hookTimes else emptyList()
+                noteMarkerTimes = noteTimes
+                seekBar.markersMs = renderer?.scrubberMarkers() ?: noteTimes
+                // audio dengan lembar teks: baris aktif tampil di lembar, bukan di atas waveform
+                markerText.visibility = if (sorted.isEmpty() || transcriptRows.isNotEmpty()) View.GONE else View.VISIBLE
                 if (sorted.isNotEmpty()) markerText.text = "Penanda: ${sorted.size} (ketuk untuk daftar)"
             }
         }
@@ -1022,9 +1596,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
             minLines = 3
             gravity = Gravity.TOP
         }
+        // opsi "Jeda saat menulis" (default aktif): video/audio dijeda selama editor terbuka
+        val wasPlaying = pos != null && playingNow && getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_PAUSE_WRITE, true)
+        if (wasPlaying) player.pause()
         AlertDialog.Builder(this)
             .setTitle(if (pos != null) "Catatan @ " + TimeFormat.clock(pos) else "Catatan")
             .setView(input)
+            .setOnDismissListener { if (wasPlaying) player.play() }
             .setNegativeButton("Batal", null)
             .setPositiveButton("Simpan") { _, _ ->
                 val text = input.text.toString().trim()
@@ -1042,7 +1620,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 worker.execute {
                     Library.notes.put(note)
                     Library.refreshNoteCount(note.targetAssetId!!)
-                    runOnUiThread { if (!isDestroyed) { flash("Catatan tersimpan"); refreshMarkers(); refreshNoteBadge() } }
+                    runOnUiThread { if (!isDestroyed) { flash("Catatan tersimpan"); refreshMarkers(); refreshNoteBadge(); refreshSheet() } }
                 }
             }
             .show()
@@ -1082,8 +1660,114 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     // ------------------------------------------------------------------------------------ menu, inspector, zona
 
+    private val sheetHost = object : NotesSheet.Host {
+        override fun seekTo(ms: Long) = player.seekTo(ms.toInt())
+        override fun redact() = GestureZonePrefs.redact(this@ViewerHost)
+        override fun isTimed() = asset.kind != AssetKind.PHOTO
+        override fun addNote() = addQuickNote()
+        override fun createFromTemplate(t: NoteTemplate) {
+            val pos = if (asset.kind != AssetKind.PHOTO) player.positionMs.toLong() else null
+            val a = asset
+            val note = NoteTemplates.create(t, "n-" + UUID.randomUUID().toString().take(8), System.currentTimeMillis(), assetId = a.id, timestampMs = pos)
+            worker.execute {
+                Library.notes.put(note)
+                Library.refreshNoteCount(a.id)
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    refreshMarkers(); refreshNoteBadge(); refreshSheet()
+                    editNote(note)   // fokus ke editor setelah memilih template
+                }
+            }
+        }
+        override fun editNote(n: MediaNote) = showEditNote(n)
+        override fun togglePin(noteId: String) {
+            worker.execute {
+                Library.notes.setPinned(noteId, !Library.notes.isPinned(noteId))
+                runOnUiThread { if (!isDestroyed) { refreshSheet(); refreshPins() } }
+            }
+        }
+        override fun openBacklink(n: MediaNote) {
+            val id = n.targetAssetId
+            val url = n.targetSourceUrl
+            if (id != null) Ui.report(this@ViewerHost, router.openAsset(id, n.timestampMs))
+            else if (url != null) Ui.report(this@ViewerHost, router.openNotesForSource(url))
+        }
+        override fun openDrawer() { Ui.report(this@ViewerHost, router.openNotesFor(asset.id)) }
+        override fun onSheetChanged(open: Boolean) {
+            chrome.poke()
+            if (open) {
+                if (inspectorSheet.isOpen) inspectorSheet.close()   // satu sheet pada satu waktu
+                notesSheet.setPosition(player.positionMs.toLong()); refreshSheet()
+            }
+        }
+    }
+
+    private fun refreshSheet() {
+        if (!::notesSheet.isInitialized) return
+        val a = asset
+        val gen = generation
+        try {
+            worker.execute {
+                val mine = Library.notes.forAsset(a.id).sortedWith(compareBy<MediaNote>({ it.timestampMs ?: Long.MAX_VALUE }, { -it.updatedAt }))
+                val all = Library.notes.all()
+                val urlOf = { x: MediaNote -> x.targetSourceUrl ?: x.targetAssetId?.let { Library.index.resolve(it)?.sourceUrl } }
+                val creatorOf = { x: MediaNote -> x.targetAssetId?.let { Library.index.record(it)?.creator } }
+                val links = LinkedHashMap<String, MediaNote>()
+                for (src in mine) for (b in NoteGraph.related(src, all, urlOf, creatorOf, 10)) {
+                    if (b.note.targetAssetId != a.id) links.putIfAbsent(b.note.noteId, b.note)
+                }
+                val pins = Library.notes.pinned().map { it.noteId }.toSet()
+                runOnUiThread {
+                    if (!isDestroyed && gen == generation) notesSheet.setData(mine, links.values.take(10), pins)
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // activity sedang ditutup
+        }
+    }
+
+    private fun showEditNote(n: MediaNote) {
+        val input = EditText(this).apply {
+            setText(if (n.bodyMd.isBlank()) n.title else n.title + "\n" + n.bodyMd)
+            minLines = 5
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (n.timestampMs != null) "Catatan @ " + TimeFormat.clock(n.timestampMs!!) else "Catatan")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setNeutralButton("Hapus") { _, _ ->
+                worker.execute {
+                    Library.notes.delete(n.noteId)
+                    n.targetAssetId?.let { Library.refreshNoteCount(it) }
+                    runOnUiThread { if (!isDestroyed) { refreshMarkers(); refreshNoteBadge(); refreshSheet() } }
+                }
+            }
+            .setPositiveButton("Simpan") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) return@setPositiveButton
+                val updated = n.copy(
+                    title = text.lineSequence().first().take(80),
+                    bodyMd = text.lineSequence().drop(1).joinToString("\n").trim(),
+                    updatedAt = System.currentTimeMillis(),
+                )
+                worker.execute {
+                    Library.notes.put(updated)
+                    runOnUiThread { if (!isDestroyed) { refreshMarkers(); refreshSheet() } }
+                }
+            }
+            .show()
+    }
+
     private fun showInspector() {
-        inspector.show(asset, GestureZonePrefs.redact(this)) { GestureZonePrefs.setRedact(this, it) }
+        if (notesSheet.isOpen) notesSheet.close()
+        val content = inspector.buildView(
+            asset,
+            GestureZonePrefs.redact(this),
+            { GestureZonePrefs.setRedact(this, it); updateRedactChip(); applySecure(); renderer?.onRedactChanged(); notifyState(); refreshFilmstrip() },
+            { target -> Ui.report(this, router.handoffToFeature(asset.id, target)) },
+        )
+        inspectorSheet.show(content) { inspector.dispose() }
     }
 
     private fun showMenu(anchor: View) {
@@ -1098,6 +1782,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
         m.menu.add(0, 8, 7, "Reset zoom")
         m.menu.add(0, 9, 8, "Laci catatan")
         m.menu.add(0, 10, 9, "Buka di aplikasi lain")
+        m.menu.add(0, 12, 10, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_RADAR_END, false)) "Radar di sisi kiri" else "Radar di sisi kanan")
+        m.menu.add(0, 13, 11, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_SECURE, false)) "Layar recents hitam saat Redaksi: ON" else "Layar recents hitam saat Redaksi: OFF")
+        m.menu.add(0, 14, 12, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_PAUSE_WRITE, true)) "Jeda saat menulis catatan: ON" else "Jeda saat menulis catatan: OFF")
+        if (Build.VERSION.SDK_INT >= 31) {
+            m.menu.add(0, 15, 13, if (blurEnabled()) "Blur latar kaca: ON" else "Blur latar kaca: OFF")
+        }
+        m.menu.add(0, 11, 14, "Kembali")
         m.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> showInspector()
@@ -1107,9 +1798,35 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 5 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.CONVERTER))
                 6 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.EDITOR))
                 7 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.SHARE))
-                8 -> zoom.resetZoom()
+                8 -> zoom.animateReset()
                 9 -> Ui.report(this, router.openNotesFor(asset.id))
                 10 -> openExternal()
+                11 -> finish()
+                13 -> {
+                    val sp = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE)
+                    val on = !sp.getBoolean(KEY_SECURE, false)
+                    sp.edit().putBoolean(KEY_SECURE, on).apply()
+                    applySecure()
+                    toast(if (on) "Layar recents hitam saat Redaksi aktif" else "Layar recents tidak dihitamkan")
+                }
+                14 -> {
+                    val sp = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE)
+                    val on = !sp.getBoolean(KEY_PAUSE_WRITE, true)
+                    sp.edit().putBoolean(KEY_PAUSE_WRITE, on).apply()
+                    toast(if (on) "Video/audio dijeda saat menulis catatan" else "Pemutaran lanjut saat menulis catatan")
+                }
+                15 -> {
+                    val sp = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE)
+                    val on = !sp.getBoolean(KEY_BLUR, true)
+                    sp.edit().putBoolean(KEY_BLUR, on).apply()
+                    backdrop.request(0L)
+                    toast(if (on) "Blur latar kaca aktif" else "Blur latar kaca mati")
+                }
+                12 -> {
+                    val sp = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE)
+                    sp.edit().putBoolean(KEY_RADAR_END, !sp.getBoolean(KEY_RADAR_END, false)).apply()
+                    applyInsets()
+                }
             }
             true
         }
@@ -1152,6 +1869,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     companion object {
+        private const val PREFS_GLASS = "viewer_glass"
+        private const val KEY_DOCK = "dock_expanded_"
+        private const val KEY_PAUSE_WRITE = "pause_on_write"
+        private const val KEY_RADAR_END = "radar_end"
+        private const val KEY_SECURE = "secure_on_redact"
+        private const val KEY_BLUR = "glass_blur"
+        private const val BACKDROP_FRAME_EDGE = 480f
         private const val MAX_PHOTO_EDGE = 2560
         private const val MAX_CAPTURE_EDGE = 1920f
 

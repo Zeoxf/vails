@@ -35,10 +35,13 @@ class CompareView(context: Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 4f; color = 0xFFFFFFFF.toInt() }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 36f }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 14f * resources.displayMetrics.density }
     private val labelBg = Paint().apply { color = 0x99000000.toInt() }
     private val dest = RectF()
     private val grabPx = 48f * resources.displayMetrics.density
+    private val d = resources.displayMetrics.density
+    private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
+    private val handleArrow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF222222.toInt() }
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
@@ -130,20 +133,37 @@ class CompareView(context: Context) : View(context) {
                 drawBmp(ba, 0f, x)
                 drawBmp(bb, x, width.toFloat())
                 canvas.drawLine(x, 0f, x, height.toFloat(), line)
-                canvas.drawCircle(x, height / 2f, 20f, line)
-                tag(canvas, "A", 16f)
-                tag(canvas, "B", width - 16f - label.measureText("B") - 32f)
+                val cy = height / 2f
+                canvas.drawCircle(x, cy, 24f * d, handleFill)   // gagang 48dp
+                val a = 6f * d
+                val tri = android.graphics.Path().apply {
+                    moveTo(x - 4f * d, cy); lineTo(x - 4f * d - a, cy - a); lineTo(x - 4f * d - a, cy + a); close()
+                    moveTo(x + 4f * d, cy); lineTo(x + 4f * d + a, cy - a); lineTo(x + 4f * d + a, cy + a); close()
+                }
+                canvas.drawPath(tri, handleArrow)
+                tag(canvas, "A", 16f * d)
+                tag(canvas, "B", width - 16f * d - label.measureText("B") - 24f * d)
             }
             Mode.TOGGLE -> {
                 drawBmp(if (showB) bb else ba, 0f, width.toFloat())
-                tag(canvas, if (showB) "B" else "A", 16f)
+                tag(canvas, if (showB) "B" else "A", 16f * d)
             }
         }
     }
 
     private fun tag(canvas: Canvas, text: String, x: Float) {
         val w = label.measureText(text)
-        canvas.drawRect(x, 16f, x + w + 32f, 16f + 52f, labelBg)
-        canvas.drawText(text, x + 16f, 16f + 40f, label)
+        val top = 96f * d   // di bawah pill atas
+        val r = RectF(x, top, x + w + 24f * d, top + 28f * d)
+        canvas.drawRoundRect(r, 12f * d, 12f * d, labelBg)
+        canvas.drawText(text, x + 12f * d, top + 20f * d, label)
+    }
+
+    /** Komposit tirai saat ini (termasuk label), dipakai Snapshot saat Comparing. */
+    fun snapshot(): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        draw(Canvas(bmp))
+        return bmp
     }
 }
