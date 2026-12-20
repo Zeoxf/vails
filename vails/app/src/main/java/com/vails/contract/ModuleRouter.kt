@@ -1,0 +1,213 @@
+package com.vails.contract
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+
+/**
+ * Pintu tunggal pemanggilan modul (termasuk Viewer & Downloader).
+ *  - MONOLITH (atau modul core): entry dimuat lewat nama kelas & dipanggil in-process.
+ *  - SPLIT (modul fitur): cek paket plugin, lalu Intent eksplisit + FLAG_GRANT_READ_URI_PERMISSION.
+ */
+class ModuleRouter(
+    private val context: Context,
+    var mode: Mode = Mode.MONOLITH,
+) {
+    enum class Mode { MONOLITH, SPLIT }
+
+    private val entries = HashMap<ModuleId, ModuleEntry>()
+
+    /** Diisi core (indeks pustaka). Tanpa resolver, aksi berbasis id aset mengembalikan Failure yang jelas. */
+    @Volatile
+    var assetResolver: AssetResolver? = null
+        get() = field ?: defaultAssetResolver
+
+    /** Tujuan handoff dari aset. SHARE = chooser sistem (bukan modul). */
+    enum class HandoffTarget { CONVERTER, EDITOR, ART, SHARE }
+
+    private fun inProcess(module: ModuleId) = module.isCore || mode == Mode.MONOLITH
+
+    /** Status untuk UI. Pada split, status plugin hanya "terpasang atau tidak". */
+    fun statusOf(module: ModuleId): ModuleStatus =
+        if (inProcess(module)) {
+            loadEntry(module)?.status ?: ModuleStatus.NOT_INSTALLED
+        } else {
+            if (isInstalled(module.pluginPackage!!)) ModuleStatus.AVAILABLE else ModuleStatus.NOT_INSTALLED
+        }
+
+    /** Aksi yang ditangani modul (kosong bila plugin split belum terpasang / entry tak ditemukan). */
+    fun actionsOf(module: ModuleId): Set<String> =
+        if (inProcess(module)) loadEntry(module)?.capabilities ?: emptySet()
+        else if (isInstalled(module.pluginPackage!!)) setOf(ModuleActions.OPEN) else emptySet()
+
+    /** Handshake kapabilitas semua modul untuk badge UI. */
+    fun getCapabilities(ctx: CapabilityContext = CapabilityContext()): List<ModuleCapability> =
+        CapabilityHandshake.build(this, ctx)
+
+    // ---- Aksi aset 1.1.8 ------------------------------------------------------------------
+
+    private fun assetOrFailure(id: String): Pair<MediaAsset?, ModuleResult.Failure?> {
+        val resolver = assetResolver
+            ?: return null to ModuleResult.Failure("Pustaka aset belum siap (resolver belum dipasang)")
+        val asset = resolver.resolve(id)
+            ?: return null to ModuleResult.Failure("Aset tidak ditemukan: $id")
+        return asset to null
+    }
+
+    /** Buka aset di Viewer, opsional langsung di [positionMs]. */
+    fun openAsset(id: String, positionMs: Long? = null): ModuleResult {
+        val (asset, fail) = assetOrFailure(id)
+        if (asset == null) return fail!!
+        val params = HashMap<String, String>()
+        params[ModuleParams.ASSET_ID] = asset.id
+        positionMs?.let { params[ModuleParams.POSITION_MS] = it.coerceAtLeast(0L).toString() }
+        return route(ModuleId.VIEWER, ModulePayload(ModuleActions.OPEN_ASSET, listOf(Uri.parse(asset.uri)), params))
+    }
+
+    /** Buka laci catatan untuk aset [id]. */
+    fun openNotesFor(id: String): ModuleResult {
+        val (asset, fail) = assetOrFailure(id)
+        if (asset == null) return fail!!
+        return route(
+            ModuleId.VIEWER,
+            ModulePayload(ModuleActions.OPEN_NOTES, listOf(Uri.parse(asset.uri)), mapOf(ModuleParams.ASSET_ID to asset.id)),
+        )
+    }
+
+    /** Buka catatan yang menempel ke URL sumber (mis. item masih di antrean, belum jadi aset). */
+    fun openNotesForSource(sourceUrl: String): ModuleResult =
+        route(ModuleId.VIEWER, ModulePayload(ModuleActions.OPEN_NOTES, params = mapOf(ModuleParams.SOURCE_URL to sourceUrl)))
+
+    /** Minta Viewer menangkap frame/layar aset [id] pada [positionMs]. */
+    fun captureFrame(id: String, positionMs: Long): ModuleResult {
+        val (asset, fail) = assetOrFailure(id)
+        if (asset == null) return fail!!
+        return route(
+            ModuleId.VIEWER,
+            ModulePayload(
+                ModuleActions.CAPTURE_FRAME,
+                listOf(Uri.parse(asset.uri)),
+                mapOf(ModuleParams.ASSET_ID to asset.id, ModuleParams.POSITION_MS to positionMs.coerceAtLeast(0L).toString()),
+            ),
+        )
+    }
+
+    /** Serahkan aset ke Converter/Editor/Art atau chooser Bagikan. */
+    fun handoffToFeature(id: String, target: HandoffTarget): ModuleResult {
+        val (asset, fail) = assetOrFailure(id)
+        if (asset == null) return fail!!
+        val uri = Uri.parse(asset.uri)
+        return when (target) {
+            HandoffTarget.SHARE -> share(asset, uri)
+            else -> {
+                val (module, action) = when (target) {
+                    HandoffTarget.CONVERTER -> ModuleId.CONVERTER to ModuleActions.CONVERT
+                    HandoffTarget.EDITOR -> ModuleId.EDITOR to ModuleActions.EDIT
+                    else -> ModuleId.ART to ModuleActions.OPEN
+                }
+                route(
+                    module,
+                    ModulePayload(
+                        action,
+                        listOf(uri),
+                        mapOf(
+                            ModuleParams.ASSET_ID to asset.id,
+                            ModuleParams.FROM_MODULE to ModuleId.VIEWER.id,
+                            ModuleParams.TARGET to target.name,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Bagikan berkas saja (tanpa sourceUrl/caption) — redaksi teks ada di [Redactor]. */
+    private fun share(asset: MediaAsset, uri: Uri): ModuleResult {
+        if (uri.scheme != "content") return ModuleResult.Failure("Hanya berkas content:// yang bisa dibagikan")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = asset.mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, asset.title).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(chooser)
+            ModuleResult.Launched
+        } catch (e: ActivityNotFoundException) {
+            ModuleResult.Failure("Tidak ada aplikasi untuk berbagi", e)
+        }
+    }
+
+    fun route(module: ModuleId, payload: ModulePayload = ModulePayload()): ModuleResult = try {
+        if (inProcess(module)) routeInProcess(module, payload) else routeViaIntent(module, payload)
+    } catch (e: ActivityNotFoundException) {
+        ModuleResult.Failure("Aktivitas modul tidak ditemukan", e)
+    } catch (e: SecurityException) {
+        ModuleResult.Failure("Ditolak sistem (izin/signature tidak cocok)", e)
+    }
+
+    private fun routeInProcess(module: ModuleId, payload: ModulePayload): ModuleResult {
+        val entry = loadEntry(module)
+            ?: return ModuleResult.Failure("Entry monolith tidak ditemukan: ${module.entryClass}")
+        return entry.execute(context, payload)
+    }
+
+    private fun routeViaIntent(module: ModuleId, payload: ModulePayload): ModuleResult {
+        val pkg = module.pluginPackage!!
+        if (!isInstalled(pkg)) return ModuleResult.NotInstalled(module)
+
+        val intent = Intent().apply {
+            component = ComponentName(pkg, module.pluginActivity!!)
+            putExtra(EXTRA_MODULE_ID, module.id)
+            putExtra(EXTRA_ACTION, payload.action)
+            putExtra(EXTRA_PARAMS, Bundle().also { b -> payload.params.forEach { (k, v) -> b.putString(k, v) } })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (payload.inputUris.isNotEmpty()) {
+                val clip = ClipData.newRawUri("vails-input", payload.inputUris.first())
+                payload.inputUris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                clipData = clip
+            }
+            if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return ModuleResult.Launched
+    }
+
+    @Synchronized
+    private fun loadEntry(module: ModuleId): ModuleEntry? {
+        entries[module]?.let { return it }
+        return try {
+            (Class.forName(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry)
+                ?.also { entries[module] = it }
+        } catch (e: ReflectiveOperationException) {
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isInstalled(packageName: String): Boolean = try {
+        context.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    companion object {
+        /** Resolver bersama untuk semua instance router (dipasang sekali di VailsApp). */
+        @Volatile
+        var defaultAssetResolver: AssetResolver? = null
+
+        const val EXTRA_MODULE_ID = "com.vails.extra.MODULE_ID"
+        const val EXTRA_ACTION = "com.vails.extra.ACTION"
+        const val EXTRA_PARAMS = "com.vails.extra.PARAMS"
+    }
+}
