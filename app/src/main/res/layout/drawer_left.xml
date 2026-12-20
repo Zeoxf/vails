@@ -97,7 +97,7 @@
                     android:layout_weight="1"
                     android:text="@string/nav_downloader" />
 
-                <TextView
+                <com.vails.core.ui.IconTextView
                     android:id="@+id/tvNavStatusDownloader"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -123,7 +123,7 @@
                     android:layout_weight="1"
                     android:text="@string/nav_viewer" />
 
-                <TextView
+                <com.vails.core.ui.IconTextView
                     android:id="@+id/tvNavStatusViewer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -149,7 +149,7 @@
                     android:layout_weight="1"
                     android:text="@string/nav_converter" />
 
-                <TextView
+                <com.vails.core.ui.IconTextView
                     android:id="@+id/tvNavStatusConverter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -175,7 +175,7 @@
                     android:layout_weight="1"
                     android:text="@string/nav_editor" />
 
-                <TextView
+                <com.vails.core.ui.IconTextView
                     android:id="@+id/tvNavStatusEditor"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -201,7 +201,7 @@
                     android:layout_weight="1"
                     android:text="@string/nav_art" />
 
-                <TextView
+                <com.vails.core.ui.IconTextView
                     android:id="@+id/tvNavStatusArt"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

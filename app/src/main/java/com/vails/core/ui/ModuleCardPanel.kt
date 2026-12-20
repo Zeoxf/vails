@@ -37,8 +37,8 @@ class ModuleCardPanel(
         this.module = module
         tvTitle.text = module.displayName
         tvDesc.setText(descriptionOf(module))
-        tvStatus.text = "${activity.getString(R.string.card_status_label)}: ● ${status.label}"
         tvStatus.setTextColor(statusColor)
+        tvStatus.text = "${activity.getString(R.string.card_status_label)}: ● ${status.label}"   // IconTextView
         tvMode.text = "${activity.getString(R.string.card_mode_label)}: ${mode.name.lowercase()}"
         btnOpen.text = activity.getString(R.string.card_open_module, module.displayName)
     }

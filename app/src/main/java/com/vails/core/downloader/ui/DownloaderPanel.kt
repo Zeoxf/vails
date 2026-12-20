@@ -333,8 +333,8 @@ class DownloaderPanel(
             all.size > MAX_SHOWN -> "$MAX_SHOWN terbaru dari ${all.size}"
             else -> "${all.size} item"
         }
-        tvState.text = "● ${summary.state.label} · ${summary.describe()}"
         tvState.setTextColor(colorFor(summary.state))
+        tvState.text = "● ${summary.state.label} · ${summary.describe()}"   // IconTextView
 
         val shown = all.take(MAX_SHOWN)
         val signature = shown.joinToString("|") { "${it.id}:${it.status}:${it.outputUri != null}" }
@@ -363,7 +363,7 @@ class DownloaderPanel(
             if (host.isNotEmpty()) append(" • ").append(host)
             if (e.target != DownloadTarget.AUTO) append(" • ").append(e.target.label)
             providerLabel(e.provider)?.let { append(" • via ").append(it) }
-            if (e.sha256 != null) append(" • sha256 ✓")
+            if (e.sha256 != null) append(" • sha256 terverifikasi")
         }
         h.dot.imageTintList = ColorStateList.valueOf(colorFor(e.status))
 

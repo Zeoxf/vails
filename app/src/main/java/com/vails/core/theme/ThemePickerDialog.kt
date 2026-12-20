@@ -18,7 +18,7 @@ object ThemePickerDialog {
                 append(e.spec.name)
                 append("  ·  ").append(e.spec.author)
                 append(if (e.builtin) "  ·  bawaan" else "  ·  terpasang")
-                if (e.warnings.isNotEmpty()) append("  ·  ⚠ ").append(e.warnings.size)
+                if (e.warnings.isNotEmpty()) append("  ·  ").append(e.warnings.size).append(" peringatan")
             }
         }.toTypedArray()
         val checked = entries.indexOfFirst { it.spec.id == activeId }.coerceAtLeast(0)

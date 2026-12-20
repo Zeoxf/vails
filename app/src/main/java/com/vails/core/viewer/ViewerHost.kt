@@ -44,7 +44,10 @@ import com.vails.contract.MediaNote
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleRouter
 import com.vails.contract.TimeFormat
+import com.vails.core.R
 import com.vails.core.RouterPrefs
+import com.vails.core.ui.IconChip
+import com.vails.core.ui.Icons
 import com.vails.core.library.FrameBookmark
 import com.vails.core.downloader.UrlRules
 import com.vails.core.library.Library
@@ -90,7 +93,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private lateinit var typeBadge: TextView
     private lateinit var noteBtn: TextView
     private lateinit var notesChip: TextView
-    private lateinit var redactChip: TextView
+    private lateinit var redactChip: IconChip
     private lateinit var stateBox: LinearLayout
     private lateinit var stateText: TextView
     private lateinit var stateActions: LinearLayout
@@ -105,7 +108,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private lateinit var timeTotal: TextView
     private lateinit var transportRow: LinearLayout
     private lateinit var seekRow: LinearLayout
-    private lateinit var playBtn: TextView
+    private lateinit var playBtn: IconChip
     private lateinit var speedBtn: TextView
     private lateinit var loopBtn: TextView
     private lateinit var abBtn: TextView
@@ -188,6 +191,19 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private fun dp(v: Int) = Ui.dp(this, v)
 
+    private fun iconChip(@androidx.annotation.DrawableRes res: Int, desc: String, onClick: (View) -> Unit): IconChip = IconChip(this).apply {
+        setIconRes(res, desc)
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        minimumWidth = dp(48)
+        minHeight = dp(48)
+        setOnClickListener { v -> onClick(v) }
+        chips += this
+    }.also {
+        it.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { setMargins(dp(3), 0, dp(3), 0) }
+    }
+
     private fun chip(text: String, onClick: (View) -> Unit): TextView = TextView(this).apply {
         this.text = text
         textSize = 13f
@@ -219,7 +235,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
         }
-        topBar.addView(chip("‹") { finish() })
+        topBar.addView(iconChip(R.drawable.ic_chevron_left, "Kembali") { finish() })
         titleView = TextView(this).apply {
             textSize = 16f
             maxLines = 1
@@ -236,10 +252,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
         counterView = TextView(this)   // penghitung kini ada di typeBadge ("VIDEO · 2/5")
         notesChip = chip("Notes: 0") { Ui.report(this, router.openNotesFor(asset.id)) }
         topBar.addView(notesChip)
-        redactChip = chip("◉") { toggleRedact() }
+        redactChip = iconChip(R.drawable.ic_visibility_off, "Redaksi") { toggleRedact() }
         topBar.addView(redactChip)
-        topBar.addView(chip("ⓘ") { showInspector() })
-        topBar.addView(chip("⋮") { showMenu(it) })
+        topBar.addView(iconChip(R.drawable.ic_info, "Info berkas") { showInspector() })
+        topBar.addView(iconChip(R.drawable.ic_menu_dots_vertical, "Menu lainnya") { showMenu(it) })
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
 
         // ---- panel bawah ----
@@ -293,12 +309,12 @@ class ViewerHost : Activity(), PlayerController.Listener {
         bottomPanel.addView(seekRow)
 
         transportRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        transportRow.addView(chip("⏮") { step(-1) })
+        transportRow.addView(iconChip(R.drawable.ic_skip_previous, "Sebelumnya") { step(-1) })
         transportRow.addView(chip("−10s") { seekStep(-1) })
-        playBtn = chip("▶") { player.toggle() }
+        playBtn = iconChip(R.drawable.ic_play, "Putar / jeda") { player.toggle() }
         transportRow.addView(playBtn)
         transportRow.addView(chip("+10s") { seekStep(1) })
-        transportRow.addView(chip("⏭") { step(1) })
+        transportRow.addView(iconChip(R.drawable.ic_skip_next, "Berikutnya") { step(1) })
         bottomPanel.addView(transportRow)
 
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -471,7 +487,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun updateRedactChip() {
-        redactChip.text = if (GestureZonePrefs.redact(this)) "◉" else "○"
+        val on = GestureZonePrefs.redact(this)
+        redactChip.setIconRes(if (on) R.drawable.ic_visibility_off else R.drawable.ic_visibility)
+        redactChip.isSelected = on
     }
 
     private fun updateTypeBadge() {
@@ -543,7 +561,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         waveform.peaks = null
         waveform.durationMs = a.durationMs
         waveform.positionMs = 0
-        playBtn.text = "▶"
+        playBtn.setIconRes(R.drawable.ic_play)
         speedBtn.text = fmtSpeed(player.speed)
         loopBtn.text = PlayerController.LoopMode.OFF.label
         updateAbLabel()
@@ -718,7 +736,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onPlayingChanged(playing: Boolean) {
-        playBtn.text = if (playing) "⏸" else "▶"
+        playBtn.setIconRes(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playingNow = playing
         if (playing) scheduleAutoHide() else if (!controlsVisible) setControls(true)
         root.keepScreenOn = playing && asset.kind == AssetKind.VIDEO
@@ -732,7 +750,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onCompleted() {
-        playBtn.text = "▶"
+        playBtn.setIconRes(R.drawable.ic_play)
     }
 
     override fun onError(message: String) {
@@ -764,11 +782,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun updateAbLabel() {
-        abBtn.text = when {
-            player.pointA >= 0 && player.pointB > player.pointA -> "A-B ✓"
-            player.pointA >= 0 -> "A…"
-            else -> "A-B"
-        }
+        abBtn.text = if (player.pointA >= 0 && player.pointB <= player.pointA) "A…" else "A-B"
+        abBtn.isSelected = player.pointA >= 0 && player.pointB > player.pointA
         loopBtn.text = player.loopMode.label
     }
 
@@ -875,9 +890,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
                     }
                     cell.addView(img, LinearLayout.LayoutParams(dp(96), dp(54)))
                     cell.addView(TextView(this).apply {
-                        text = (if (b.thumbPath == null) "🔖 " else "") + TimeFormat.clock(b.positionMs)
                         textSize = 11f
                         setTextColor(t.colors.muted)
+                        text = if (b.thumbPath == null) Icons.withPrefix(this, R.drawable.ic_bookmark, TimeFormat.clock(b.positionMs), t.colors.muted) else TimeFormat.clock(b.positionMs)
                         typeface = t.typeface(ThemeApplier.Slot.MONO)
                     })
                     cell.setOnClickListener { player.seekTo(b.positionMs.toInt()) }

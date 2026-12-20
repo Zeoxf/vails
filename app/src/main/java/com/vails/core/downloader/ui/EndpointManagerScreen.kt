@@ -103,14 +103,14 @@ class EndpointManagerScreen : Activity() {
             if (spec?.post == true) append(" [POST]")
         }
         val head = "${index + 1}. ${if (enabled) "●" else "○"} ${spec?.label() ?: "(tidak valid)"}$badges"
-        box.addView(TextView(this).apply { text = head; textSize = 15f })
+        box.addView(com.vails.core.ui.IconTextView(this).apply { text = head; textSize = 15f })
         box.addView(TextView(this).apply {
             text = raw.removePrefix("#").trim().take(120)
             textSize = 11f
             alpha = 0.7f
         })
-        error?.let { box.addView(TextView(this).apply { text = "⚠ $it"; textSize = 12f }) }
-        results[raw]?.let { box.addView(TextView(this).apply { text = it; textSize = 12f }) }
+        error?.let { box.addView(com.vails.core.ui.IconTextView(this).apply { text = "⚠ $it"; textSize = 12f }) }
+        results[raw]?.let { box.addView(com.vails.core.ui.IconTextView(this).apply { text = it; textSize = 12f }) }
 
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.START }
         fun small(label: String, onClick: () -> Unit): Button = Ui.button(this, label, onClick).apply {
@@ -118,8 +118,8 @@ class EndpointManagerScreen : Activity() {
             setPadding(Ui.dp(this@EndpointManagerScreen, 10), 0, Ui.dp(this@EndpointManagerScreen, 10), 0)
         }
         bar.addView(small(if (enabled) "Matikan" else "Aktifkan") { toggle(index) })
-        bar.addView(small("▲") { move(index, -1) })
-        bar.addView(small("▼") { move(index, +1) })
+        bar.addView(Ui.iconButton(this, com.vails.core.R.drawable.ic_arrow_up, "Naikkan") { move(index, -1) })
+        bar.addView(Ui.iconButton(this, com.vails.core.R.drawable.ic_arrow_down, "Turunkan") { move(index, +1) })
         if (spec != null) bar.addView(small("Tes") { testOne(raw, spec) })
         bar.addView(small("Hapus") { remove(index) })
         box.addView(bar)

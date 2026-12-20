@@ -41,7 +41,7 @@
             android:layout_marginBottom="12dp"
             android:background="@drawable/bg_divider" />
 
-        <TextView
+        <com.vails.core.ui.IconTextView
             android:id="@+id/tvCardStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

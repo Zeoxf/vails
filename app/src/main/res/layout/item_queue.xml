@@ -50,7 +50,7 @@
             android:max="100"
             android:visibility="gone" />
 
-        <TextView
+        <com.vails.core.ui.IconTextView
             android:tag="vt:text.muted vt:font.mono"
             android:id="@+id/tvDetail"
             style="@style/Vails.Text.RowSub"

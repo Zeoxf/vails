@@ -32,7 +32,9 @@ import com.vails.core.notes.Backlink
 import com.vails.core.notes.NoteGraph
 import com.vails.core.notes.NoteTemplate
 import com.vails.core.notes.NoteTemplates
+import com.vails.core.R
 import com.vails.core.theme.ThemeManager
+import com.vails.core.ui.Icons
 import com.vails.core.ui.Ui
 import com.vails.core.viewer.GestureZonePrefs
 import java.util.UUID
@@ -133,7 +135,7 @@ class NotesScreen : Activity() {
         setContentView(outer)
     }
 
-    private fun chipView(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
+    private fun chipView(label: CharSequence, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
         textSize = 13f
         gravity = Gravity.CENTER
@@ -178,7 +180,11 @@ class NotesScreen : Activity() {
         redactChip.text = if (redact) "Redaksi: Aktif" else "Redaksi: Mati"
 
         dockRow.removeAllViews()
-        s.pinned.forEach { n -> dockRow.addView(chipView("📌 " + n.title.ifBlank { "Catatan" }.take(18)) { editNote(n, isNew = false) }) }
+        s.pinned.forEach { n ->
+            val chip = chipView("") { editNote(n, isNew = false) }
+            chip.text = Icons.withPrefix(chip, R.drawable.ic_pin, n.title.ifBlank { "Catatan" }.take(18), ThemeManager.current.colors.accent)
+            dockRow.addView(chip)
+        }
         dockScroll.visibility = if (s.pinned.isEmpty()) View.GONE else View.VISIBLE
 
         listBox.removeAllViews()
@@ -206,14 +212,18 @@ class NotesScreen : Activity() {
         }
         val hidden = redact && n.isPrivate
         box.addView(TextView(this).apply {
-            text = (if (n.isPrivate) "🔒 " else "") + (if (hidden) "(catatan privat)" else n.title.ifBlank { "(tanpa judul)" })
+            val label = if (hidden) "(catatan privat)" else n.title.ifBlank { "(tanpa judul)" }
             textSize = 16f
             tag = "vt:text vt:font.display"
+            ThemeManager.current.apply(this)
+            text = if (n.isPrivate) Icons.withPrefix(this, R.drawable.ic_lock, label, t.colors.muted) else label
         })
         val aid = n.targetAssetId
         val ts = n.timestampMs
         if (aid != null && ts != null) {
-            box.addView(chipView("▶ " + TimeFormat.clock(ts)) { Ui.report(this, router.openAsset(aid, ts)) })
+            val chip = chipView("") { Ui.report(this, router.openAsset(aid, ts)) }
+            chip.text = Icons.withPrefix(chip, R.drawable.ic_play, TimeFormat.clock(ts), ThemeManager.current.colors.accent)
+            box.addView(chip)
         }
         if (n.tags.isNotEmpty() && !hidden) {
             box.addView(TextView(this).apply {

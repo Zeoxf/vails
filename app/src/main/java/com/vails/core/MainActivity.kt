@@ -295,8 +295,8 @@ class MainActivity : Activity() {
             val status = router.statusOf(r.module)
             val badge = caps[r.module]?.badge
             findViewById<TextView>(r.status).apply {
-                text = "● ${badge?.label ?: status.label}"
                 setTextColor(if (badge != null) CapabilityPrefs.colorOf(badge, colors) else colorFor(status))
+                text = "● ${badge?.label ?: status.label}"   // IconTextView → ● jadi ikon bertint
             }
         }
         val reason = bridge.unavailableReason()
@@ -378,7 +378,7 @@ class MainActivity : Activity() {
                     is ThemeRegistry.InstallResult.Ok -> {
                         val w = result.entry.warnings
                         val msg = "Tema terpasang: ${result.entry.spec.name}" +
-                            if (w.isEmpty()) "" else "\n⚠ ${w.first()}" + if (w.size > 1) " (+${w.size - 1})" else ""
+                            if (w.isEmpty()) "" else "\nPeringatan: ${w.first()}" + if (w.size > 1) " (+${w.size - 1})" else ""
                         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                         // Bila id sama dengan tema aktif (pembaruan), bangun ulang; lalu buka picker untuk memilih.
                         ThemeManager.reload()

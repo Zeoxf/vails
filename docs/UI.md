@@ -47,3 +47,14 @@ Baris modul aktif memakai `android:state_activated` (`bg_drawer_item.xml`).
 `ic_vails_v_mark.xml` dan `ic_vails_signature.xml` adalah hasil trace vektor dari dua gambar referensi
 (putih; dipakai di atas gradasi). `ic_launcher.xml` = V di atas gradasi lavender→indigo.
 Palet: lihat `res/values/colors.xml`.
+
+## Ikon (v1.1.8 part 2)
+
+Tidak ada lagi emoji/simbol Unicode sebagai ikon. Semua ikon = vektor Material terisi (24dp, putih) yang diwarnai
+lewat tint dari warna tema, sama seperti ikon drawer.
+
+- `IconChip` (core/ui): chip berisi ikon di tengah; warna ikon = warna teks chip (ikut state `selected`). Dipakai Viewer: kembali, redaksi, info, menu, sebelumnya/putar-jeda/berikutnya.
+- `IconTextView` (core/ui): untuk teks SISTEM; penanda `● ○ ✓ ✗ ⚠ ⏸` otomatis jadi ikon bertint (`ok/bad/warn` dari tema). Jangan dipakai untuk isian pengguna.
+- `Icons.withPrefix(...)`: ikon di depan teks pengguna (pin, kunci, bookmark, putar pada Catatan/Viewer) — aman karena hanya awalan yang diganti.
+- `Ui.iconButton(...)`: tombol ikon bulat bertema (token `iconbtn` + `tint`), dipakai urutan endpoint ▲/▼.
+- Ikon baru: `ic_play`, `ic_pause`, `ic_skip_previous`, `ic_skip_next`, `ic_chevron_left`, `ic_close`, `ic_visibility(_off)`, `ic_bookmark`, `ic_pin`, `ic_lock`, `ic_check_circle`, `ic_cancel`, `ic_warning`, `ic_arrow_up/down`, `ic_circle_outline`.

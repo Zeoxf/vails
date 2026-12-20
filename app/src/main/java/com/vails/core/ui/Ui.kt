@@ -27,7 +27,7 @@ object Ui {
         setPadding(0, 0, 0, dp(ctx, 8))
     }
 
-    fun body(ctx: Context, text: String): TextView = TextView(ctx).apply {
+    fun body(ctx: Context, text: String): TextView = IconTextView(ctx).apply {
         this.text = text
         textSize = 14f
         setPadding(0, dp(ctx, 4), 0, dp(ctx, 4))
@@ -38,6 +38,19 @@ object Ui {
         isAllCaps = false
         setOnClickListener { onClick() }
     }
+
+    /** Tombol ikon bulat selaras tema (token iconbtn + tint). */
+    fun iconButton(ctx: Context, @androidx.annotation.DrawableRes res: Int, desc: String, onClick: () -> Unit): android.widget.ImageButton =
+        android.widget.ImageButton(ctx).apply {
+            setImageResource(res)
+            contentDescription = desc
+            tag = "vt:iconbtn vt:tint"
+            val p = dp(ctx, 10)
+            setPadding(p, p, p, p)
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40)).apply { marginEnd = dp(ctx, 6) }
+            setOnClickListener { onClick() }
+            com.vails.core.theme.ThemeManager.current.apply(this)
+        }
 
     /** Tampilkan hasil [ModuleResult] sebagai toast (Launched = diam). */
     fun report(ctx: Context, result: ModuleResult) {
