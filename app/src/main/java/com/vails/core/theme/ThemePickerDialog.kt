@@ -29,6 +29,14 @@ object ThemePickerDialog {
                 val e = entries[which]
                 if (!ThemeManager.select(e.spec.id)) {
                     Toast.makeText(activity, "Tema tidak ditemukan", Toast.LENGTH_SHORT).show()
+                } else if (ThemeManager.followSystem) {
+                    val slot = if (e.spec.dark) "gelap" else "terang"
+                    val now = if (ThemeManager.isSystemNight) "gelap" else "terang"
+                    Toast.makeText(
+                        activity,
+                        "Disimpan untuk mode $slot" + if (slot != now) " (HP sedang mode $now)" else "",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
                 d.dismiss()
             }

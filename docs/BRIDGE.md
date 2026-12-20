@@ -58,7 +58,7 @@ yang >64 KB, skemanya salah, `jobId`-nya tidak cocok, atau `output`-nya bukan na
 
 ## fetch.media (dipakai Downloader, 1.1.2 part 3)
 
-Untuk tautan **halaman** media (tanpa ekstensi berkas) dengan chip target *Media*:
+Dipakai oleh `TermuxBridgeProvider` (opsional) untuk tautan **halaman** media (tanpa ekstensi berkas):
 
 - App menulis `inbox/<jobId>/in/url.txt` (satu baris, URL https) lalu `job.json` dengan `type: "fetch.media"`,
   `input: "url.txt"`, `params: {"target":"media"}`. URL sengaja tidak ditaruh di `params` (batas 256 karakter).

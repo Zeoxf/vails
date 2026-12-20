@@ -1,4 +1,4 @@
-# Arsitektur inti Downloader (1.1.2 · part 3)
+# Arsitektur inti Downloader (1.1.4: multi-provider)
 
 ```
 core/downloader/
@@ -6,10 +6,11 @@ core/downloader/
 ├─ DownloadEngine.kt                                         titik rakit (satu instance per proses)
 ├─ ui/       DownloaderPanel · DownloaderScreen              state-driven, hanya membaca QueueStore & memerintah Scheduler
 ├─ engine/   QueueStore · JsonQueueStore · DownloadScheduler · StrategyRegistry
-│            DirectHttpStrategy · ManifestPackageStrategy · TermuxBridgeJobStrategy
+│            ManifestPackageStrategy · ProviderStrategy
+├─ provider/ DownloadProvider · DirectHttpProvider · ConfigurableApiProvider · TermuxBridgeProvider · ProviderRegistry · ProviderSettings
 └─ exec/     PartStore · HttpTransport · ZipGuard · DownloadFinalizer · OutputCommitter(+Android) · OutputDispatcher
 ```
-Arah dependensi: `ui → engine → exec → contract`. `exec` tidak meng-import `engine`; tidak ada import `features/*`.
+Arah dependensi: `ui → engine → provider → exec → contract`. `exec` tidak meng-import `engine`; tidak ada import `features/*`.
 Membuka hasil ke Viewer hanya lewat `ModuleRouter` (`OutputDispatcher`, payload `event=download.done`).
 
 ## State
@@ -23,14 +24,35 @@ Panel: `IDLE · QUEUED · RUNNING · PAUSED · VERIFYING · DONE · FAILED` (`Do
 - Jeda kooperatif (`CancelToken`), `.part` dipertahankan; lanjut memakai `Range` + `If-Range` (validator di `<id>.part.meta`).
 - Setelah proses mati: `RUNNING/VERIFYING → QUEUED` saat engine dibuat; `.part` yatim dibersihkan.
 
-## Strategi (urutan prioritas)
-| id | Cocok bila | Cara kerja |
-|---|---|---|
-| `manifest-package` | target Plugin, atau URL berakhiran `.json` (bukan Media) | baca manifest (≤256 KB), pilih paket (`#<id>` bila >1), unduh, SHA-256 manifest wajib; Plugin dipasang lewat `PackageImporter` |
-| `termux-bridge-job` | target Media, URL tanpa ekstensi berkas, Bridge siap | job `fetch.media` (lihat `BRIDGE.md`) |
-| `direct-http` | cadangan | HTTPS langsung; menolak halaman HTML bila bukan `.html` |
+## Strategi & Provider
+`StrategyRegistry` (urutan): `manifest-package` (target Plugin atau URL `.json` bukan Media) → `provider` (cadangan, menerima semua).
+Strategi `provider` mendelegasikan ke `ProviderRegistry` (`core/downloader/provider/`):
 
-Format manifest: `{"schemaVersion":1,"packages":[{"id":"pkg-a","versionCode":1,"url":"https://…/a.zip","sha256":"<64 hex>","fileName":"a.zip"}]}`
+| id | Siap bila | Menangani | Catatan |
+|---|---|---|---|
+| `direct-http` | selalu | berkas langsung (ekstensi dikenal) atau target Archive/Plugin | `.part` + resume; SHA-256 diperiksa Finalizer; menolak halaman HTML |
+| `configurable-api` | baseUrl https diisi di Settings | tautan halaman media (bukan berkas langsung, bukan host API itu sendiri) | POST gaya Cobalt (di bawah) |
+| `termux-bridge` | Termux + folder bridge ada (**opsional**) | tautan halaman media | job `fetch.media`, lihat `BRIDGE.md` |
+
+Antarmuka: `DownloadProvider { availability(); canHandle(url, options); resolve(url, options, token): ResolveResult; download(entry, resolved, ctx): FetchOutcome }`.
+`ResolveResult`: `Resolved(url, fileName)` · `Unsupported(alasan)` (platform/konten tak didukung → provider berikutnya) · `Failed(pesan, retryable)` · `Interrupted`.
+
+**Pemilihan** (Settings → Provider Downloader, tersimpan lokal):
+- *Otomatis*: semua provider yang `canHandle` dicoba berurutan (Direct → API → Termux); HTTP langsung hanya menjadi cadangan bila tidak ada yang cocok. Provider yang dipakai disimpan di entri (`provider`) dan dicoba lebih dulu saat retry.
+- *Manual*: hanya provider pilihan; bila belum siap/tidak cocok langsung gagal dengan alasan (tidak diam-diam pindah).
+- Gagal sementara (jaringan, 429, 5xx) → retry dengan backoff; gagal permanen → `FAILED` dengan pesan gabungan semua provider, contoh:
+  `Tidak bisa mengunduh dari sosmed.example.com. API (Cobalt-style): platform/tautan ini tidak didukung oleh server API. Tidak dipakai — Termux Bridge (opsional): Termux Bridge tidak aktif: …. Atur provider di Settings → Downloader.`
+  Alasan lengkap bisa dibaca lewat ketuk item → **Lihat alasan**.
+
+**API gaya Cobalt**: `POST <baseUrl>` dengan `{"url","videoQuality","downloadMode":"auto|audio","filenameStyle":"basic"}`,
+header `Accept/Content-Type: application/json` dan `Authorization: Api-Key <kunci>` (opsional).
+Respons: `tunnel|redirect` (+`stream|success` alias lama) → `url`,`filename`; `picker` → ambil item video pertama; `error.code` dipetakan ke alasan
+(`link.unsupported`, `content.video.unavailable|age|live`, `auth.*`, `rate_exceeded`, `fetch.*` …); `local-processing` ditolak dengan alasan.
+Endpoint kosong/tidak valid → provider "belum siap" (dilewati, tidak crash). Hanya https; redirect pada POST tidak diikuti; URL hasil API divalidasi https.
+Tombol **Tes endpoint** memanggil `GET baseUrl` dan menampilkan versi Cobalt bila ada.
+Kunci API disimpan di SharedPreferences privat aplikasi (tidak ikut zip/rilis) dan hanya dikirim ke baseUrl.
+
+Format manifest (strategi `manifest-package`): `{"schemaVersion":1,"packages":[{"id":"pkg-a","versionCode":1,"url":"https://…/a.zip","sha256":"<64 hex>","fileName":"a.zip"}]}`
 
 ## Eksekusi & keamanan
 1. Tulis ke `cacheDir/<id>.part` (id divalidasi, `safeResolve`). Hanya https; tiap redirect divalidasi (tanpa downgrade), maks 5.

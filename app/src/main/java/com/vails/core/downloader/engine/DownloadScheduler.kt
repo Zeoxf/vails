@@ -198,9 +198,13 @@ class DownloadScheduler(
             val progress = ProgressSink { done, total ->
                 store.update(id, persist = false) { it.copy(bytesDone = done, bytesTotal = total, updatedAt = clock()) }
             }
-            val ctx = FetchContext(part, job.token, progress) { ext ->
-                store.update(id) { it.copy(externalId = ext) }
-            }
+            val ctx = FetchContext(
+                part = part,
+                token = job.token,
+                progress = progress,
+                setExternalId = { ext -> store.update(id) { it.copy(externalId = ext) } },
+                setProvider = { pid -> store.update(id) { it.copy(provider = pid) } },
+            )
             when (val out = strategy.fetch(entry, ctx)) {
                 is FetchOutcome.Fetched -> onFetched(id, out.file, strategy, job)
                 is FetchOutcome.Retry -> onRetry(id, out, strategy, progressed = part.length() > startBytes)

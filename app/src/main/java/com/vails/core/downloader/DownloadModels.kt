@@ -73,6 +73,8 @@ data class DownloadEntry(
     val outputUri: String? = null,
     /** Id job eksternal (Termux Bridge), supaya bisa dilanjutkan setelah aplikasi dibuka ulang. */
     val externalId: String? = null,
+    /** id provider yang dipakai (direct-http / configurable-api / termux-bridge); dipertahankan antar-percobaan. */
+    val provider: String? = null,
     val updatedAt: Long = createdAt,
 ) {
     /** 0..100, atau -1 bila total belum diketahui. */

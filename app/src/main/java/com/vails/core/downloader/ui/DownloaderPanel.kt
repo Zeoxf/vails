@@ -301,6 +301,7 @@ class DownloaderPanel(
             append(e.status.label)
             if (host.isNotEmpty()) append(" • ").append(host)
             if (e.target != DownloadTarget.AUTO) append(" • ").append(e.target.label)
+            providerLabel(e.provider)?.let { append(" • via ").append(it) }
             if (e.sha256 != null) append(" • sha256 ✓")
         }
         h.dot.imageTintList = ColorStateList.valueOf(colorFor(e.status))
@@ -327,6 +328,13 @@ class DownloaderPanel(
         h.action.text = label
         h.action.setOnClickListener { primaryAction(e) }
         h.view.setOnClickListener { showActions(e) }
+    }
+
+    private fun providerLabel(id: String?): String? = when (id) {
+        "direct-http" -> "HTTP"
+        "configurable-api" -> "API"
+        "termux-bridge" -> "Termux"
+        else -> null
     }
 
     private fun detailFor(e: DownloadEntry): String? = when (e.status) {
@@ -383,6 +391,9 @@ class DownloaderPanel(
                 add("Batalkan") { scheduler.cancel(e.id) }
             }
             DownloadStatus.FAILED -> {
+                if (!e.error.isNullOrEmpty()) add("Lihat alasan") {
+                    AlertDialog.Builder(activity).setTitle("Alasan gagal").setMessage(e.error).setPositiveButton("Tutup", null).show()
+                }
                 add("Ulangi") { scheduler.resume(e.id) }
                 add("Batalkan") { scheduler.cancel(e.id) }
             }

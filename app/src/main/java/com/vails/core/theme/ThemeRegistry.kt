@@ -146,4 +146,22 @@ object ThemePrefs {
     fun save(context: Context, id: String) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY, id).apply()
     }
+
+    private const val K_FOLLOW = "theme_follow_system"
+    private const val K_DARK = "theme_slot_dark"
+    private const val K_LIGHT = "theme_slot_light"
+    const val DEFAULT_LIGHT_ID = "vails-daylight"
+
+    private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** true = tema mengikuti mode gelap/terang sistem (HP). Default mati agar pilihan lama pengguna tidak berubah. */
+    fun followSystem(c: Context): Boolean = prefs(c).getBoolean(K_FOLLOW, false)
+    fun setFollowSystem(c: Context, on: Boolean) = prefs(c).edit().putBoolean(K_FOLLOW, on).apply()
+
+    /** Tema untuk mode gelap / terang saat [followSystem] aktif. */
+    fun slot(c: Context, dark: Boolean): String =
+        prefs(c).getString(if (dark) K_DARK else K_LIGHT, null) ?: if (dark) VailsThemeDefaults.ID else DEFAULT_LIGHT_ID
+
+    fun setSlot(c: Context, dark: Boolean, id: String) =
+        prefs(c).edit().putString(if (dark) K_DARK else K_LIGHT, id).apply()
 }

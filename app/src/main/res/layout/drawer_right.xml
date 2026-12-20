@@ -140,6 +140,25 @@
                     android:singleLine="false"
                     android:text="@string/settings_split_hint" />
 
+                <Switch
+                    android:tag="vt:text"
+                    android:id="@+id/swFollowSystem"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/switch_follow_system"
+                    android:textColor="@color/vails_on_background"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:tag="vt:text.muted"
+                    style="@style/Vails.Text.RowSub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:singleLine="false"
+                    android:text="@string/settings_follow_hint" />
+
                 <View
                     android:tag="vt:divider"
                     android:layout_width="match_parent"
@@ -174,6 +193,51 @@
                         <TextView
                             android:tag="vt:text.muted"
                             android:id="@+id/tvThemeName"
+                            style="@style/Vails.Text.RowSub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:tag="vt:tint.muted"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_right"
+                        android:tint="@color/vails_muted" />
+                </LinearLayout>
+                <View
+                    android:tag="vt:divider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@drawable/bg_divider" />
+
+                <!-- Provider Downloader -->
+                <LinearLayout
+                    android:id="@+id/rowProvider"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:tag="vt:text vt:font.display"
+                            style="@style/Vails.Text.RowTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/row_provider" />
+
+                        <TextView
+                            android:tag="vt:text.muted"
+                            android:id="@+id/tvProviderSummary"
                             style="@style/Vails.Text.RowSub"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content" />

@@ -194,6 +194,7 @@ class JsonQueueStore(
             outputName = o.optString("outputName", "").ifEmpty { null },
             outputUri = o.optString("outputUri", "").ifEmpty { null },
             externalId = o.optString("externalId", "").ifEmpty { null },
+            provider = o.optString("provider", "").ifEmpty { null },
             updatedAt = o.optLong("updatedAt", createdAt),
         )
     }
@@ -217,6 +218,7 @@ class JsonQueueStore(
         e.outputName?.let { o.put("outputName", it) }
         e.outputUri?.let { o.put("outputUri", it) }
         e.externalId?.let { o.put("externalId", it) }
+        e.provider?.let { o.put("provider", it) }
         return o
     }
 

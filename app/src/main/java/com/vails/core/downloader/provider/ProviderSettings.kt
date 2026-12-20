@@ -1,0 +1,75 @@
+package com.vails.core.downloader.provider
+
+import android.content.Context
+import com.vails.core.downloader.UrlRules
+
+enum class ProviderMode { AUTO, MANUAL }
+
+/**
+ * Pengaturan provider (tersimpan lokal di perangkat, TIDAK ikut ke zip/rilis).
+ * [apiKey] opsional; dikirim sebagai `Authorization: Api-Key <kunci>` hanya ke [apiBaseUrl].
+ */
+data class ProviderSettings(
+    val mode: ProviderMode = ProviderMode.AUTO,
+    val manualProviderId: String? = null,
+    val apiBaseUrl: String = "",
+    val apiKey: String = "",
+    val videoQuality: String = "1080",
+    val audioOnly: Boolean = false,
+) {
+    /** null = kosong (belum diatur) atau valid; selain itu pesan kesalahan. */
+    fun apiBaseUrlError(): String? {
+        val u = apiBaseUrl.trim()
+        if (u.isEmpty()) return null
+        return UrlRules.validate(u)
+    }
+
+    val apiConfigured: Boolean get() = apiBaseUrl.isNotBlank() && apiBaseUrlError() == null
+
+    companion object {
+        val QUALITIES = listOf("144", "240", "360", "480", "720", "1080", "1440", "2160", "max")
+    }
+}
+
+interface ProviderSettingsStore {
+    fun load(): ProviderSettings
+    fun save(settings: ProviderSettings)
+}
+
+class MemoryProviderSettingsStore(private var value: ProviderSettings = ProviderSettings()) : ProviderSettingsStore {
+    @Synchronized override fun load(): ProviderSettings = value
+    @Synchronized override fun save(settings: ProviderSettings) { value = settings }
+}
+
+class PrefsProviderSettingsStore(context: Context) : ProviderSettingsStore {
+    private val prefs = context.applicationContext.getSharedPreferences("vails_providers", Context.MODE_PRIVATE)
+
+    override fun load(): ProviderSettings = ProviderSettings(
+        mode = runCatching { ProviderMode.valueOf(prefs.getString(K_MODE, "") ?: "") }.getOrDefault(ProviderMode.AUTO),
+        manualProviderId = prefs.getString(K_MANUAL, null)?.ifEmpty { null },
+        apiBaseUrl = prefs.getString(K_BASE, "") ?: "",
+        apiKey = prefs.getString(K_KEY, "") ?: "",
+        videoQuality = (prefs.getString(K_QUALITY, "1080") ?: "1080").takeIf { it in ProviderSettings.QUALITIES } ?: "1080",
+        audioOnly = prefs.getBoolean(K_AUDIO, false),
+    )
+
+    override fun save(settings: ProviderSettings) {
+        prefs.edit()
+            .putString(K_MODE, settings.mode.name)
+            .putString(K_MANUAL, settings.manualProviderId ?: "")
+            .putString(K_BASE, settings.apiBaseUrl.trim())
+            .putString(K_KEY, settings.apiKey.trim())
+            .putString(K_QUALITY, settings.videoQuality)
+            .putBoolean(K_AUDIO, settings.audioOnly)
+            .apply()
+    }
+
+    private companion object {
+        const val K_MODE = "mode"
+        const val K_MANUAL = "manual_provider"
+        const val K_BASE = "api_base_url"
+        const val K_KEY = "api_key"
+        const val K_QUALITY = "video_quality"
+        const val K_AUDIO = "audio_only"
+    }
+}

@@ -2,6 +2,7 @@ package com.vails.core.downloader.engine
 
 import com.vails.contract.SecurityUtils
 import com.vails.core.downloader.DownloadEntry
+import com.vails.core.downloader.DownloadLimits
 import com.vails.core.downloader.DownloadTarget
 import com.vails.core.downloader.FetchedFile
 import com.vails.core.downloader.PackageMeta
@@ -17,7 +18,7 @@ import org.json.JSONObject
  */
 class ManifestPackageStrategy(
     private val transport: HttpTransport,
-    private val maxBytes: Long = DirectHttpStrategy.DEFAULT_MAX_BYTES,
+    private val maxBytes: Long = DownloadLimits.MAX_BYTES,
 ) : DownloadStrategy {
 
     override val id = ID

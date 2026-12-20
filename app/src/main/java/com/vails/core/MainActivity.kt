@@ -22,6 +22,7 @@ import com.vails.contract.TermuxBridgeFactory
 import com.vails.core.downloader.DownloadEntry
 import com.vails.core.downloader.DownloadSummary
 import com.vails.core.downloader.ui.DownloaderPanel
+import com.vails.core.downloader.ui.ProviderSettingsScreen
 import com.vails.core.pkg.ImportScreen
 import com.vails.core.theme.ThemeApplier
 import com.vails.core.theme.ThemeImporter
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
         super.onResume()
         panel.attach()
         refreshPackageSummary()
+        refreshProviderSummary()
         refreshStatus()
     }
 
@@ -218,8 +220,16 @@ class MainActivity : Activity() {
                 refreshStatus()
             }
         }
+        findViewById<Switch>(R.id.swFollowSystem).apply {
+            isChecked = ThemeManager.followSystem
+            setOnCheckedChangeListener { _, on -> ThemeManager.setFollowSystem(on) }
+        }
         findViewById<View>(R.id.rowTheme).setOnClickListener {
             ThemePickerDialog.show(this) { pickThemeFile() }
+        }
+        findViewById<View>(R.id.rowProvider).setOnClickListener {
+            drawer.closeDrawers()
+            startActivity(Intent(this, ProviderSettingsScreen::class.java))
         }
         findViewById<View>(R.id.rowPackage).setOnClickListener {
             drawer.closeDrawers()
@@ -238,6 +248,18 @@ class MainActivity : Activity() {
     }
 
     /** Subjudul Package Manager: jumlah paket terpasang (installed_packages.json). */
+    /** Subjudul Provider Downloader: mode pemilihan + status endpoint API. */
+    private fun refreshProviderSummary() {
+        val engine = com.vails.core.downloader.DownloadEngine.get(this)
+        val st = engine.settingsStore.load()
+        val mode = if (st.mode == com.vails.core.downloader.provider.ProviderMode.MANUAL) {
+            "Manual: " + (engine.providers.byId(st.manualProviderId)?.label ?: "belum dipilih")
+        } else {
+            "Otomatis"
+        }
+        findViewById<TextView>(R.id.tvProviderSummary).text = mode + " · API " + if (st.apiConfigured) "diatur" else "kosong"
+    }
+
     private fun refreshPackageSummary() {
         val count = runCatching { JsonInstalledRegistry(File(filesDir, "installed_packages.json")).count() }.getOrDefault(0)
         findViewById<TextView>(R.id.tvPackageSub).text =
@@ -303,7 +325,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.tvSignature).visibility = if (customSignature) View.VISIBLE else View.GONE
         findViewById<View>(R.id.imgSignature).visibility = if (customSignature) View.GONE else View.VISIBLE
 
-        findViewById<TextView>(R.id.tvThemeName).text = "${t.spec.name} · ${t.spec.author}"
+        findViewById<TextView>(R.id.tvThemeName).text =
+            (if (ThemeManager.followSystem) "Ikuti sistem · " else "") + "${t.spec.name} · ${t.spec.author}"
         panel.onThemeChanged()
         refreshStatus()
     }

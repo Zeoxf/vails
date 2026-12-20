@@ -115,3 +115,11 @@ TextView tanpa tag sama sekali (layar lama: Viewer, Impor Paket) otomatis memaka
 - Ikon vektor merek (`ic_vails_v_mark`, `ic_vails_signature`, launcher) tidak ikut berganti warna; ubin di belakang V mengikuti tema.
 - Dialog sistem (`AlertDialog`) memakai tema gelap bawaan framework; tema `dark: false` memengaruhi beranda, drawer, Downloader, Viewer, Impor.
 - Switch/ripple sistem memakai `colorAccent` statis dari `Theme.Vails`.
+
+## Ikuti tema sistem (gelap/terang)
+Drawer kanan → Settings → **Ikuti tema sistem**. Saat aktif, Vails memakai tema *slot gelap* atau *slot terang* sesuai mode HP dan berganti
+otomatis begitu mode HP berubah (tanpa membuka ulang app).
+- Bawaan: gelap = `vails-midnight`, terang = `vails-daylight` (dua-duanya ada di `assets/themes/`).
+- Memilih tema di Theme Pack saat mode ini aktif menyimpannya ke slot sesuai kunci `dark:` milik tema itu. Tema pack buatan sendiri
+  dengan `dark: false` otomatis menjadi pilihan mode terang.
+- Bila tema slot dihapus/rusak, jatuh ke tema bawaan yang sesuai. Saat dimatikan, kembali ke tema yang terakhir dipakai.

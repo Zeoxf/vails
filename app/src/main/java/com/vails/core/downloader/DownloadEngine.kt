@@ -5,18 +5,22 @@ import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.PackageImporter
 import com.vails.contract.TermuxBridgeFactory
 import com.vails.contract.VailsFiles
-import com.vails.core.downloader.engine.DirectHttpStrategy
 import com.vails.core.downloader.engine.DownloadScheduler
 import com.vails.core.downloader.engine.JsonQueueStore
 import com.vails.core.downloader.engine.ManifestPackageStrategy
 import com.vails.core.downloader.engine.QueueStore
 import com.vails.core.downloader.engine.StrategyRegistry
-import com.vails.core.downloader.engine.TermuxBridgeJobStrategy
+import com.vails.core.downloader.engine.ProviderStrategy
 import com.vails.core.downloader.exec.AndroidOutputCommitter
 import com.vails.core.downloader.exec.ContractPackageInstaller
 import com.vails.core.downloader.exec.DownloadFinalizer
 import com.vails.core.downloader.exec.HttpTransport
 import com.vails.core.downloader.exec.PartStore
+import com.vails.core.downloader.provider.ConfigurableApiProvider
+import com.vails.core.downloader.provider.DirectHttpProvider
+import com.vails.core.downloader.provider.PrefsProviderSettingsStore
+import com.vails.core.downloader.provider.ProviderRegistry
+import com.vails.core.downloader.provider.TermuxBridgeProvider
 import java.io.File
 
 /**
@@ -29,6 +33,8 @@ import java.io.File
 class DownloadEngine private constructor(context: Context) {
     val store: QueueStore
     val scheduler: DownloadScheduler
+    val providers: ProviderRegistry
+    val settingsStore: PrefsProviderSettingsStore
 
     init {
         val app = context.applicationContext
@@ -39,11 +45,19 @@ class DownloadEngine private constructor(context: Context) {
 
         val transport = HttpTransport()
         val bridge = TermuxBridgeFactory.create(app)
+        settingsStore = PrefsProviderSettingsStore(app)
+        providers = ProviderRegistry(
+            listOf(
+                DirectHttpProvider(transport),
+                ConfigurableApiProvider(transport, settingsStore::load),
+                TermuxBridgeProvider(bridge = { bridge }), // opsional: tanpa Termux hanya "belum siap"
+            ),
+            settingsStore::load,
+        )
         val registry = StrategyRegistry(
             listOf(
                 ManifestPackageStrategy(transport),
-                TermuxBridgeJobStrategy(bridge = { bridge }),
-                DirectHttpStrategy(transport), // cadangan: harus terakhir
+                ProviderStrategy(providers, settingsStore::load), // cadangan: harus terakhir
             )
         )
         val installer = ContractPackageInstaller(

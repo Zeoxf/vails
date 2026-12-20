@@ -3,6 +3,11 @@ package com.vails.core.downloader
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+object DownloadLimits {
+    /** Batas ukuran satu unduhan (byte). */
+    const val MAX_BYTES = 4L * 1024 * 1024 * 1024
+}
+
 /** Penerima laporan kemajuan. total = -1 bila tidak diketahui. */
 fun interface ProgressSink {
     fun report(done: Long, total: Long)

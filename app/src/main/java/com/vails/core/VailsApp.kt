@@ -1,6 +1,7 @@
 package com.vails.core
 
 import android.app.Application
+import android.content.res.Configuration
 import com.vails.contract.VailsFiles
 import com.vails.core.theme.ThemeManager
 
@@ -11,5 +12,11 @@ class VailsApp : Application() {
         VailsFiles.ensureDirs(this)
         // Tema aktif (default bawaan bila belum ada pilihan / pack rusak).
         ThemeManager.init(this)
+    }
+
+    /** HP berpindah mode gelap/terang: bila "Ikuti tema sistem" aktif, tema ikut berganti. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        ThemeManager.onSystemConfigurationChanged(newConfig)
     }
 }

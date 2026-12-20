@@ -1,4 +1,4 @@
-package com.vails.core.downloader.engine
+package com.vails.core.downloader.provider
 
 import com.vails.contract.BridgeJob
 import com.vails.contract.BridgeJobType
@@ -8,39 +8,56 @@ import com.vails.contract.SubmitResult
 import com.vails.contract.TermuxBridge
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.DownloadEntry
+import com.vails.core.downloader.DownloadLimits
 import com.vails.core.downloader.DownloadTarget
 import com.vails.core.downloader.FetchedFile
 import com.vails.core.downloader.UrlRules
+import com.vails.core.downloader.engine.FetchContext
+import com.vails.core.downloader.engine.FetchOutcome
 import java.io.File
 import java.io.IOException
 
 /**
- * Tautan halaman media (tanpa ekstensi berkas) diserahkan ke worker Termux lewat job `fetch.media`:
+ * OPSIONAL. Tautan halaman media diserahkan ke worker Termux lewat job `fetch.media` (lihat docs/BRIDGE.md):
  * URL ditulis ke inbox/<jobId>/in/url.txt, hasil dibaca dari outbox/<jobId>/ lalu disalin ke .part.
- * Opsional: bila bridge tidak tersedia, [accepts] false dan DirectHttp mengambil alih.
+ * Tanpa Termux, provider ini hanya melaporkan "belum siap"; provider lain tetap jalan.
  */
-class TermuxBridgeJobStrategy(
+class TermuxBridgeProvider(
     private val bridge: () -> TermuxBridge,
     private val pollMs: Long = 1_500L,
     private val maxWaitMs: Long = 30 * 60 * 1000L,
-    private val maxBytes: Long = DirectHttpStrategy.DEFAULT_MAX_BYTES,
-) : DownloadStrategy {
+    private val maxBytes: Long = DownloadLimits.MAX_BYTES,
+) : DownloadProvider {
 
     override val id = ID
-    override val label = "Termux Bridge"
+    override val label = "Termux Bridge (opsional)"
 
-    override fun accepts(entry: DownloadEntry): Boolean =
-        entry.target == DownloadTarget.MEDIA &&
-            !UrlRules.hasDirectFileExtension(entry.url) &&
-            bridge().isAvailable()
+    override fun availability(): Availability {
+        val reason = bridge().unavailableReason()
+        return if (reason == null) Availability.Ready else Availability.NotReady("Termux Bridge tidak aktif: $reason")
+    }
 
-    override fun fetch(entry: DownloadEntry, ctx: FetchContext): FetchOutcome {
+    override fun cannotHandleReason(url: String, options: ProviderOptions): String? {
+        (availability() as? Availability.NotReady)?.let { return it.reason }
+        if (options.target == DownloadTarget.ARCHIVE || options.target == DownloadTarget.PLUGIN) return "hanya untuk tautan media"
+        if (UrlRules.hasDirectFileExtension(url)) return "tautan berkas langsung ditangani HTTP langsung"
+        return null
+    }
+
+    /** Resolusi terjadi di worker; di sini hanya memvalidasi URL. */
+    override fun resolve(url: String, options: ProviderOptions, token: CancelToken): ResolveResult {
+        val clean = UrlRules.withoutFragment(url)
+        UrlRules.validate(clean)?.let { return ResolveResult.Unsupported(it) }
+        return ResolveResult.Resolved(clean)
+    }
+
+    override fun download(entry: DownloadEntry, resolved: ResolveResult.Resolved, ctx: FetchContext): FetchOutcome {
         val b = bridge()
         b.unavailableReason()?.let { return FetchOutcome.Retry("Bridge tidak tersedia: $it") }
 
         val jobId = entry.externalId ?: b.newJobId().also { ctx.setExternalId(it) }
         if (!File(b.jobDir(jobId), "job.json").isFile) {
-            val url = UrlRules.withoutFragment(entry.url).toByteArray(Charsets.UTF_8)
+            val url = resolved.url.toByteArray(Charsets.UTF_8)
             when (val s = b.stageInput(jobId, URL_FILE, url.inputStream())) {
                 is SubmitResult.Submitted -> Unit
                 is SubmitResult.Unavailable -> return FetchOutcome.Retry(s.reason)
@@ -120,7 +137,7 @@ class TermuxBridgeJobStrategy(
     }
 
     companion object {
-        const val ID = "termux-bridge-job"
+        const val ID = "termux-bridge"
         const val URL_FILE = "url.txt"
     }
 }

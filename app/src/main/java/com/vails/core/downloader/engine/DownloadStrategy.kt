@@ -28,6 +28,8 @@ class FetchContext(
     val progress: ProgressSink,
     /** Simpan/hapus id job eksternal pada entri (dipakai TermuxBridgeJob agar bisa dilanjutkan). */
     val setExternalId: (String?) -> Unit,
+    /** Catat provider terpilih pada entri (agar percobaan berikutnya konsisten). */
+    val setProvider: (String?) -> Unit = {},
 )
 
 /** Satu cara mengambil data. Implementasi tidak boleh menyentuh UI maupun antrean. */

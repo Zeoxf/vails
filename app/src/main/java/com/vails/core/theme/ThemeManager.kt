@@ -3,6 +3,7 @@ package com.vails.core.theme
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -43,13 +44,60 @@ object ThemeManager {
 
     val activeId: String get() = current.spec.id
 
+    @Volatile
+    private var systemNight = false
+
     fun init(application: Application) {
         app = application
         registry = ThemeRegistry(application)
-        val wanted = ThemePrefs.load(application)
+        systemNight = isNight(application.resources.configuration)
+        applier = build(effectiveEntry())
+    }
+
+    private fun isNight(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** true bila HP sedang memakai tema gelap. */
+    val isSystemNight: Boolean get() = systemNight
+
+    val followSystem: Boolean get() = ThemePrefs.followSystem(app)
+
+    /**
+     * Tema yang berlaku: bila [followSystem] aktif → tema slot gelap/terang sesuai HP; selain itu pilihan manual.
+     * Id yang hilang/rusak jatuh ke tema bawaan yang sesuai (tidak pernah gagal).
+     */
+    private fun effectiveEntry(): ThemeEntry {
+        if (ThemePrefs.followSystem(app)) {
+            val id = ThemePrefs.slot(app, systemNight)
+            return registry.find(id)
+                ?: (if (systemNight) registry.default() else registry.find(ThemePrefs.DEFAULT_LIGHT_ID) ?: registry.default())
+        }
+        val wanted = ThemePrefs.load(app)
         val entry = registry.find(wanted) ?: registry.default()
-        applier = build(entry)
-        if (entry.spec.id != wanted) ThemePrefs.save(application, entry.spec.id)
+        if (entry.spec.id != wanted) ThemePrefs.save(app, entry.spec.id)
+        return entry
+    }
+
+    /** Aktif/nonaktifkan "Ikuti tema sistem". Saat diaktifkan, tema yang sedang dipakai mengisi slot mode-nya. */
+    fun setFollowSystem(on: Boolean) {
+        if (on) ThemePrefs.setSlot(app, current.spec.dark, current.spec.id)
+        ThemePrefs.setFollowSystem(app, on)
+        if (!on) ThemePrefs.save(app, current.spec.id)
+        applier = build(effectiveEntry())
+        notifyChanged()
+    }
+
+    /** Dipanggil Application.onConfigurationChanged: HP berpindah gelap/terang → tema ikut berganti. */
+    fun onSystemConfigurationChanged(newConfig: Configuration) {
+        if (!::app.isInitialized) return
+        val night = isNight(newConfig)
+        if (night == systemNight) return
+        systemNight = night
+        if (!ThemePrefs.followSystem(app)) return
+        val entry = effectiveEntry()
+        if (entry.spec.id != current.spec.id) {
+            applier = build(entry)
+            notifyChanged()
+        }
     }
 
     fun addListener(l: Listener): () -> Unit {
@@ -61,7 +109,9 @@ object ThemeManager {
     fun select(id: String): Boolean {
         val entry = registry.find(id) ?: return false
         ThemePrefs.save(app, entry.spec.id)
-        applier = build(entry)
+        // Mode ikuti sistem: tema ini mengisi slot sesuai sifatnya (gelap/terang); yang tampil tetap ditentukan HP.
+        if (ThemePrefs.followSystem(app)) ThemePrefs.setSlot(app, entry.spec.dark, entry.spec.id)
+        applier = build(effectiveEntry())
         notifyChanged()
         return true
     }
@@ -71,10 +121,7 @@ object ThemeManager {
      * Bila tema aktif sudah dihapus → kembali ke default.
      */
     fun reload() {
-        val wanted = ThemePrefs.load(app)
-        val entry = registry.find(wanted) ?: registry.default()
-        if (entry.spec.id != wanted) ThemePrefs.save(app, entry.spec.id)
-        applier = build(entry)
+        applier = build(effectiveEntry())
         notifyChanged()
     }
 

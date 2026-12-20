@@ -44,6 +44,14 @@ class HttpTransport(
         object Interrupted : BytesResult()
     }
 
+    sealed class HttpResponse {
+        /** Respons lengkap apa pun kode HTTP-nya (termasuk 4xx/5xx dengan badan JSON). Redirect TIDAK diikuti. */
+        class Ok(val code: Int, val body: ByteArray, val contentType: String?, val location: String?, val retryAfterMs: Long?) : HttpResponse()
+        data class Retry(val message: String, val retryAfterMs: Long? = null) : HttpResponse()
+        data class Fatal(val message: String) : HttpResponse()
+        object Interrupted : HttpResponse()
+    }
+
     private class Opened(val conn: HttpURLConnection, val code: Int, val finalUrl: String)
 
     private class Abort(val retry: Boolean, val msg: String, val retryAfterMs: Long? = null) : Exception(msg)
@@ -199,6 +207,65 @@ class HttpTransport(
             return BytesResult.Retry("Server tidak ditemukan / tidak ada jaringan")
         } catch (e: IOException) {
             return BytesResult.Retry("Kesalahan I/O: ${e.message}")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Permintaan kecil (JSON API): satu kali, tanpa mengikuti redirect (redirect pada POST ambigu & bisa membocorkan
+     * kunci API). Hanya https. Badan dibatasi [maxBytes]. Kode 4xx/5xx dikembalikan apa adanya supaya pemanggil
+     * bisa membaca pesan galat server.
+     */
+    fun request(
+        method: String,
+        url: String,
+        body: ByteArray?,
+        headers: Map<String, String>,
+        maxBytes: Int,
+        token: CancelToken,
+    ): HttpResponse {
+        UrlRules.validate(url)?.let { return HttpResponse.Fatal("URL tidak diizinkan: $it") }
+        var conn: HttpURLConnection? = null
+        try {
+            conn = open(URL(url))
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.requestMethod = method
+            conn.setRequestProperty("User-Agent", USER_AGENT)
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            if (body != null) {
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
+            val code = conn.responseCode
+            val stream = (if (code >= 400) conn.errorStream else conn.inputStream)
+            val out = ByteArrayOutputStream()
+            stream?.use { input ->
+                val buf = ByteArray(8 * 1024)
+                while (true) {
+                    if (token.isCancelled) return HttpResponse.Interrupted
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (out.size() + n > maxBytes) return HttpResponse.Fatal("Respons terlalu besar (> $maxBytes byte)")
+                    out.write(buf, 0, n)
+                }
+            }
+            val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.let { (it * 1000).coerceIn(0L, MAX_RETRY_AFTER_MS) }
+            return HttpResponse.Ok(code, out.toByteArray(), conn.contentType, conn.getHeaderField("Location"), retryAfter)
+        } catch (e: SSLHandshakeException) {
+            return HttpResponse.Fatal("Sambungan TLS ditolak: ${e.message}")
+        } catch (e: SSLPeerUnverifiedException) {
+            return HttpResponse.Fatal("Sertifikat server tidak tepercaya")
+        } catch (e: SocketTimeoutException) {
+            return HttpResponse.Retry("Waktu habis menghubungi server")
+        } catch (e: UnknownHostException) {
+            return HttpResponse.Retry("Server tidak ditemukan / tidak ada jaringan")
+        } catch (e: IOException) {
+            return HttpResponse.Retry("Kesalahan I/O: ${e.message}")
         } finally {
             conn?.disconnect()
         }
