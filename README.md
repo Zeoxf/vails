@@ -5,8 +5,8 @@ Lihat `docs/CONCEPT.md` untuk arsitektur lengkap.
 
 <!-- VAILS_VERSION_START -->
 - **Current Version:** `1.1.8`
-- **Build Code:** `9`
-- **Last Imported:** `vails 1.1.8.zip` (2026-12-20 18:42)
+- **Build Code:** `10`
+- **Last Imported:** `vails 1.1.8 (2).zip` (2026-12-20 18:48)
 <!-- VAILS_VERSION_END -->
 
 ## Aturan Import Versi (Auto Next Version)
