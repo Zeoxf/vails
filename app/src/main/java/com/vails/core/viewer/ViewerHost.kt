@@ -2311,7 +2311,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 2 -> showZoneSettings()
                 3 -> importTranscript()
                 4 -> if (markers.isEmpty()) toast("Belum ada penanda") else showMarkerList()
-                5 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.CONVERTER))
+                5 -> {
+                    // Loop A-B aktif → bawa titik klip agar Converter mencatat clipInMs/clipOutMs.
+                    val a = player.pointA.toLong()
+                    val b = player.pointB.toLong()
+                    if (a >= 0 && b > a) Ui.report(this, router.convertAssets(listOf(asset.id), clipInMs = a, clipOutMs = b))
+                    else Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.CONVERTER))
+                }
                 6 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.EDITOR))
                 7 -> Ui.report(this, router.handoffToFeature(asset.id, ModuleRouter.HandoffTarget.SHARE))
                 8 -> zoom.animateReset()

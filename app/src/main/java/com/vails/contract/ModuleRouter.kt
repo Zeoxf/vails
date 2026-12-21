@@ -127,6 +127,27 @@ class ModuleRouter(
         }
     }
 
+    /** Kirim permintaan konversi ke Converter. Core cukup membangun [ConversionRequest]. */
+    fun convert(request: ConversionRequest): ModuleResult =
+        route(ModuleId.CONVERTER, ModulePayload(ModuleActions.CONVERT, request.inputs.map { it.uri }, request.toParams()))
+
+    /** Handoff banyak aset (multi-select Album/Downloader) sekaligus ke Converter. */
+    fun convertAssets(ids: List<String>, presetId: String? = null, clipInMs: Long? = null, clipOutMs: Long? = null): ModuleResult {
+        if (ids.isEmpty()) return ModuleResult.Failure("Tidak ada aset yang dipilih")
+        val assets = ids.map { id ->
+            val (asset, fail) = assetOrFailure(id)
+            asset ?: return fail!!
+        }
+        val params = buildMap {
+            put(ModuleParams.FROM_MODULE, ModuleId.VIEWER.id)
+            put(ConverterParams.ASSET_IDS, ids.joinToString(","))
+            presetId?.let { put(ConverterParams.PRESET_ID, it) }
+            clipInMs?.let { put(ConverterParams.CLIP_IN_MS, it.toString()) }
+            clipOutMs?.let { put(ConverterParams.CLIP_OUT_MS, it.toString()) }
+        }
+        return route(ModuleId.CONVERTER, ModulePayload(ModuleActions.CONVERT, assets.map { Uri.parse(it.uri) }, params))
+    }
+
     /** Bagikan berkas saja (tanpa sourceUrl/caption) — redaksi teks ada di [Redactor]. */
     private fun share(asset: MediaAsset, uri: Uri): ModuleResult {
         if (uri.scheme != "content") return ModuleResult.Failure("Hanya berkas content:// yang bisa dibagikan")

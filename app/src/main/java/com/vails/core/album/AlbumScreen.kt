@@ -91,6 +91,11 @@ class AlbumScreen : Activity() {
             finishSelection()
         }
         find<View>(R.id.actExport).setOnClickListener { Redaction.guard(this) { export(picked()) } }
+        find<View>(R.id.actConvert).setOnClickListener {
+            val ids = picked().filter { !it.missing }.map { it.asset.id }
+            if (ids.isEmpty()) VailsToast.show(this, "Pilih item yang masih ada untuk dikonversi")
+            else Ui.report(this, ModuleRouter(this, RouterPrefs.load(this)).convertAssets(ids))
+        }
         find<View>(R.id.actDelete).setOnClickListener { confirmDelete() }
         find<View>(R.id.actCancel).setOnClickListener { selected.clear(); render(true) }
 
@@ -147,7 +152,7 @@ class AlbumScreen : Activity() {
         val c = t.colors
         find<View>(R.id.albumRoot).setBackgroundColor(c.background)
         listOf(R.id.albumHeading, R.id.albumSearch, R.id.albumMode, R.id.actRename, R.id.actPin,
-            R.id.actExport, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
+            R.id.actExport, R.id.actConvert, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
         find<EditText>(R.id.albumSearch).setHintTextColor(c.muted)
         shelfViews.forEach { (s, v) ->
             v.text = "${s.label} ${all.count { it.on(s) }}"

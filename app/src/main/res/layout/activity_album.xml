@@ -16,6 +16,7 @@
         <TextView android:id="@+id/actRename" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Rename" />
         <TextView android:id="@+id/actPin" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Pin" />
         <TextView android:id="@+id/actExport" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Export" />
+        <TextView android:id="@+id/actConvert" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Konversi" />
         <TextView android:id="@+id/actDelete" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Hapus" />
         <TextView android:id="@+id/actCancel" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Batal" />
     </LinearLayout>

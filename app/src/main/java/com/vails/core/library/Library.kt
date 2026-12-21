@@ -25,6 +25,7 @@ object Library {
         bookmarks = JsonBookmarkStore(File(dir, "bookmarks.json"))
         trash = TrashStore(File(dir, "trash.json"))
         ModuleRouter.defaultAssetResolver = index
+        com.vails.contract.ConverterHostRegistry.host = ConverterHostImpl(File(dir, "converter_dedup.json"))
     }
 
     /** Segarkan jumlah catatan di sidecar untuk satu aset (panggil setelah tambah/hapus catatan). */

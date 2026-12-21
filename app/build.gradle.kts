@@ -3,7 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// FFmpeg opsional: ikut hanya bila ada AAR di app/libs.
+val ffmpegAars = fileTree("libs") { include("*.aar") }
+val hasFfmpeg = !ffmpegAars.isEmpty
+
 android {
+    sourceSets.getByName("main").java.srcDir(if (hasFfmpeg) "src/ffmpeg/java" else "src/noffmpeg/java")
     namespace = "com.vails.core"
     compileSdk = 34
 
@@ -11,8 +16,8 @@ android {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 34
-        versionCode = 44
-        versionName = "1.2.4"
+        versionCode = 46
+        versionName = "1.3.0"
     }
 
     buildTypes {
@@ -31,6 +36,10 @@ android {
 }
 
 dependencies {
+    if (hasFfmpeg) {
+        implementation(ffmpegAars)
+        implementation("com.arthenica:smart-exception-java:0.2.1") // tidak ikut bila AAR lokal
+    }
     // Hanya untuk FileProvider. Tidak ada dependensi berat (FFmpegKit dll.) di tahap ini.
     implementation("androidx.core:core-ktx:1.13.1")
 }

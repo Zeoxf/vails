@@ -54,6 +54,10 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
+        <activity
+            android:name=".features.converter.ui.ConverterActivity"
+            android:exported="false" />
+
         <!-- Unified Viewer (video/foto/audio). configChanges: putar layar tanpa memuat ulang pemutar. -->
         <activity
             android:name=".viewer.ViewerHost"
