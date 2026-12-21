@@ -34,7 +34,8 @@ object LibraryBridge {
             uri = uri,
             mimeType = mime,
             kind = kind,
-            title = name.substringBeforeLast('.', name),
+            title = e.title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.', name),
+            caption = e.caption.orEmpty(),
             sourceUrl = e.url,
             providerUsed = e.provider,
             sha256 = sha,
@@ -48,7 +49,7 @@ object LibraryBridge {
             sha != null -> ChecksumStatus.UNKNOWN // dihitung lokal, tidak ada pembanding
             else -> ChecksumStatus.UNKNOWN
         }
-        val record = AssetRecord(asset = asset, creator = creatorFromUrl(e.url), checksumStatus = status)
+        val record = AssetRecord(asset = asset, creator = e.author?.takeIf { it.isNotBlank() } ?: creatorFromUrl(e.url), checksumStatus = status)
         Library.index.put(record)
         val linked = Library.notes.linkDraftsToAsset(asset, now)
         Library.refreshNoteCount(asset.id)

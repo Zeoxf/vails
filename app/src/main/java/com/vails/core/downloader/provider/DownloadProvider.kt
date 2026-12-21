@@ -31,13 +31,17 @@ sealed class ResolveResult {
         val headers: Map<String, String> = emptyMap(),
         /** Berkas lain dari postingan yang sama (mis. foto 2..N slideshow); diantrekan sebagai item baru setelah berkas utama sukses. */
         val extraUrls: List<String> = emptyList(),
+        /** Judul/caption/penulis/sumber postingan (bila API memberi); diteruskan ke entri antrean lalu Pustaka. */
+        val meta: MediaMeta? = null,
+        /** Jejak per-endpoint di dalam provider (mis. `TikWM ✗ → btch ✓`); ditambahkan ke log tahap. */
+        val trace: String? = null,
     ) : ResolveResult()
 
     /** Provider ini tidak bisa menangani tautan (platform tak didukung, konten privat, dll). Boleh coba provider lain. */
-    data class Unsupported(val reason: String) : ResolveResult()
+    data class Unsupported(val reason: String, val trace: String? = null) : ResolveResult()
 
     /** Gagal saat resolve. [retryable] = sementara (jaringan, rate limit, 5xx). */
-    data class Failed(val message: String, val retryable: Boolean, val retryAfterMs: Long? = null) : ResolveResult()
+    data class Failed(val message: String, val retryable: Boolean, val retryAfterMs: Long? = null, val trace: String? = null) : ResolveResult()
 
     object Interrupted : ResolveResult()
 }

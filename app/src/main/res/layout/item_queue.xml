@@ -65,6 +65,18 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/btnNote"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:tag="vt:text.muted"
+        android:text="Catatan"
+        android:textColor="@color/vails_muted"
+        android:textSize="12sp" />
+
+    <TextView
         android:tag="vt:pill vt:text.accent"
         android:id="@+id/btnAction"
         android:layout_width="wrap_content"

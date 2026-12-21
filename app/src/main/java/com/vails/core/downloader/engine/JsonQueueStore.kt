@@ -203,6 +203,9 @@ class JsonQueueStore(
             provider = o.optString("provider", "").ifEmpty { null },
             log = o.optString("log", "").ifEmpty { null },
             resolvedUrl = o.optString("resolvedUrl", "").ifEmpty { null },
+            title = o.optString("title", "").ifEmpty { null },
+            caption = o.optString("caption", "").ifEmpty { null },
+            author = o.optString("author", "").ifEmpty { null },
             updatedAt = o.optLong("updatedAt", createdAt),
         )
     }
@@ -229,6 +232,9 @@ class JsonQueueStore(
         e.provider?.let { o.put("provider", it) }
         e.log?.let { o.put("log", it) }
         e.resolvedUrl?.let { o.put("resolvedUrl", it) }
+        e.title?.let { o.put("title", it) }
+        e.caption?.let { o.put("caption", it) }
+        e.author?.let { o.put("author", it) }
         return o
     }
 

@@ -27,6 +27,8 @@ import com.vails.core.downloader.provider.EndpointSpec
 import com.vails.core.downloader.provider.ConfigurableApiProvider
 import com.vails.core.downloader.provider.ProviderMode
 import com.vails.core.downloader.provider.ProviderSettings
+import com.vails.core.downloader.provider.PickerMode
+import com.vails.core.downloader.registry.RegistryValidator
 import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 import java.util.concurrent.Executors
@@ -49,6 +51,13 @@ class ProviderSettingsScreen : Activity() {
     private lateinit var bridgeSwitch: Switch
     private lateinit var endpoints: EditText
     private lateinit var bridgeDir: EditText
+    private lateinit var registryUrl: EditText
+    private lateinit var registryTtl: EditText
+    private lateinit var registryAuto: Switch
+    private lateinit var registryAnyHost: Switch
+    private lateinit var registryInfo: TextView
+    private lateinit var pickerMode: Spinner
+    private lateinit var systemFallback: Switch
     private lateinit var bridgeInfo: TextView
     private lateinit var statusBox: TextView
     private lateinit var testResult: TextView
@@ -126,6 +135,40 @@ class ProviderSettingsScreen : Activity() {
             )
         })
         root.addView(Ui.button(this, "Pulihkan daftar default") { endpoints.setText(EndpointSpec.DEFAULT_LINES) })
+
+        // --- Registry provider (GitHub Raw) + carousel + fallback sistem
+        root.addView(Ui.body(this, "Registry provider (GitHub Raw) — daftar API diambil dari berkas JSON di repo Anda (data saja, bukan kode), disimpan sebagai cache ber-ETag agar tetap jalan offline. Kosong = pakai daftar bawaan. Contoh: https://raw.githubusercontent.com/<pemilik>/<repo>/main/release/providers.json"))
+        registryUrl = EditText(this).apply {
+            hint = "https://raw.githubusercontent.com/…/providers.json"
+            setText(s.registryUrl)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+        }
+        registryTtl = EditText(this).apply {
+            hint = "TTL cache (jam, 1–168)"
+            setText(s.registryTtlHours.toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine()
+        }
+        registryAuto = Switch(this).apply { text = "Sinkron otomatis saat TTL habis"; isChecked = s.registryAutoSync }
+        registryAnyHost = Switch(this).apply { text = "Izinkan host selain GitHub Raw (tidak disarankan)"; isChecked = s.registryAllowAnyHost }
+        registryInfo = Ui.body(this, "")
+        root.addView(registryUrl)
+        root.addView(registryTtl)
+        root.addView(registryAuto)
+        root.addView(registryAnyHost)
+        root.addView(Ui.button(this, "Sync Raw Registry") { syncRegistry() })
+        root.addView(registryInfo)
+        root.addView(Ui.button(this, "Daftar provider · tes ping · log resolusi…") { startActivity(Intent(this, RegistryScreen::class.java)) })
+        root.addView(Ui.body(this, "Carousel / picker (Instagram, TikTok foto, dll.)"))
+        pickerMode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@ProviderSettingsScreen, android.R.layout.simple_spinner_dropdown_item, PickerMode.values().map { it.label })
+            setSelection(s.pickerMode.ordinal)
+        }
+        root.addView(pickerMode)
+        systemFallback = Switch(this).apply { text = "Jalur terakhir otomatis: Android DownloadManager (default MATI)"; isChecked = s.autoSystemFallback }
+        root.addView(systemFallback)
+        root.addView(Ui.body(this, "Bila semua provider gagal permanen dan URL media langsung diketahui, serahkan ke DownloadManager sistem (tanpa verifikasi SHA/ZipGuard). 'Buka di browser' (ACTION_VIEW) tetap manual lewat menu item karena Android 10+ memblokirnya dari latar belakang."))
 
         // --- Termux Bridge manual (prioritas 3)
         bridgeSwitch = Switch(this).apply {
@@ -205,7 +248,33 @@ class ProviderSettingsScreen : Activity() {
             bridgeEnabled = bridgeSwitch.isChecked,
             backupEndpoints = endpoints.text.toString().trim(),
             bridgeDir = bridgeDir.text.toString().trim(),
+            registryUrl = registryUrl.text.toString().trim(),
+            registryTtlHours = (registryTtl.text.toString().trim().toIntOrNull() ?: 6).coerceIn(1, 168),
+            registryAutoSync = registryAuto.isChecked,
+            registryAllowAnyHost = registryAnyHost.isChecked,
+            pickerMode = PickerMode.values().getOrElse(pickerMode.selectedItemPosition) { PickerMode.ALL_MEDIA },
+            autoSystemFallback = systemFallback.isChecked,
         )
+    }
+
+    /** Simpan lalu sinkron registry Raw (jaringan di thread latar; hasil + status cache ditampilkan). */
+    private fun syncRegistry() {
+        val f = form()
+        if (f.registryUrl.isNotBlank()) {
+            RegistryValidator.validateRegistryUrl(f.registryUrl, f.registryAllowAnyHost)?.let { registryInfo.text = "URL registry ditolak: $it"; return }
+        }
+        engine.settingsStore.save(f)
+        registryInfo.text = "Menyinkronkan…"
+        worker.execute {
+            val r = engine.rawRegistry.sync(force = true, token = CancelToken())
+            val st = engine.rawRegistry.effective().status
+            runOnUiThread {
+                registryInfo.text = "${if (r.ok) "✓" else "✗"} ${r.message}" +
+                    (if (r.rejected.isNotEmpty()) "\n⚠ ${r.rejected.size} entri ditolak: ${r.rejected.take(2).joinToString("; ")}" else "") +
+                    "\nSumber aktif: ${st.origin.label} · ${st.providerCount} provider · ${r.tookMs}ms"
+                refreshStatus()
+            }
+        }
     }
 
     private fun save() {
@@ -218,6 +287,12 @@ class ProviderSettingsScreen : Activity() {
         if (parsed.errors.isNotEmpty()) {
             toast(parsed.errors.first())
             return
+        }
+        if (f.registryUrl.isNotBlank()) {
+            RegistryValidator.validateRegistryUrl(f.registryUrl, f.registryAllowAnyHost)?.let {
+                toast("URL registry: $it")
+                return
+            }
         }
         TermuxBridgeFactory.customDirError(f.bridgeDir)?.let {
             toast("Folder bridge: $it")

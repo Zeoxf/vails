@@ -123,3 +123,31 @@ Rantai provider tidak berubah dari 1.1.7 Part 6. Tambahan dari 1.1.8:
 - **Setelah unduhan DONE**: `DownloadEngine` memanggil `DiagLog.downloadFinished` dan `LibraryBridge.onDownloadDone` (sidecar `AssetRecord`, durasi, creator; Draft Queue Link ke catatan).
 - **Sebelum antre**: `DownloaderPanel` memeriksa duplikat kuat (URL/SHA-256) di pustaka → *Buka yang lama / Catatan ke berkas lama / Unduh lagi*; pasca-unduh → *Pakai yang lama / Simpan keduanya*.
 - **Menu item antrean**: *Catatan* (aset sudah ada) atau *Catatan draft* (masih antre), di samping *Lihat log tahap* dan fallback manual.
+
+## Registry Raw + API Resolver Chain (id `api-chain`)
+
+`api-chain` menggantikan `configurable-api` + `backup-endpoints` di rantai AUTO (kelas lamanya tetap dipakai tombol tes di Settings).
+Urutan AUTO: `github-release` → `direct-http` → `pinterest` → **`api-chain`** → `tiktok-web` → `termux-bridge` (manual, default OFF; hanya jalan bila `bridgeEnabled == true`).
+
+### Lapisan sumber daftar provider (fallback berlapis)
+1. **Registry Raw** — JSON di GitHub Raw (URL di Settings → Downloader; kosong = nonaktif). `If-None-Match`/ETag, TTL (default 6 jam), sinkron otomatis saat TTL habis (jeda 10 menit setelah gagal agar offline tidak memperlambat unduhan) atau tombol **Sync Raw Registry**.
+2. **Cache lokal** `filesDir/registry/` (SHA-256 diverifikasi; cache untuk URL lain/rusak diabaikan). Respons buruk TIDAK menimpa cache.
+3. **Bawaan minimal** (`BuiltInProviders`, 9 entri).
+Lapisan pengguna (`user_overlay.json`, lokal saja) diterapkan di atasnya: tambah / hapus (tombstone) / urutan / override endpoint / aktif-nonaktif / kunci API per provider. Settings lama (API utama Cobalt + baris cadangan kustom) ikut sebagai provider berprioritas tertinggi.
+
+### Skema `schemaVersion: 1` (`release/providers.json`)
+`id`, `name`, `adapter` (**hanya** `COBALT_V1` | `GENERIC_JSON_MEDIA` | `DIRECT_HTTP`, huruf besar persis), `endpoint`, `mode` (`GET`|`POST_FORM`|`POST_JSON`), `platforms[]`, `hosts[]` (DIRECT_HTTP), `priority`, `enabled`, `auth`, `minIntervalMs`, `notes`.
+Placeholder: `{url}` (encoded), `{rawurl}` (hanya di query), `{id}` (ID post: pin/status/shortcode/video), `{user}`. Field tak dikenal diabaikan; `apiKey` dari registry **selalu diabaikan**.
+
+### Validasi & anti-SSRF
+Hanya https, port 443, tanpa userinfo/fragmen; host harus nama DNS publik (tolak IP literal desimal/hex/IPv6, `localhost`, satu-label, `.local/.internal/...`); path tanpa `..`, `%2e`, `%2f`, `%5c`, `//`, `\`; placeholder tidak boleh di host. URL registry hanya `raw.githubusercontent.com`/`gist.githubusercontent.com` kecuali diizinkan manual. Runtime: DNS di-resolve & ditolak bila ke alamat privat/CGNAT/ULA/loopback; redirect pada permintaan API/registry **tidak diikuti**; URL media dari API wajib https + host publik. Batas: tidak kebal terhadap DNS-rebinding setelah pengecekan.
+
+### Resolusi
+Berurutan menurut prioritas/urutan pengguna. Endpoint gagal 3× berturut-turut masuk *cooldown* (5 mnt, berlipat, maks 6 jam) dan hanya dicoba di pass terakhir (maks 3). "Platform tidak didukung" dan rate-limit tidak dihitung sebagai kegagalan. Respons tunggal maupun carousel/picker (video, foto, audio) → item pertama dipakai provider, sisanya diantrekan (maks 30) mewarisi metadata. Mode picker: semua / semua+audio / hanya pertama. Metadata (judul, caption, penulis, sumber) → `DownloadEntry` → sidecar Pustaka (`LibraryBridge`).
+Semua API gagal → `direct-http`/`github-release` bila tautan cocok → (opsional, default OFF) `DownloadManager` otomatis; `ACTION_VIEW` tetap manual dari menu item (Android 10+ memblokirnya dari latar belakang).
+
+### Diagnostik
+Settings → Downloader → "Daftar provider · tes ping · log resolusi": status registry, daftar efektif + kesehatan/latensi, tes per provider (tautan contoh per platform), log tahap (`[resolve]`, `[registry]`). Jejak per-endpoint juga muncul di log tahap item (`API chain ✓ [TikWM ✗ → btch ✓]`).
+
+### Menjalankan self-test (JVM, tanpa Android)
+Lihat `tools/registry-selftest/README.md`. Mengunggah `release/providers.json` ke repo Anda lalu mengisi URL Raw-nya di Settings sudah cukup untuk menambah/ganti API tanpa merilis APK.

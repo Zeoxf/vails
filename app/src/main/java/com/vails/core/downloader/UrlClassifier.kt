@@ -52,6 +52,9 @@ object UrlClassifier {
         "soundcloud.com" to "SoundCloud", "vimeo.com" to "Vimeo", "twitch.tv" to "Twitch", "bilibili.com" to "Bilibili",
         "snapchat.com" to "Snapchat", "tumblr.com" to "Tumblr", "dailymotion.com" to "Dailymotion",
         "spotify.com" to "Spotify", "capcut.com" to "CapCut", "likee.video" to "Likee",
+        "threads.com" to "Threads", "instagr.am" to "Instagram", "ddinstagram.com" to "Instagram",
+        "douyin.com" to "Douyin", "iesdouyin.com" to "Douyin", "kuaishou.com" to "Kuaishou", "xiaohongshu.com" to "Xiaohongshu",
+        "xhslink.com" to "Xiaohongshu", "snackvideo.com" to "SnackVideo", "icocofun.com" to "Cocofun",
     )
 
     /**

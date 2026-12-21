@@ -191,7 +191,7 @@ class ConfigurableApiProvider(
             return ResolveResult.Resolved(url, note = if (count > 1) "picker: mengambil 1 dari $count item" else null)
         }
 
-        private fun mapError(raw: String, retryAfterMs: Long?): ResolveResult {
+        internal fun mapError(raw: String, retryAfterMs: Long?): ResolveResult {
             val c = raw.trim()
             fun unsupported(msg: String) = ResolveResult.Unsupported(msg)
             return when {

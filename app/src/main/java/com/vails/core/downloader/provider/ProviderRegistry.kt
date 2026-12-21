@@ -44,7 +44,7 @@ class ProviderRegistry(
             val why = p.cannotHandleReason(url, options)
             if (why == null) ok += p else skipped += "${p.label}: $why"
         }
-        if (ok.isEmpty()) {
+        if (ok.isEmpty() && !isKnownSocial(url)) { // halaman sosial: Direct hanya akan mengambil HTML
             list.filter { it.isFallback }.forEach { ok += it }
         }
         if (preferredId != null) {
@@ -52,6 +52,16 @@ class ProviderRegistry(
             if (i > 0) ok.add(0, ok.removeAt(i))
         }
         return Plan.Ok(ok, skipped)
+    }
+
+    private fun isKnownSocial(url: String): Boolean {
+        val clean = com.vails.core.downloader.UrlClassifier.clean(url)
+        return when (val k = com.vails.core.downloader.UrlClassifier.classify(clean)) {
+            is com.vails.core.downloader.UrlKind.TikTok -> true
+            is com.vails.core.downloader.UrlKind.SocialConfigurable ->
+                k.platform != com.vails.core.downloader.UrlClassifier.hostOf(clean)
+            else -> false
+        }
     }
 
     private fun planManual(s: ProviderSettings, url: String, options: ProviderOptions): Plan {

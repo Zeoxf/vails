@@ -17,6 +17,19 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/chipsSource"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <TextView
             android:tag="vt:text.muted vt:font.display"
             style="@style/Vails.Text.Section"
@@ -34,15 +47,16 @@
                 android:tag="vt:input vt:text"
                 android:id="@+id/etUrl"
                 android:layout_width="0dp"
-                android:layout_height="52dp"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:maxLines="4"
                 android:layout_weight="1"
                 android:background="@drawable/bg_input"
                 android:hint="@string/hint_url"
                 android:imeOptions="actionDone"
-                android:inputType="textUri"
+                android:inputType="textUri|textMultiLine"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:singleLine="true"
                 android:textColor="@color/vails_on_background"
                 android:textColorHint="@color/vails_muted"
                 android:textSize="14sp" />

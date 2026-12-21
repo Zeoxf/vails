@@ -2,8 +2,14 @@ package com.vails.core.downloader.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import com.vails.contract.RedactionOptions
+import com.vails.contract.VailsFiles
+import com.vails.core.downloader.NetPrefs
+import com.vails.core.export.ExportBundle
 import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +18,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,15 +26,20 @@ import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.vails.contract.LogSanitizer
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleRouter
 import com.vails.core.R
+import com.vails.core.downloader.BatchUrls
+import com.vails.core.downloader.ChainTrace
 import com.vails.core.downloader.DownloadDraft
 import com.vails.core.downloader.exec.FallbackLauncher
 import com.vails.core.downloader.DownloadEngine
 import com.vails.core.downloader.DownloadEntry
 import com.vails.core.downloader.DownloadStatus
 import com.vails.core.downloader.DownloadSummary
+import com.vails.core.downloader.UrlRules
+import com.vails.core.diag.DiagLog
 import com.vails.core.downloader.DownloadTarget
 import com.vails.core.downloader.DownloaderUiState
 import com.vails.core.downloader.engine.AddResult
@@ -81,6 +93,7 @@ class DownloaderPanel(
 
     private val theme get() = ThemeManager.current
 
+    private val chipsSource: LinearLayout = root.findViewById(R.id.chipsSource)
     private var target = DownloadTarget.AUTO
     private var latest: List<DownloadEntry> = emptyList()
     private var lastSignature: String? = null
@@ -96,6 +109,7 @@ class DownloaderPanel(
         val dot: ImageView = view.findViewById(R.id.imgStatus)
         val progress: ProgressBar = view.findViewById(R.id.pbItem)
         val action: TextView = view.findViewById(R.id.btnAction)
+        val note: TextView = view.findViewById(R.id.btnNote)
     }
 
     private val renderRunnable = Runnable {
@@ -105,6 +119,7 @@ class DownloaderPanel(
 
     init {
         buildTargetChips()
+        buildSourceBadges()
         swAutoOpen.isChecked = prefs.autoOpen
         swAutoOpen.setOnCheckedChangeListener { _, on -> prefs.autoOpen = on }
         swSha.setOnCheckedChangeListener { _, on ->
@@ -145,6 +160,7 @@ class DownloaderPanel(
             }
         }
         unsubscribeFinish = scheduler.addFinishListener { e -> main.post { onFinished(e) } }
+        buildSourceBadges() // pengaturan bisa berubah di layar Settings
         latest = store.list()
         render(latest)
     }
@@ -168,7 +184,8 @@ class DownloaderPanel(
             ?.coerceToText(activity)
             ?.toString()
             .orEmpty()
-        val url = com.vails.core.downloader.UrlClassifier.extractUrl(text)
+        val many = BatchUrls.parse(text)
+        val url = if (many.size > 1) many.joinToString("\n") else com.vails.core.downloader.UrlClassifier.extractUrl(text)
         if (url == null) {
             toast("Clipboard tidak berisi tautan")
             return
@@ -188,6 +205,7 @@ class DownloaderPanel(
     /** Tema berubah: tag `vt:*` sudah diterapkan binder; bangun ulang bagian dinamis (chip & tabel). */
     fun onThemeChanged() {
         buildTargetChips()
+        buildSourceBadges()
         lastSignature = null
         render(latest)
     }
@@ -224,9 +242,135 @@ class DownloaderPanel(
             theme.apply(this)
         }
 
+    // ------------------------------------------------------------------ badge sumber
+
+    private fun buildSourceBadges() {
+        val s = engine.settingsStore.load()
+        chipsSource.removeAllViews()
+        chipsSource.addView(chip("Raw Registry: " + onOff(s.registryAutoSync), s.registryAutoSync) {
+            val now = engine.settingsStore.load()
+            engine.settingsStore.save(now.copy(registryAutoSync = !now.registryAutoSync))
+            buildSourceBadges()
+        })
+        chipsSource.addView(chip("Manual Bridge: " + onOff(s.bridgeEnabled), s.bridgeEnabled) {
+            val now = engine.settingsStore.load()
+            engine.settingsStore.save(now.copy(bridgeEnabled = !now.bridgeEnabled))
+            buildSourceBadges()
+        })
+        addViewChips()
+        chipsSource.addView(chip("Jadwal & ekspor", false) { showSchedule() })
+    }
+
+    private fun showSchedule() {
+        val net = engine.netPrefs
+        val sheet = Sheet(activity, "Jadwal & ekspor")
+        fun option(label: String, change: () -> Unit) {
+            sheet.button(label) {
+                change()
+                scheduler.networkChanged()
+                showSchedule()
+            }
+        }
+        option("Wi-Fi saja: " + onOff(net.wifiOnly)) { net.wifiOnly = !net.wifiOnly }
+        option("Unduhan paralel: ${net.parallel}") { net.parallel = net.parallel % NetPrefs.MAX_PARALLEL + 1 }
+        val caps = listOf(0, 512, 1024, 5120)
+        option("Batas kecepatan: " + if (net.capKb == 0) "Off" else "${net.capKb} KB/s") {
+            net.capKb = caps[(caps.indexOf(net.capKb) + 1) % caps.size]
+        }
+        option("Redaksi ekspor: " + onOff(prefs.redactExport)) { prefs.redactExport = !prefs.redactExport }
+        sheet.text("Wi-Fi dan batas kecepatan tidak berlaku untuk Termux Bridge maupun DownloadManager manual.", 12f)
+        sheet.show()
+    }
+
+    private fun exportBundle(assetId: String) {
+        val redact = prefs.redactExport
+        toast("Menyiapkan bundle…")
+        Thread {
+            try {
+                val asset = Library.index.resolve(assetId) ?: error("Aset tidak ditemukan")
+                val res = ExportBundle.build(
+                    context = activity,
+                    asset = asset,
+                    notes = Library.notes.forAsset(assetId),
+                    record = Library.index.record(assetId),
+                    redact = if (redact) RedactionOptions() else null,
+                )
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_STREAM, VailsFiles.uriFor(activity, res.file))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                main.post {
+                    if (!res.mediaIncluded) toast("Bundle dibuat tanpa berkas media")
+                    activity.startActivity(Intent.createChooser(send, "Export bundle"))
+                }
+            } catch (e: Exception) {
+                main.post { toast("Export gagal: ${e.message}") }
+            }
+        }.start()
+    }
+
+    private fun addViewChips() {
+        val s = engine.settingsStore.load()
+        chipsSource.addView(chip(if (s.audioOnly) "Format: Audio" else "Format: Video", s.audioOnly) {
+            val now = engine.settingsStore.load()
+            engine.settingsStore.save(now.copy(audioOnly = !now.audioOnly))
+            buildSourceBadges()
+        })
+        if (!s.audioOnly) chipsSource.addView(chip("Kualitas: " + s.videoQuality, false) {
+            val now = engine.settingsStore.load()
+            val q = com.vails.core.downloader.provider.ProviderSettings.QUALITIES
+            engine.settingsStore.save(now.copy(videoQuality = q[(q.indexOf(now.videoQuality) + 1) % q.size]))
+            buildSourceBadges()
+        })
+        chipsSource.addView(chip(if (prefs.cardMode) "Tampilan: Kartu" else "Tampilan: Tabel", false) {
+            prefs.cardMode = !prefs.cardMode
+            buildSourceBadges()
+            lastSignature = null
+            render(latest)
+        })
+    }
+
+    private fun onOff(on: Boolean) = if (on) "ON" else "OFF"
+
     // ------------------------------------------------------------------ queue
 
+    private fun onQueueBatch(urls: List<String>) {
+        if (swSha.isChecked) {
+            toast("SHA-256 hanya untuk satu tautan. Matikan dulu untuk batch")
+            return
+        }
+        var added = 0
+        var duplicate = 0
+        var rejected = 0
+        val left = ArrayList<String>()
+        urls.forEachIndexed { i, url ->
+            val known = try {
+                Library.index.findDuplicates(url).any { it.strong }
+            } catch (e: Exception) {
+                false
+            }
+            when {
+                i >= BatchUrls.MAX -> left += url
+                known -> duplicate++
+                else -> when (scheduler.enqueue(DownloadDraft(url, null, target))) {
+                    is AddResult.Added -> added++
+                    is AddResult.Duplicate -> duplicate++
+                    is AddResult.Invalid -> { rejected++; left += url }
+                    AddResult.Full -> left += url
+                }
+            }
+        }
+        etUrl.setText(left.joinToString("\n"))
+        hideKeyboard()
+        toast("$added masuk antrean, $duplicate duplikat, $rejected ditolak, ${left.size} tersisa di kolom")
+    }
+
     private fun onQueue() {
+        val many = BatchUrls.parse(etUrl.text.toString())
+        if (many.size > 1) {
+            onQueueBatch(many)
+            return
+        }
         val sha = etSha.text.toString().trim()
         if (swSha.isChecked && sha.isEmpty()) {
             toast("Isi SHA-256 atau matikan toggle verifikasi")
@@ -277,13 +421,50 @@ class DownloaderPanel(
     private fun showDuplicateDialog(dup: DuplicateMatch, draft: DownloadDraft) {
         val a = dup.record.asset
         val why = if (DuplicateReason.SAME_URL in dup.reasons) "URL yang sama" else "SHA-256 yang sama"
-        AlertDialog.Builder(activity)
-            .setTitle("Sudah pernah diunduh")
-            .setMessage("\"${a.title}\" (${a.kind.label}) cocok dengan $why.\nPakai ulang berkas lama, atau tempel catatan ke berkas itu?")
-            .setPositiveButton("Buka yang lama") { _, _ -> report(router.openAsset(a.id)) }
-            .setNeutralButton("Catatan ke berkas lama") { _, _ -> activity.startActivity(NotesScreen.intentFor(activity, assetId = a.id)) }
-            .setNegativeButton("Unduh lagi") { _, _ -> doEnqueue(draft) }
-            .show()
+        Sheet(activity, "Sudah pernah diunduh").apply {
+            text("${a.title} (${a.kind.label}) cocok dengan $why.")
+            button("Buka yang lama") { report(router.openAsset(a.id)) }
+            button("Catatan ke berkas lama") { activity.startActivity(NotesScreen.intentFor(activity, assetId = a.id)) }
+            button("Unduh lagi") { doEnqueue(draft) }
+        }.show()
+    }
+
+    private fun showPicker(e: DownloadEntry) {
+        val urls = engine.pickerOffers.get(e.id)
+        if (urls.isEmpty()) return
+        val sheet = Sheet(activity, "${urls.size} item lain dari postingan")
+        val boxes = urls.mapIndexed { i, url ->
+            CheckBox(activity).apply {
+                val ext = UrlRules.extensionOf(url).ifEmpty { "media" }
+                text = "Item ${i + 2} · $ext"
+                setTextColor(theme.colors.onBackground)
+                minHeight = Ui.dp(activity, 48)
+                sheet.add(this)
+            }
+        }
+        sheet.button("Pilih semua", close = false) { boxes.forEach { it.isChecked = true } }
+        sheet.button("Unduh yang dipilih", close = false) {
+            val chosen = urls.filterIndexed { i, _ -> boxes[i].isChecked }
+            if (chosen.isEmpty()) {
+                toast("Belum ada item dipilih")
+            } else {
+                // Yang gagal masuk antrean (mis. penuh) tetap ditawarkan.
+                val left = urls.filter { url ->
+                    url !in chosen || scheduler.enqueue(DownloadDraft(url, null, DownloadTarget.MEDIA)).let {
+                        it !is AddResult.Added && it !is AddResult.Duplicate
+                    }
+                }
+                if (left.isEmpty()) engine.pickerOffers.clear(e.id) else engine.pickerOffers.put(e.id, left)
+                toast("${urls.size - left.size} item masuk antrean")
+                render(latest)
+                sheet.dismiss()
+            }
+        }
+        sheet.button("Buang tawaran ini") {
+            engine.pickerOffers.clear(e.id)
+            render(latest)
+        }
+        sheet.show()
     }
 
     private fun doEnqueue(draft: DownloadDraft) {
@@ -341,12 +522,20 @@ class DownloaderPanel(
         if (signature != lastSignature) {
             lastSignature = signature
             queueContainer.removeAllViews()
+            val cards = prefs.cardMode
+            root.findViewById<View>(R.id.queueTableHeader).visibility = if (cards) View.GONE else View.VISIBLE
+            queueTable.background = if (cards) null else theme.tableContainer()
             holders.clear()
             shown.forEachIndexed { i, e ->
                 val h = RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false))
                 theme.apply(h.view)
                 // Zebra + sudut bawah tabel: sesudah apply() agar tidak tertimpa.
-                h.view.background = theme.tableRow(i, last = i == shown.lastIndex)
+                if (cards) {
+                    h.view.background = theme.card(16f)
+                    (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = Ui.dp(activity, 8)
+                } else {
+                    h.view.background = theme.tableRow(i, last = i == shown.lastIndex)
+                }
                 holders[e.id] = h
                 queueContainer.addView(h.view)
             }
@@ -388,11 +577,20 @@ class DownloaderPanel(
         h.action.visibility = if (label == null) View.GONE else View.VISIBLE
         h.action.text = label
         h.action.setOnClickListener { primaryAction(e) }
+        h.note.visibility = if (e.status != DownloadStatus.DONE && e.status != DownloadStatus.CANCELED) View.VISIBLE else View.GONE
+        h.note.setOnClickListener { activity.startActivity(NotesScreen.intentFor(activity, sourceUrl = e.url)) }
+        val offers = engine.pickerOffers.get(e.id).size
+        if (offers > 0) {
+            h.action.visibility = View.VISIBLE
+            h.action.text = "Pilih $offers"
+            h.action.setOnClickListener { showPicker(e) }
+        }
         h.view.setOnClickListener { showActions(e) }
     }
 
     private fun providerLabel(id: String?): String? = when (id) {
         "direct-http" -> "HTTP"
+        "api-chain" -> "API chain"
         "configurable-api" -> "API"
         "termux-bridge" -> "Termux"
         "backup-endpoints" -> "API cadangan"
@@ -472,11 +670,13 @@ class DownloaderPanel(
         }
         // Draft Queue Link: tulis catatan sejak masih antre; otomatis tertaut saat aset selesai di-commit.
         if (e.status == DownloadStatus.DONE && Library.index.resolve("dl-" + e.id) != null) {
+            add("Export bundle (.zip)") { exportBundle("dl-" + e.id) }
             add("Catatan") { activity.startActivity(NotesScreen.intentFor(activity, assetId = "dl-" + e.id)) }
         } else if (e.status != DownloadStatus.CANCELED) {
             add("Catatan draft") { activity.startActivity(NotesScreen.intentFor(activity, sourceUrl = e.url)) }
         }
-        if (!e.log.isNullOrEmpty()) add("Lihat log tahap") { showLog(e) }
+        if (!e.log.isNullOrEmpty() || e.error != null) add("Diagnostik") { showLog(e) }
+        if (engine.pickerOffers.get(e.id).isNotEmpty()) add("Pilih item lain") { showPicker(e) }
         add("Hapus dari daftar") { scheduler.remove(e.id) }
         AlertDialog.Builder(activity)
             .setTitle(e.outputName ?: e.fileName)
@@ -485,9 +685,41 @@ class DownloaderPanel(
     }
 
     private fun showLog(e: DownloadEntry) {
-        val tail = if (e.status == DownloadStatus.DONE) " → Disimpan" else ""
-        val text = (e.log.orEmpty() + tail) + (e.error?.takeIf { e.status == DownloadStatus.FAILED }?.let { "\n\n$it" } ?: "")
-        AlertDialog.Builder(activity).setTitle("Log tahap").setMessage(text).setPositiveButton("Tutup", null).show()
+        val sha = when {
+            e.sha256 == null -> "– SHA-256 tidak diisi"
+            e.status == DownloadStatus.DONE -> "✓ SHA-256 cocok"
+            e.status == DownloadStatus.VERIFYING -> "… SHA-256"
+            else -> "– SHA-256 belum diperiksa"
+        }
+        val tail = if (e.status == DownloadStatus.DONE) "\n✓ Disimpan" else ""
+        val error = e.error?.takeIf { e.status == DownloadStatus.FAILED }?.let { "\n\n$it" }.orEmpty()
+        val text = LogSanitizer.sanitize(ChainTrace.format(e.log.orEmpty()) + "\n" + sha + tail + error)
+        val sheet = Sheet(activity, "Diagnostik")
+        sheet.text(text).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        val host = runCatching { URI(e.url).host }.getOrNull()
+        if (host != null) {
+            val detail = DiagLog.snapshot().filter { host in it }.takeLast(12).joinToString("\n")
+            if (detail.isNotEmpty()) sheet.text(LogSanitizer.sanitize(detail), 12f)
+        }
+        sheet.button("Salin log", close = false) {
+            val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Vails log", text))
+            toast("Log tersanitasi disalin")
+        }
+        if (e.status == DownloadStatus.FAILED) {
+            if (FallbackLauncher.dmUrl(e) != null) {
+                sheet.text("DownloadManager tidak memeriksa SHA-256/ZIP.", 12f)
+                sheet.button("Unduh via DownloadManager") {
+                    toast(FallbackLauncher.downloadManager(activity, e) ?: "Diantrekan di DownloadManager")
+                }
+            }
+            sheet.button("Buka di browser") { if (!FallbackLauncher.openInBrowser(activity, e.url)) toast("Tidak ada browser") }
+            sheet.button("Kirim ke aplikasi lain") { if (!FallbackLauncher.shareToOtherApp(activity, e.url)) toast("Tidak ada aplikasi penerima") }
+        }
+        sheet.show()
     }
 
     private fun report(result: ModuleResult) = Ui.report(activity, result)

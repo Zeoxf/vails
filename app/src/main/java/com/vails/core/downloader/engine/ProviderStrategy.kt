@@ -17,6 +17,7 @@ import com.vails.core.downloader.provider.ResolveResult
 class ProviderStrategy(
     private val registry: ProviderRegistry,
     private val settings: () -> ProviderSettings,
+    private val offer: (String, List<String>) -> Unit = { _, _ -> },
 ) : DownloadStrategy {
 
     override val id = ID
@@ -50,7 +51,8 @@ class ProviderStrategy(
             publish()
             when (val r = provider.resolve(entry.url, options, ctx.token)) {
                 is ResolveResult.Resolved -> {
-                    trail[trail.lastIndex] = "$name ✓"
+                    trail[trail.lastIndex] = "$name ✓" + traceSuffix(r.trace)
+                    r.meta?.let { m -> ctx.setMeta(m.title, m.caption, m.author) }
                     trail += "Unduh…"
                     publish(r.url)
                     ctx.setPhase(DownloadStatus.RUNNING)
@@ -65,7 +67,10 @@ class ProviderStrategy(
                     // URL ditemukan tetapi unduhan gagal (mis. CDN 403): lanjut ke provider berikutnya, jangan buntu.
                     // Satu kandidat saja = perilaku lama (hasil dikembalikan apa adanya).
                     if (out is FetchOutcome.Fetched) {
-                        if (r.extraUrls.isNotEmpty()) runCatching { ctx.enqueueExtra(r.extraUrls) }
+                        if (r.extraUrls.isNotEmpty()) runCatching {
+                            if (s.pickerMode == com.vails.core.downloader.provider.PickerMode.ASK) offer(entry.id, r.extraUrls)
+                            else ctx.enqueueExtra(r.extraUrls)
+                        }
                         return out
                     }
                     if (out === FetchOutcome.Interrupted || plan.candidates.size == 1) return out
@@ -78,11 +83,11 @@ class ProviderStrategy(
                     ctx.setPhase(DownloadStatus.RESOLVING)
                 }
                 is ResolveResult.Unsupported -> {
-                    trail[trail.lastIndex] = "$name ✗"
+                    trail[trail.lastIndex] = "$name ✗" + traceSuffix(r.trace)
                     problems += "${provider.label}: ${r.reason}"
                 }
                 is ResolveResult.Failed -> {
-                    trail[trail.lastIndex] = "$name ✗"
+                    trail[trail.lastIndex] = "$name ✗" + traceSuffix(r.trace)
                     problems += "${provider.label}: ${r.message}"
                     if (r.retryable && retry == null) retry = FetchOutcome.Retry(r.message, r.retryAfterMs)
                 }
@@ -94,7 +99,10 @@ class ProviderStrategy(
         return FetchOutcome.Fatal(compose(url, problems, plan.skipped))
     }
 
+    private fun traceSuffix(t: String?): String = if (t.isNullOrBlank()) "" else " [$t]"
+
     private fun shortName(p: DownloadProvider): String = when (p.id) {
+        "api-chain" -> "API chain"
         "configurable-api" -> "API utama"
         "backup-endpoints" -> "API cadangan"
         "termux-bridge" -> "Bridge"

@@ -35,6 +35,8 @@ class DownloadScheduler(
     private val config: Config = Config(),
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val pool: ScheduledExecutorService = defaultPool(config.maxConcurrent + 1),
+    private val parallel: () -> Int = { config.maxConcurrent },
+    private val networkAllowed: () -> Boolean = { true },
 ) {
     data class Config(
         val maxConcurrent: Int = 2,
@@ -70,6 +72,12 @@ class DownloadScheduler(
     fun start() {
         store.recoverInterrupted()
         pump()
+    }
+
+    /** Jaringan atau pengaturan berubah. Di jaringan yang tidak diizinkan, unduhan berjalan dijeda. */
+    fun networkChanged() {
+        if (networkAllowed()) pump()
+        else synchronized(lock) { running.keys.toList() }.forEach { pause(it) }
     }
 
     fun enqueue(draft: DownloadDraft): AddResult {
@@ -151,7 +159,7 @@ class DownloadScheduler(
     private fun pump() {
         synchronized(lock) {
             if (closed) return
-            while (running.size < config.maxConcurrent) {
+            while (networkAllowed() && running.size < parallel().coerceAtMost(config.maxConcurrent)) {
                 val now = clock()
                 val next = store.list()
                     .filter { it.status == DownloadStatus.QUEUED && it.nextRetryAt <= now }
@@ -207,9 +215,19 @@ class DownloadScheduler(
                 setProvider = { pid -> store.update(id) { it.copy(provider = pid) } },
                 setTrace = { log, resolved -> store.update(id) { it.copy(log = log, resolvedUrl = resolved ?: it.resolvedUrl) } },
                 enqueueExtra = { urls ->
-                    urls.take(MAX_EXTRA).forEach { u -> runCatching { store.add(DownloadDraft(u, target = DownloadTarget.MEDIA)) } }
+                    val parent = store.get(id)
+                    urls.take(MAX_EXTRA).forEach { u ->
+                        runCatching {
+                            val child = (store.add(DownloadDraft(u, target = DownloadTarget.MEDIA)) as? AddResult.Added)?.entry
+                            // Item carousel mewarisi metadata postingan induk (judul/caption/penulis).
+                            if (child != null && parent != null && (parent.title != null || parent.caption != null || parent.author != null)) {
+                                store.update(child.id) { it.copy(title = parent.title, caption = parent.caption, author = parent.author) }
+                            }
+                        }
+                    }
                     pump()
                 },
+                setMeta = { t, c, a -> store.update(id) { it.copy(title = t ?: it.title, caption = c ?: it.caption, author = a ?: it.author) } },
                 setPhase = { phase ->
                     if (phase == DownloadStatus.RUNNING || phase == DownloadStatus.RESOLVING) {
                         store.update(id) {

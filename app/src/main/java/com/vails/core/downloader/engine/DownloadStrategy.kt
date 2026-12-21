@@ -37,6 +37,8 @@ class FetchContext(
     val setPhase: (DownloadStatus) -> Unit = {},
     /** Antrekan berkas tambahan (foto slideshow 2..N) sebagai item baru. Tidak pernah melempar. */
     val enqueueExtra: (List<String>) -> Unit = {},
+    /** Simpan metadata postingan (judul, caption, penulis) pada entri. */
+    val setMeta: (title: String?, caption: String?, author: String?) -> Unit = { _, _, _ -> },
 )
 
 /** Satu cara mengambil data. Implementasi tidak boleh menyentuh UI maupun antrean. */

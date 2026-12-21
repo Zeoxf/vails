@@ -1,6 +1,7 @@
 package com.vails.core.downloader
 
 import android.content.Context
+import com.vails.core.downloader.exec.SpeedCap
 import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.PackageImporter
 import com.vails.contract.TermuxBridgeFactory
@@ -17,8 +18,14 @@ import com.vails.core.downloader.exec.ContractPackageInstaller
 import com.vails.core.downloader.exec.DownloadFinalizer
 import com.vails.core.downloader.exec.HttpTransport
 import com.vails.core.downloader.exec.PartStore
-import com.vails.core.downloader.provider.BackupEndpointProvider
-import com.vails.core.downloader.provider.ConfigurableApiProvider
+import com.vails.core.downloader.provider.ApiResolverChain
+import com.vails.core.downloader.registry.EndpointHealthStore
+import com.vails.core.downloader.registry.FileRegistryCache
+import com.vails.core.downloader.registry.FileUserOverlayStore
+import com.vails.core.downloader.registry.RawProviderRegistry
+import com.vails.core.downloader.registry.TransportRegistryFetcher
+import com.vails.core.downloader.registry.UserRegistryEditor
+import com.vails.core.downloader.exec.FallbackLauncher
 import com.vails.core.downloader.provider.DirectHttpProvider
 import com.vails.core.downloader.provider.GitHubReleaseProvider
 import com.vails.core.downloader.provider.PinterestProvider
@@ -41,6 +48,12 @@ class DownloadEngine private constructor(context: Context) {
     val scheduler: DownloadScheduler
     val providers: ProviderRegistry
     val settingsStore: PrefsProviderSettingsStore
+    val pickerOffers = PickerOffers(context.applicationContext)
+    val netPrefs = NetPrefs(context.applicationContext)
+    val rawRegistry: RawProviderRegistry
+    val registryEditor: UserRegistryEditor
+    val health: EndpointHealthStore
+    val chain: ApiResolverChain
 
     init {
         val app = context.applicationContext
@@ -53,13 +66,25 @@ class DownloadEngine private constructor(context: Context) {
         settingsStore = PrefsProviderSettingsStore(app)
         // Dibuat ulang tiap dipakai agar perubahan folder bridge di Settings langsung berlaku.
         val bridge = { TermuxBridgeFactory.create(app, settingsStore.load().bridgeDir) }
+        // Registry Raw: transport sendiri dengan timeout pendek agar sinkron otomatis tidak menahan unduhan saat offline.
+        val regDir = File(app.filesDir, "registry")
+        val overlayStore = FileUserOverlayStore(File(regDir, "user_overlay.json"))
+        registryEditor = UserRegistryEditor(overlayStore)
+        health = EndpointHealthStore(File(regDir, "health.json"))
+        rawRegistry = RawProviderRegistry(
+            fetcher = TransportRegistryFetcher(HttpTransport(connectTimeoutMs = 6_000, readTimeoutMs = 8_000)),
+            cache = FileRegistryCache(regDir),
+            overlay = overlayStore,
+            settings = { settingsStore.load().registrySettings() },
+            log = { DiagLog.add("registry", it) },
+        )
+        chain = ApiResolverChain(transport, rawRegistry, health, settingsStore::load, log = { DiagLog.add("resolve", it) })
         providers = ProviderRegistry(
             listOf(
                 GitHubReleaseProvider(transport, abis = android.os.Build.SUPPORTED_ABIS.toList()),                               // halaman repo/rilis GitHub -> aset (+ SHA-256 digest)
                 DirectHttpProvider(transport),
                 PinterestProvider(transport),                                    // pin tunggal tanpa API pihak ketiga
-                ConfigurableApiProvider(transport, settingsStore::load),          // prioritas 1: Cobalt-style utama
-                BackupEndpointProvider(transport, settingsStore::load),          // prioritas 2: endpoint cadangan berurutan
+                chain,                                                            // prioritas 1+2: registry Raw → cache → bawaan, multi-API berurutan (Cobalt/JSON generik/picker)
                 TikTokWebProvider(transport),                                    // prioritas 2b: TikTok langsung dari halaman web (tanpa API pihak ketiga)
                 TermuxBridgeProvider(
                     bridge = bridge,
@@ -72,7 +97,7 @@ class DownloadEngine private constructor(context: Context) {
         val registry = StrategyRegistry(
             listOf(
                 ManifestPackageStrategy(transport),
-                ProviderStrategy(providers, settingsStore::load), // cadangan: harus terakhir
+                ProviderStrategy(providers, settingsStore::load, { id, urls -> pickerOffers.put(id, urls) }), // cadangan: harus terakhir
             )
         )
         val installer = ContractPackageInstaller(
@@ -83,10 +108,22 @@ class DownloadEngine private constructor(context: Context) {
             installer = installer,
             zipScratch = File(app.cacheDir, "zipcheck"),
         )
-        scheduler = DownloadScheduler(store, registry, finalizer, parts)
+        SpeedCap.bytesPerSec = netPrefs.capKb * 1024L
+        scheduler = DownloadScheduler(
+            store, registry, finalizer, parts,
+            config = DownloadScheduler.Config(maxConcurrent = NetPrefs.MAX_PARALLEL),
+            parallel = { netPrefs.parallel },
+            networkAllowed = netPrefs::allowed,
+        )
         // 1.1.8 part 3: sidecar metadata + Draft Queue Link + log diagnostik. Berjalan di thread pekerja.
         scheduler.addFinishListener { e ->
             DiagLog.downloadFinished(e)
+            // Jalur terakhir (opsional, default MATI): serahkan URL media hasil resolve ke Android DownloadManager.
+            // ACTION_VIEW sengaja TIDAK otomatis: Android 10+ memblokir activity dari latar belakang → tersedia di menu item.
+            if (e.status == DownloadStatus.FAILED && settingsStore.load().autoSystemFallback && !netPrefs.wifiOnly && FallbackLauncher.dmUrl(e) != null) {
+                val err = FallbackLauncher.downloadManager(app, e)
+                DiagLog.add("dl", "fallback DownloadManager otomatis: ${err ?: "diantrekan"}")
+            }
             if (e.status == DownloadStatus.DONE) {
                 try {
                     LibraryBridge.onDownloadDone(app, e)
@@ -96,6 +133,11 @@ class DownloadEngine private constructor(context: Context) {
             }
         }
         scheduler.start()
+        (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
+            .registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) =
+                    scheduler.networkChanged()
+            })
         DownloadService.attach(app, store) // foreground service + notifikasi selama ada unduhan aktif
     }
 

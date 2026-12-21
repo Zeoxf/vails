@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Foreground service unduhan (tipe dataSync) + notifikasi progres (Android 13+ minta izin runtime). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -75,6 +76,11 @@
 
         <activity
             android:name=".downloader.ui.EndpointManagerScreen"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".downloader.ui.RegistryScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

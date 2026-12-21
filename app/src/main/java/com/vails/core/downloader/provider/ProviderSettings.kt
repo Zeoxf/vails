@@ -22,7 +22,21 @@ data class ProviderSettings(
     val backupEndpoints: String = EndpointSpec.DEFAULT_LINES,
     /** Folder bridge pilihan (kosong = bawaan aplikasi). Android 11+ perlu folder di penyimpanan bersama + izin Akses semua file. */
     val bridgeDir: String = "",
+    /** Registry provider di GitHub Raw (kosong = nonaktif, pakai daftar bawaan). Hanya host GitHub Raw kecuali [registryAllowAnyHost]. */
+    val registryUrl: String = "",
+    val registryTtlHours: Int = 6,
+    val registryAutoSync: Boolean = true,
+    val registryAllowAnyHost: Boolean = false,
+    /** Carousel/picker: semua item, semua + audio, atau hanya yang pertama. */
+    val pickerMode: PickerMode = PickerMode.ALL_MEDIA,
+    /** Setelah semua provider gagal PERMANEN dan ada URL media langsung: serahkan ke Android DownloadManager (tanpa verifikasi SHA/ZipGuard). Default MATI. */
+    val autoSystemFallback: Boolean = false,
 ) {
+    fun registrySettings() = com.vails.core.downloader.registry.RegistrySettings(
+        url = registryUrl.trim(), ttlMs = registryTtlHours.coerceIn(1, 168) * 3_600_000L,
+        autoSync = registryAutoSync, allowAnyHost = registryAllowAnyHost,
+    )
+
     /** null = kosong (belum diatur) atau valid; selain itu pesan kesalahan. */
     fun apiBaseUrlError(): String? {
         val u = apiBaseUrl.trim()
@@ -63,7 +77,16 @@ class PrefsProviderSettingsStore(context: Context) : ProviderSettingsStore {
             ?.takeUnless { it.trim() == EndpointSpec.LEGACY_DEFAULT_LINES }   // daftar bawaan lama → naik ke default baru
             ?: EndpointSpec.DEFAULT_LINES,
         bridgeDir = prefs.getString(K_BRIDGE_DIR, "") ?: "",
-    )
+        registryUrl = prefs.getString(K_REG_URL, "") ?: "",
+        registryTtlHours = prefs.getInt(K_REG_TTL, 6).coerceIn(1, 168),
+        registryAutoSync = prefs.getBoolean(K_REG_AUTO, true),
+        registryAllowAnyHost = prefs.getBoolean(K_REG_ANY, false),
+        pickerMode = PickerMode.fromName(prefs.getString(K_PICKER, null)),
+        autoSystemFallback = prefs.getBoolean(K_SYS_FALLBACK, false),
+    ).let { s ->
+        // Provider lama digantikan api-chain: pilihan manual lama dipetakan agar tidak menjadi "belum dipilih".
+        if (s.manualProviderId == "configurable-api" || s.manualProviderId == "backup-endpoints") s.copy(manualProviderId = ApiResolverChain.ID) else s
+    }
 
     override fun save(settings: ProviderSettings) {
         prefs.edit()
@@ -76,6 +99,12 @@ class PrefsProviderSettingsStore(context: Context) : ProviderSettingsStore {
             .putBoolean(K_BRIDGE, settings.bridgeEnabled)
             .putString(K_ENDPOINTS, settings.backupEndpoints)
             .putString(K_BRIDGE_DIR, settings.bridgeDir.trim())
+            .putString(K_REG_URL, settings.registryUrl.trim())
+            .putInt(K_REG_TTL, settings.registryTtlHours.coerceIn(1, 168))
+            .putBoolean(K_REG_AUTO, settings.registryAutoSync)
+            .putBoolean(K_REG_ANY, settings.registryAllowAnyHost)
+            .putString(K_PICKER, settings.pickerMode.name)
+            .putBoolean(K_SYS_FALLBACK, settings.autoSystemFallback)
             .apply()
     }
 
@@ -89,5 +118,11 @@ class PrefsProviderSettingsStore(context: Context) : ProviderSettingsStore {
         const val K_BRIDGE = "bridge_enabled"
         const val K_ENDPOINTS = "backup_endpoints"
         const val K_BRIDGE_DIR = "bridge_dir"
+        const val K_REG_URL = "registry_url"
+        const val K_REG_TTL = "registry_ttl_h"
+        const val K_REG_AUTO = "registry_auto"
+        const val K_REG_ANY = "registry_any_host"
+        const val K_PICKER = "picker_mode"
+        const val K_SYS_FALLBACK = "auto_system_fallback"
     }
 }

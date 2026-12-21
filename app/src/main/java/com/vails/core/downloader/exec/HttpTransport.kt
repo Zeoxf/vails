@@ -50,6 +50,9 @@ class HttpTransport(
             val code: Int, val body: ByteArray, val contentType: String?, val location: String?, val retryAfterMs: Long?,
             /** Nilai `Set-Cookie` (hanya pasangan nama=nilai) — dipakai resolver TikTok agar CDN menerima unduhan. */
             val cookies: List<String> = emptyList(),
+            /** Validator cache (registry Raw: If-None-Match / 304). */
+            val etag: String? = null,
+            val lastModified: String? = null,
         ) : HttpResponse()
         data class Retry(val message: String, val retryAfterMs: Long? = null) : HttpResponse()
         data class Fatal(val message: String) : HttpResponse()
@@ -139,6 +142,8 @@ class HttpTransport(
                                 return Result.Fatal("Ukuran berkas melebihi batas (${maxBytes / (1024 * 1024)} MB)")
                             }
                             out.write(buf, 0, n)
+                            val wait = SpeedCap.reserve(n)
+                            if (wait > 0) token.sleep(wait) // pembatalan diperiksa di putaran berikutnya
                             val now = clock()
                             if (now - lastReport >= progressIntervalMs) {
                                 lastReport = now
@@ -262,7 +267,8 @@ class HttpTransport(
             val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.let { (it * 1000).coerceIn(0L, MAX_RETRY_AFTER_MS) }
             val cookies = conn.headerFields.entries.filter { it.key.equals("Set-Cookie", ignoreCase = true) }
                 .flatMap { it.value.orEmpty() }.map { it.substringBefore(';').trim() }.filter { '=' in it }
-            return HttpResponse.Ok(code, out.toByteArray(), conn.contentType, conn.getHeaderField("Location"), retryAfter, cookies)
+            return HttpResponse.Ok(code, out.toByteArray(), conn.contentType, conn.getHeaderField("Location"), retryAfter, cookies,
+                conn.getHeaderField("ETag")?.trim()?.ifEmpty { null }, conn.getHeaderField("Last-Modified")?.trim()?.ifEmpty { null })
         } catch (e: SSLHandshakeException) {
             return HttpResponse.Fatal("Sambungan TLS ditolak: ${e.message}")
         } catch (e: SSLPeerUnverifiedException) {

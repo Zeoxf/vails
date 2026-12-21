@@ -1,0 +1,377 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-21",
+  "providers": [
+    {
+      "id": "tikwm-post",
+      "name": "TikWM (POST)",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://www.tikwm.com/api/?url={url}&hd=1",
+      "mode": "POST_FORM",
+      "priority": 10,
+      "enabled": true,
+      "platforms": [
+        "tiktok"
+      ],
+      "minIntervalMs": 1100,
+      "notes": "Batas ±1 permintaan/detik; dipakai bot WA proyek ini"
+    },
+    {
+      "id": "tikwm-get",
+      "name": "TikWM (GET)",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://www.tikwm.com/api/?url={url}&hd=1",
+      "mode": "GET",
+      "priority": 11,
+      "enabled": true,
+      "platforms": [
+        "tiktok"
+      ],
+      "minIntervalMs": 1100
+    },
+    {
+      "id": "siputzx-tiktok",
+      "name": "Siputzx · TikTok",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.siputzx.my.id/api/d/tiktok?url={url}",
+      "mode": "GET",
+      "priority": 20,
+      "enabled": true,
+      "platforms": [
+        "tiktok"
+      ],
+      "notes": "REST komunitas; bentuk respons diparse generik"
+    },
+    {
+      "id": "tioo-ttdl",
+      "name": "btch · TikTok",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/ttdl?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "tiktok"
+      ]
+    },
+    {
+      "id": "tiklydown",
+      "name": "Tiklydown",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.tiklydown.eu.org/api/download/v5?url={url}",
+      "mode": "GET",
+      "priority": 40,
+      "enabled": true,
+      "platforms": [
+        "tiktok"
+      ],
+      "notes": "bawaan lama aplikasi; status tidak dijamin"
+    },
+    {
+      "id": "douyin-wtf",
+      "name": "Douyin.wtf hybrid",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.douyin.wtf/api/hybrid/video_data?url={url}&minimal=true",
+      "mode": "GET",
+      "priority": 50,
+      "enabled": true,
+      "platforms": [
+        "tiktok",
+        "douyin"
+      ],
+      "notes": "bawaan lama aplikasi; status tidak dijamin"
+    },
+    {
+      "id": "tioo-igdl",
+      "name": "btch · Instagram",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/igdl?url={url}",
+      "mode": "GET",
+      "priority": 20,
+      "enabled": true,
+      "platforms": [
+        "instagram"
+      ],
+      "notes": "Reel/post/carousel; kadang butuh login sisi server"
+    },
+    {
+      "id": "siputzx-sssinstagram",
+      "name": "Siputzx · Instagram",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.siputzx.my.id/api/d/sssinstagram?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "instagram"
+      ],
+      "notes": "/api/d/igdl sudah 404 — pakai sssinstagram"
+    },
+    {
+      "id": "pinterest-widget",
+      "name": "Pinterest widget API",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://widgets.pinterest.com/v3/pidgets/pins/info/?pin_ids={id}",
+      "mode": "GET",
+      "priority": 15,
+      "enabled": true,
+      "platforms": [
+        "pinterest"
+      ],
+      "notes": "Butuh ID pin di tautan (/pin/<angka>); pin.it dilewati"
+    },
+    {
+      "id": "tioo-pinterest",
+      "name": "btch · Pinterest",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/pinterest?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "pinterest"
+      ]
+    },
+    {
+      "id": "fxtwitter",
+      "name": "FxTwitter API",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.fxtwitter.com/{user}/status/{id}",
+      "mode": "GET",
+      "priority": 10,
+      "enabled": true,
+      "platforms": [
+        "x"
+      ],
+      "notes": "Butuh ID status; handle opsional"
+    },
+    {
+      "id": "vxtwitter",
+      "name": "VxTwitter API",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.vxtwitter.com/{user}/status/{id}",
+      "mode": "GET",
+      "priority": 11,
+      "enabled": true,
+      "platforms": [
+        "x"
+      ],
+      "notes": "Butuh ID status; handle opsional"
+    },
+    {
+      "id": "tioo-twitter",
+      "name": "btch · X/Twitter",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/twitter?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "x"
+      ]
+    },
+    {
+      "id": "siputzx-twitter",
+      "name": "Siputzx · X/Twitter",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.siputzx.my.id/api/d/twitter?url={url}",
+      "mode": "GET",
+      "priority": 40,
+      "enabled": true,
+      "platforms": [
+        "x"
+      ]
+    },
+    {
+      "id": "tioo-fbdown",
+      "name": "btch · Facebook",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/fbdown?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "facebook"
+      ]
+    },
+    {
+      "id": "siputzx-facebook",
+      "name": "Siputzx · Facebook",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://api.siputzx.my.id/api/d/facebook?url={url}",
+      "mode": "GET",
+      "priority": 40,
+      "enabled": true,
+      "platforms": [
+        "facebook"
+      ]
+    },
+    {
+      "id": "tioo-youtube",
+      "name": "btch · YouTube",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/youtube?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "youtube"
+      ]
+    },
+    {
+      "id": "tioo-threads",
+      "name": "btch · Threads",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/threads?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "threads"
+      ]
+    },
+    {
+      "id": "tioo-soundcloud",
+      "name": "btch · SoundCloud",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/soundcloud?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "soundcloud"
+      ]
+    },
+    {
+      "id": "tioo-spotify",
+      "name": "btch · Spotify",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/spotify?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "spotify"
+      ]
+    },
+    {
+      "id": "tioo-douyin",
+      "name": "btch · Douyin",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/douyin?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "douyin"
+      ]
+    },
+    {
+      "id": "tioo-kuaishou",
+      "name": "btch · Kuaishou",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/kuaishou?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "kuaishou"
+      ]
+    },
+    {
+      "id": "tioo-xiaohongshu",
+      "name": "btch · Xiaohongshu",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/xiaohongshu?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "xiaohongshu"
+      ]
+    },
+    {
+      "id": "tioo-snackvideo",
+      "name": "btch · SnackVideo",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/snackvideo?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "snackvideo"
+      ]
+    },
+    {
+      "id": "tioo-cocofun",
+      "name": "btch · Cocofun",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/cocofun?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "cocofun"
+      ]
+    },
+    {
+      "id": "tioo-capcut",
+      "name": "btch · CapCut",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/capcut?url={url}",
+      "mode": "GET",
+      "priority": 30,
+      "enabled": true,
+      "platforms": [
+        "capcut"
+      ]
+    },
+    {
+      "id": "tioo-aio",
+      "name": "btch · AIO (universal)",
+      "adapter": "GENERIC_JSON_MEDIA",
+      "endpoint": "https://backend1.tioo.eu.org/aio?url={url}",
+      "mode": "GET",
+      "priority": 900,
+      "enabled": false,
+      "notes": "Dinyatakan tidak dirawat lagi oleh btch-downloader; nonaktif bawaan"
+    },
+    {
+      "id": "cobalt-otomir23",
+      "name": "Cobalt komunitas co.otomir23.me",
+      "adapter": "COBALT_V1",
+      "endpoint": "https://co.otomir23.me/",
+      "mode": "POST_JSON",
+      "priority": 800,
+      "enabled": false,
+      "notes": "Instance publik tidak resmi; sering diblokir/butuh API key. Tes ping dulu, atau pasang instance Cobalt sendiri di Settings."
+    },
+    {
+      "id": "cobalt-cjs",
+      "name": "Cobalt komunitas cobaltapi.cjs.nz",
+      "adapter": "COBALT_V1",
+      "endpoint": "https://cobaltapi.cjs.nz/",
+      "mode": "POST_JSON",
+      "priority": 801,
+      "enabled": false,
+      "notes": "Instance publik tidak resmi; sering diblokir/butuh API key. Tes ping dulu, atau pasang instance Cobalt sendiri di Settings."
+    },
+    {
+      "id": "cdn-direct",
+      "name": "CDN langsung (tanpa ekstensi)",
+      "adapter": "DIRECT_HTTP",
+      "hosts": [
+        "pinimg.com",
+        "cdninstagram.com",
+        "fbcdn.net",
+        "twimg.com",
+        "tiktokcdn.com",
+        "tiktokcdn-us.com",
+        "tiktokv.com"
+      ],
+      "priority": 950,
+      "enabled": true,
+      "notes": "URL di host ini diperlakukan sebagai berkas langsung (hasil carousel tanpa ekstensi)."
+    }
+  ]
+}

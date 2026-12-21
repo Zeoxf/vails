@@ -129,6 +129,7 @@ class MainActivity : Activity() {
             }
         }
 
+        setUpCollapsingHeader()
         setUpLeftDrawer()
         setUpRightDrawer(mode)
         showModule(activeModule)
@@ -176,6 +177,33 @@ class MainActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ header ciut
+
+    private var headerCollapsed = false
+
+    private fun setUpCollapsingHeader() {
+        val scroll = findViewById<android.widget.ScrollView>(R.id.homeScroll)
+        scroll.setOnScrollChangeListener { _, _, y, _, _ ->
+            val d = resources.displayMetrics.density
+            // Hanya ciut bila konten tetap bisa digulung sesudahnya, agar tidak berkedip buka-tutup.
+            val room = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
+            if (!headerCollapsed && y > 48 * d && room > 140 * d) setHeaderCollapsed(true)
+            else if (headerCollapsed && y == 0) setHeaderCollapsed(false)
+        }
+    }
+
+    private fun setHeaderCollapsed(collapsed: Boolean) {
+        if (collapsed == headerCollapsed) return
+        headerCollapsed = collapsed
+        val header = findViewById<View>(R.id.homeHeader)
+        header.layoutParams = header.layoutParams.apply {
+            height = if (collapsed) (84 * resources.displayMetrics.density).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        val alpha = if (collapsed) 0f else 1f
+        findViewById<View>(R.id.imgSignature).alpha = alpha
+        findViewById<View>(R.id.tvSignature).alpha = alpha
+    }
+
     // ------------------------------------------------------------------ drawer kiri
 
     private fun setUpLeftDrawer() {
@@ -214,6 +242,7 @@ class MainActivity : Activity() {
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
+        setHeaderCollapsed(false)
         refreshSummary()
     }
 

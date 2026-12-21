@@ -81,6 +81,10 @@ data class DownloadEntry(
     val log: String? = null,
     /** URL media hasil resolve terakhir; dipakai fallback DownloadManager bila unduhan internal gagal. */
     val resolvedUrl: String? = null,
+    /** Metadata dari API resolver (judul/caption/penulis); dipakai LibraryBridge untuk sidecar Pustaka. */
+    val title: String? = null,
+    val caption: String? = null,
+    val author: String? = null,
     val updatedAt: Long = createdAt,
 ) {
     /** 0..100, atau -1 bila total belum diketahui. */
