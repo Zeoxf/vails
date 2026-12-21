@@ -5,6 +5,8 @@ import com.vails.core.downloader.DownloadStatus
 import com.vails.core.downloader.UrlRules
 import com.vails.core.downloader.provider.DownloadProvider
 import com.vails.core.downloader.provider.ProviderOptions
+import com.vails.core.downloader.provider.ProviderPolicy
+import com.vails.core.downloader.provider.ResolveGuard
 import com.vails.core.downloader.provider.ProviderRegistry
 import com.vails.core.downloader.provider.ProviderSettings
 import com.vails.core.downloader.provider.ResolveResult
@@ -18,6 +20,8 @@ class ProviderStrategy(
     private val registry: ProviderRegistry,
     private val settings: () -> ProviderSettings,
     private val offer: (String, List<String>) -> Unit = { _, _ -> },
+    /** Kebijakan resolve per provider (batas waktu + percobaan ulang). Default = perilaku lama. */
+    private val policy: (String) -> ProviderPolicy = { ProviderPolicy() },
 ) : DownloadStrategy {
 
     override val id = ID
@@ -49,7 +53,12 @@ class ProviderStrategy(
             val name = shortName(provider)
             trail += "$name…"          // tahap Resolving
             publish()
-            when (val r = provider.resolve(entry.url, options, ctx.token)) {
+            val resolveResult = ResolveGuard.resolve(provider, entry.url, options, ctx.token, policy(provider.id)) { n, why ->
+                trail[trail.lastIndex] = "$name… ↻$n"
+                publish()
+                com.vails.core.diag.DiagLog.add("resolve", "${provider.id}: coba ulang $n — ${why.take(120)}")
+            }
+            when (val r = resolveResult) {
                 is ResolveResult.Resolved -> {
                     trail[trail.lastIndex] = "$name ✓" + traceSuffix(r.trace)
                     r.meta?.let { m -> ctx.setMeta(m.title, m.caption, m.author) }

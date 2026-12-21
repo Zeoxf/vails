@@ -33,8 +33,8 @@ enum class StageState {
 
 /** Aksi dock yang dijalankan host; renderer hanya menyebut aksinya, tidak menyentuh pemutar/sheet secara langsung. */
 enum class StageAction {
-    SPEED, LOOP, AB, CAPTURE, CAPTURE_NOTE, BOOKMARK, FIT, COMPARE, SNAPSHOT, NOTE, NOTES, TRANSCRIPT,
-    COMPARE_MODE, COMPARE_SWAP, COMPARE_CLOSE,
+    SPEED, FRAME_BACK, FRAME_FWD, LOOP, AB, CAPTURE, CAPTURE_NOTE, BOOKMARK, FIT, COMPARE, SNAPSHOT, NOTE, NOTES, TRANSCRIPT,
+    COMPARE_MODE, COMPARE_SWAP, COMPARE_CLOSE, LOUPE, MINI,
 }
 
 /** Catatan yang di-pin untuk aset ini; tampil sebagai chip "edit cepat" di dock. */

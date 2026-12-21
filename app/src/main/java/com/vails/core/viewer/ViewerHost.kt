@@ -1,7 +1,7 @@
 package com.vails.core.viewer
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.app.Dialog
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
@@ -37,11 +37,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.AssetKind
 import com.vails.contract.AssetResolver
 import com.vails.contract.MediaAsset
@@ -179,7 +177,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private var markers: List<Marker> = emptyList()
     private var lastMarkerIdx = -2
     private var currentBookmarks: List<FrameBookmark> = emptyList()
-    private val speeds = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+    private val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 2.5f, 3f)
     private val inspector by lazy { FileInspector(this) }
 
     // ------------------------------------------------------------------------------------ lifecycle
@@ -192,7 +190,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
         val startAsset = resolveStartAsset()
         if (startAsset == null) {
-            Toast.makeText(this, "Berkas tidak ditemukan", Toast.LENGTH_LONG).show()
+            com.vails.core.ui.VailsToast.show(this, "Berkas tidak ditemukan")
             finish()
             return
         }
@@ -212,7 +210,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun buildPlaylist(start: MediaAsset) {
-        val all = Library.index.all().map { it.asset }
+        val all = Library.index.all().map { it.asset }.filterNot { Library.trash.contains(it.id) }
         val idx = all.indexOfFirst { it.id == start.id }
         if (idx >= 0) {
             playlist = all; index = idx; asset = all[idx]
@@ -222,11 +220,38 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onPause() {
-        player.pause()
+        saveResume()
+        if (!inPip() && !keepBackground()) player.pause()
         super.onPause()
     }
 
+    override fun onStop() {
+        if (!keepBackground()) player.pause() // jendela PiP ditutup atau layar mati; audio boleh lanjut di latar
+        saveResume()
+        super.onStop()
+    }
+
+    /** Audio yang sedang diputar dan pengguna mengizinkan latar: jangan dijeda saat Activity tidak tampil. */
+    private fun bgAudioEnabled() = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_BG_AUDIO, true)
+    private fun keepBackground() = ::asset.isInitialized && asset.kind == AssetKind.AUDIO && player.isPlaying && bgAudioEnabled()
+
+    private val bgController = object : BackgroundBridge.Controller {
+        override val eligible: Boolean get() = ::asset.isInitialized && asset.kind == AssetKind.AUDIO && bgAudioEnabled()
+        override val title: String get() = if (::asset.isInitialized) asset.title else "Audio"
+        override val isPlaying: Boolean get() = player.isPlaying
+        override val positionMs: Long get() = player.positionMs.toLong()
+        override val durationMs: Long get() = player.durationMs.toLong()
+        override fun play() = player.play()
+        override fun pause() = player.pause()
+        override fun seekTo(ms: Long) = player.seekTo(ms.toInt())
+    }
+
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 26) pipControls?.stop()
+        if (BackgroundBridge.controller === bgController) {
+            BackgroundBridge.controller = null
+            AudioPlaybackService.stop(this)
+        }
         generation++
         main.removeCallbacksAndMessages(null)
         if (::chrome.isInitialized) chrome.release()
@@ -390,6 +415,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
         // lembar transkrip & hook (audio): melayang tepat di atas dock, default tertutup
         transcriptSheet = TranscriptSheet(this, object : TranscriptSheet.Host {
+            override fun editTranscript() = editLyrics()
             override fun seekTo(ms: Long) = player.seekTo(ms.toInt())
             override fun onSheetChanged(open: Boolean) { chrome.poke() }
         })
@@ -857,7 +883,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (playlist.size <= 1) { toast("Hanya satu aset di pustaka"); return }
         val redact = GestureZonePrefs.redact(this)
         val items = playlist.mapIndexed { i, a -> "${i + 1}. " + (if (redact) "(disamarkan)" else a.title) }.toTypedArray()
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Playlist")
             .setItems(items) { _, which -> index = which; loadAsset(playlist[which], 0) }
             .setNegativeButton("Tutup", null)
@@ -993,7 +1019,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private val hideHint = Runnable { hintView.visibility = View.GONE }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = com.vails.core.ui.VailsToast.show(this, msg)
 
     // ------------------------------------------------------------------------------------ renderer stage
 
@@ -1048,6 +1074,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private fun performStageAction(action: StageAction) {
         when (action) {
             StageAction.SPEED -> cycleSpeed()
+            StageAction.FRAME_BACK -> frameStep(-1)
+            StageAction.FRAME_FWD -> frameStep(1)
             StageAction.LOOP -> cycleLoop()
             StageAction.AB -> { toast(player.markAB()); updateAbLabel() }
             StageAction.CAPTURE -> captureAt(player.positionMs.toLong())
@@ -1055,6 +1083,12 @@ class ViewerHost : Activity(), PlayerController.Listener {
             StageAction.BOOKMARK -> addBookmark()
             StageAction.FIT -> { zoom.animateReset(); flash("Fit") }
             StageAction.COMPARE -> showCompareChooser()
+            StageAction.MINI -> when {
+                isTaskRoot -> toast("Mini PiP butuh layar Vails lain di belakang Viewer")
+                MiniPip.start(this, Uri.parse(asset.uri), player.positionMs) -> { player.pause(); finish() }
+                else -> toast("Video tidak bisa dibuka di Mini PiP")
+            }
+            StageAction.LOUPE -> { zoom.loupe = !zoom.loupe; flash(if (zoom.loupe) "Loupe aktif" else "Loupe mati") }
             StageAction.SNAPSHOT -> captureAt(0L)
             StageAction.NOTE -> addQuickNote()
             StageAction.NOTES -> notesSheet.toggle()
@@ -1119,6 +1153,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     // ------------------------------------------------------------------------------------ memuat aset
 
     private fun loadAsset(a: MediaAsset, startMs: Int) {
+        saveResume()
         generation++
         val gen = generation
         closeCompare()
@@ -1142,8 +1177,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
         pinnedNotes = emptyList()
         lastZoomed = false
         lastState = null
-        pendingStartMs = startMs
         asset = a
+        loadSubtitles()
+        pendingStartMs = if (startMs == 0 && a.kind != AssetKind.PHOTO) resumePrefs().getInt(a.id, 0) else startMs
         // Handoff/share lewat router butuh resolver yang mengenal aset sementara (belum ada di indeks).
         router.assetResolver = AssetResolver { id -> if (id == asset.id) asset else Library.index.resolve(id) }
 
@@ -1214,6 +1250,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
         waveform.positionMs = positionMs.toLong()
         renderer?.onProgress(positionMs.toLong())
+        showCue(positionMs.toLong())
         if (transcriptRows.isNotEmpty()) transcriptSheet.setPosition(positionMs.toLong())
         if (notesSheet.isOpen) notesSheet.setPosition(positionMs.toLong())
         if (markers.isNotEmpty()) {
@@ -1226,8 +1263,14 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onPlayingChanged(playing: Boolean) {
+        if (Build.VERSION.SDK_INT >= 26) pipControls?.refresh()
         playBtn.setIconRes(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playingNow = playing
+        if (playing && asset.kind == AssetKind.AUDIO && bgAudioEnabled()) {
+            BackgroundBridge.controller = bgController
+            AudioPlaybackService.start(this)
+        }
+        BackgroundBridge.notifyState()
         renderer?.onPlayingChanged(playing)
         chrome.poke()   // memutar: hitung mundur hide (video); jeda: tampil tetap
         notifyState()
@@ -1237,7 +1280,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (::backdrop.isInitialized) backdrop.request()
         if (captureAfterSeek) {
             captureAfterSeek = false
-            main.postDelayed({ captureNow(positionMs.toLong()) }, 250)
+            main.postDelayed({ captureNow(positionMs.toLong()); burstAdvance() }, 250)
         }
     }
 
@@ -1345,6 +1388,44 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
     }
 
+    // ---- 1.2.2 part 9: burst capture + trek audio
+
+    private var burstLeft = 0
+    private var burstNextMs = 0L
+
+    /** Tangkap [BURST_COUNT] frame berurutan tiap [BURST_STEP_MS] mulai dari posisi sekarang (video dijeda). */
+    private fun startBurst() {
+        if (asset.kind != AssetKind.VIDEO) { toast("Burst hanya untuk video"); return }
+        if (burstLeft > 0) { toast("Burst masih berjalan"); return }
+        player.pause()
+        burstLeft = BURST_COUNT
+        burstNextMs = player.positionMs.toLong()
+        captureNow(burstNextMs)
+        burstAdvance()
+    }
+
+    private fun burstAdvance() {
+        if (burstLeft <= 0) return
+        burstLeft--
+        if (burstLeft == 0) { flash("Burst selesai"); return }
+        burstNextMs += BURST_STEP_MS
+        if (isDestroyed || burstNextMs >= player.durationMs) { burstLeft = 0; flash("Burst berhenti di akhir video"); return }
+        captureAfterSeek = true
+        player.seekTo(burstNextMs.toInt())
+    }
+
+    private fun showAudioTracks() {
+        val tracks = player.audioTracks()
+        if (tracks.size < 2) { toast(if (tracks.isEmpty()) "Trek audio tidak terbaca" else "Hanya ada satu trek audio"); return }
+        VailsDialog.Builder(this)
+            .setTitle("Trek audio")
+            .setSingleChoiceItems(tracks.map { it.label }.toTypedArray(), tracks.indexOfFirst { it.selected }.coerceAtLeast(0)) { d, which ->
+                toast(if (player.selectAudioTrack(tracks[which].index)) "Dipakai: ${tracks[which].label}" else "Perangkat menolak pindah trek")
+                d.dismiss()
+            }
+            .show()
+    }
+
     private fun addBookmark() {
         val parent = asset
         val pos = player.positionMs.toLong()
@@ -1399,7 +1480,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun confirmDeleteBookmark(b: FrameBookmark) {
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Hapus ${b.label.ifBlank { "bookmark" }}?")
             .setMessage("Gambar capture di folder aplikasi juga ikut dihapus.")
             .setNegativeButton("Batal", null)
@@ -1423,7 +1504,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         val a = currentFrameBitmap()
         if (a == null) { toast("Frame saat ini belum siap"); return }
         val labels = withImage.map { TimeFormat.clock(it.positionMs) + "  ·  " + it.label }.toTypedArray()
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Bandingkan frame sekarang (A) dengan…")
             .setItems(labels) { _, which ->
                 val path = withImage[which].capturePath ?: return@setItems
@@ -1446,7 +1527,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (others.isEmpty()) { toast("Tidak ada foto lain di pustaka untuk dibandingkan"); return }
         val redact = GestureZonePrefs.redact(this)
         val labels = others.map { if (redact) "(disamarkan)" else it.title }.toTypedArray()
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Pilih foto B")
             .setItems(labels) { _, which ->
                 val pick = others[which]
@@ -1578,10 +1659,27 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
     }
 
+    private fun editLyrics() {
+        val note = Library.notes.forAsset(asset.id).firstOrNull { n ->
+            n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) }
+        } ?: return toast("Belum ada catatan lirik untuk diedit")
+        com.vails.core.ui.VailsInputSheet(this, "Edit lirik")
+            .field("Satu baris per penanda waktu", note.bodyMd, 12)
+            .show { (value) ->
+                if (TranscriptMarkers.parse(value).isEmpty()) {
+                    "Tidak ada penanda waktu yang terbaca"
+                } else {
+                    Library.notes.put(note.copy(bodyMd = value, updatedAt = System.currentTimeMillis()))
+                    refreshMarkers()
+                    null
+                }
+            }
+    }
+
     private fun showMarkerList() {
         if (markers.isEmpty()) return
         val items = markers.map { TimeFormat.clock(it.timeMs) + "   " + it.text }.toTypedArray()
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Penanda")
             .setItems(items) { _, i -> player.seekTo(markers[i].timeMs.toInt()) }
             .setNegativeButton("Tutup", null)
@@ -1599,7 +1697,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         // opsi "Jeda saat menulis" (default aktif): video/audio dijeda selama editor terbuka
         val wasPlaying = pos != null && playingNow && getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_PAUSE_WRITE, true)
         if (wasPlaying) player.pause()
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle(if (pos != null) "Catatan @ " + TimeFormat.clock(pos) else "Catatan")
             .setView(input)
             .setOnDismissListener { if (wasPlaying) player.play() }
@@ -1632,7 +1730,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             minLines = 6
             gravity = Gravity.TOP
         }
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Impor lirik / transkrip")
             .setView(input)
             .setNegativeButton("Batal", null)
@@ -1732,7 +1830,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             minLines = 5
             gravity = Gravity.TOP
         }
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle(if (n.timestampMs != null) "Catatan @ " + TimeFormat.clock(n.timestampMs!!) else "Catatan")
             .setView(input)
             .setNegativeButton("Batal", null)
@@ -1759,6 +1857,253 @@ class ViewerHost : Activity(), PlayerController.Listener {
             .show()
     }
 
+    // ------------------------------------------------------------------ alat tambahan
+
+    private fun resumePrefs() = getSharedPreferences("viewer_resume", MODE_PRIVATE)
+
+    /** Simpan posisi; awal dan 5 detik terakhir dianggap "mulai dari nol". */
+    private fun saveResume() {
+        if (!::asset.isInitialized || asset.kind == AssetKind.PHOTO) return
+        val pos = player.positionMs
+        if (player.durationMs <= 0 || pos <= 0) return
+        val editor = resumePrefs().edit()
+        if (pos < 5000 || pos > player.durationMs - 5000) editor.remove(asset.id) else editor.putInt(asset.id, pos)
+        editor.apply()
+    }
+
+    /** Perkiraan 30 fps; presisi seek penuh mulai Android 8. */
+    private fun frameStep(dir: Int) {
+        player.pause()
+        player.seekBy(dir * 33L)
+        flash(if (dir < 0) "−1f" else "+1f")
+    }
+
+    private val sleepRunnable = Runnable {
+        player.pause()
+        toast("Timer tidur selesai")
+    }
+
+    private fun showSleepTimer() {
+        val minutes = intArrayOf(0, 15, 30, 60)
+        val labels = minutes.map { if (it == 0) "Matikan timer" else "$it menit" }.toTypedArray()
+        VailsDialog.Builder(this)
+            .setTitle("Timer tidur")
+            .setItems(labels) { _, which ->
+                main.removeCallbacks(sleepRunnable)
+                if (minutes[which] > 0) {
+                    main.postDelayed(sleepRunnable, minutes[which] * 60_000L)
+                    toast("Jeda otomatis dalam ${minutes[which]} menit")
+                }
+            }
+            .show()
+    }
+
+    private fun inPip() = Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT < 26 || !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            toast("Perangkat ini tidak mendukung PiP")
+            return
+        }
+        zoom.resetZoom()
+        val ok = try {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+        } catch (e: Exception) {
+            false
+        }
+        if (!ok) toast("PiP ditolak sistem. Periksa izin PiP aplikasi")
+    }
+
+    private var pipControls: PipControls? = null
+    private val hiddenForPip = HashMap<View, Int>()
+
+    /** Di jendela PiP hanya media yang tampil: tanpa judul, catatan, atau teks apa pun. */
+    override fun onPictureInPictureModeChanged(isInPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPip, newConfig)
+        if (Build.VERSION.SDK_INT >= 26) {
+            pipControls?.stop()
+            pipControls = null
+            if (isInPip && asset.kind == AssetKind.VIDEO) {
+                pipControls = PipControls(this, { player.isPlaying }) { if (player.isPlaying) player.pause() else player.play() }
+                    .also { it.start() }
+            }
+        }
+        if (isInPip) {
+            for (i in 0 until root.childCount) {
+                val child = root.getChildAt(i)
+                if (child !== zoom) {
+                    hiddenForPip[child] = child.visibility
+                    child.visibility = View.GONE
+                }
+            }
+        } else {
+            hiddenForPip.forEach { (child, visibility) -> child.visibility = visibility }
+            hiddenForPip.clear()
+        }
+    }
+
+    // ------------------------------------------------------------------ subtitle
+
+    private var cues: List<Subtitles.Cue> = emptyList()
+    private var subtitleTarget: String? = null
+
+    private val subtitleView: TextView by lazy {
+        TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setShadowLayer(6f, 0f, 0f, Color.BLACK)
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            visibility = View.GONE
+            root.addView(this, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = dp(160) })
+        }
+    }
+
+    private fun subtitleFile(id: String) = java.io.File(filesDir, "subtitles/" + id.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".txt")
+
+    private fun loadSubtitles() {
+        val file = subtitleFile(asset.id)
+        cues = if (asset.kind == AssetKind.VIDEO && file.exists()) Subtitles.parse(file.readText()) else emptyList()
+        subtitleView.visibility = View.GONE
+    }
+
+    private fun showCue(positionMs: Long) {
+        if (cues.isEmpty() || inPip()) return
+        val text = Subtitles.textAt(cues, positionMs)
+        if (subtitleView.text.toString() != text) subtitleView.text = text
+        subtitleView.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun pickSubtitle() {
+        subtitleTarget = asset.id
+        val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQUEST_SUBTITLE)
+        } catch (e: Exception) {
+            toast("Tidak ada pemilih berkas")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SUBTITLE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val id = subtitleTarget ?: return
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (out.size() <= MAX_SUBTITLE_BYTES) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            } ?: return toast("Berkas tidak bisa dibaca")
+            val text = String(bytes, Charsets.UTF_8)
+            if (bytes.size > MAX_SUBTITLE_BYTES || Subtitles.parse(text).isEmpty()) {
+                toast("Bukan subtitle SRT/VTT yang sah (maks 2 MB)")
+                return
+            }
+            subtitleFile(id).apply { parentFile?.mkdirs() }.writeText(text)
+            if (asset.id == id) {
+                loadSubtitles()
+                showCue(player.positionMs.toLong())
+            }
+            toast("Subtitle dimuat")
+        } catch (e: Exception) {
+            toast("Gagal memuat subtitle")
+        }
+    }
+
+    // ------------------------------------------------------------------ foto
+
+    private fun editPhoto() {
+        val bitmap = photoBmp() ?: return toast("Foto belum selesai dimuat")
+        com.vails.core.ui.Redaction.guard(this) {
+            PhotoEditDialog(this, bitmap, asset.title) { saved ->
+                playlist = playlist + saved
+                index = playlist.lastIndex
+                loadAsset(saved, 0)
+            }.show()
+        }
+    }
+
+    private fun showExif() {
+        val tags = listOf(
+            "Dibuat" to "DateTime", "Kamera" to "Make", "Model" to "Model", "Lebar" to "ImageWidth",
+            "Tinggi" to "ImageLength", "Bukaan" to "FNumber", "Eksposur" to "ExposureTime",
+            "ISO" to "ISOSpeedRatings", "Fokus" to "FocalLength", "Lintang" to "GPSLatitude", "Bujur" to "GPSLongitude",
+        )
+        val redact = GestureZonePrefs.redact(this)
+        val lines = try {
+            contentResolver.openInputStream(android.net.Uri.parse(asset.uri))?.use { input ->
+                val exif = android.media.ExifInterface(input)
+                tags.mapNotNull { (label, tag) ->
+                    val value = exif.getAttribute(tag) ?: return@mapNotNull null
+                    "$label: " + if (redact && tag.startsWith("GPS")) "(disamarkan)" else value
+                }
+            }.orEmpty()
+        } catch (e: Exception) {
+            emptyList()
+        }
+        com.vails.core.ui.VailsSheet(this, "Info EXIF").apply {
+            text(if (lines.isEmpty()) "Tidak ada data EXIF." else lines.joinToString("\n"))
+        }.show()
+    }
+
+    private fun renameCurrent() {
+        val id = asset.id
+        if (Library.index.record(id) == null) {
+            toast("Hanya aset pustaka yang bisa diganti namanya")
+            return
+        }
+        com.vails.core.ui.Redaction.guard(this) {
+            val name = com.vails.core.library.AssetFiles.currentName(this, asset.uri) ?: return@guard toast("Berkas tidak ditemukan")
+            com.vails.core.ui.VailsInputSheet(this, "Ganti nama")
+                .field("Nama baru", name.substringBeforeLast('.'))
+                .show { (base) ->
+                    val store = com.vails.core.downloader.DownloadEngine.get(this).store
+                    com.vails.core.library.AssetFiles.rename(this, store, id, base).also { problem ->
+                        val updated = if (problem == null) Library.index.resolve(id) else null
+                        if (updated != null) {
+                            playlist = playlist.map { if (it.id == id) updated else it }
+                            loadAsset(updated, player.positionMs)
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun trashCurrent() {
+        val removed = asset
+        if (Library.index.record(removed.id) == null) {
+            toast("Hanya aset pustaka yang bisa dipindahkan")
+            return
+        }
+        Library.trash.add(removed.id)
+        if (playlist.size <= 1) {
+            toast("Dipindahkan ke Sampah. Pulihkan lewat Downloader › Antrean & jadwal")
+            finish()
+            return
+        }
+        val at = index
+        playlist = playlist.filterNot { it.id == removed.id }
+        index = at.coerceAtMost(playlist.lastIndex)
+        loadAsset(playlist[index], 0)
+        com.vails.core.ui.VailsToast.undo(this, "Dipindahkan ke Sampah", commit = {}) {
+            Library.trash.restore(removed.id)
+            playlist = playlist.toMutableList().apply { add(at.coerceAtMost(size), removed) }
+            index = at.coerceAtMost(playlist.lastIndex)
+            loadAsset(removed, 0)
+        }
+    }
+
     private fun showInspector() {
         if (notesSheet.isOpen) notesSheet.close()
         val content = inspector.buildView(
@@ -1771,27 +2116,68 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun showMenu(anchor: View) {
-        val m = PopupMenu(this, anchor)
-        m.menu.add(0, 1, 0, "File Inspector")
-        m.menu.add(0, 2, 1, "Zona gestur…")
-        m.menu.add(0, 3, 2, "Impor lirik/transkrip")
-        m.menu.add(0, 4, 3, "Daftar penanda")
-        m.menu.add(0, 5, 4, "Kirim ke Converter")
-        m.menu.add(0, 6, 5, "Kirim ke Editor")
-        m.menu.add(0, 7, 6, "Bagikan berkas")
-        m.menu.add(0, 8, 7, "Reset zoom")
-        m.menu.add(0, 9, 8, "Laci catatan")
-        m.menu.add(0, 10, 9, "Buka di aplikasi lain")
-        m.menu.add(0, 12, 10, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_RADAR_END, false)) "Radar di sisi kiri" else "Radar di sisi kanan")
-        m.menu.add(0, 13, 11, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_SECURE, false)) "Layar recents hitam saat Redaksi: ON" else "Layar recents hitam saat Redaksi: OFF")
-        m.menu.add(0, 14, 12, if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_PAUSE_WRITE, true)) "Jeda saat menulis catatan: ON" else "Jeda saat menulis catatan: OFF")
+        val entries = ArrayList<Pair<Int, String>>()
+        entries.add(1 to "File Inspector")
+        entries.add(2 to "Zona gestur…")
+        entries.add(3 to "Impor lirik/transkrip")
+        entries.add(4 to "Daftar penanda")
+        entries.add(5 to "Kirim ke Converter")
+        entries.add(6 to "Kirim ke Editor")
+        entries.add(7 to "Bagikan berkas")
+        entries.add(8 to "Reset zoom")
+        entries.add(9 to "Laci catatan")
+        entries.add(10 to "Buka di aplikasi lain")
+        entries.add(12 to if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_RADAR_END, false)) "Radar di sisi kiri" else "Radar di sisi kanan")
+        entries.add(13 to if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_SECURE, false)) "Layar recents hitam saat Redaksi: ON" else "Layar recents hitam saat Redaksi: OFF")
+        entries.add(14 to if (getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).getBoolean(KEY_PAUSE_WRITE, true)) "Jeda saat menulis catatan: ON" else "Jeda saat menulis catatan: OFF")
         if (Build.VERSION.SDK_INT >= 31) {
-            m.menu.add(0, 15, 13, if (blurEnabled()) "Blur latar kaca: ON" else "Blur latar kaca: OFF")
+            entries.add(15 to if (blurEnabled()) "Blur latar kaca: ON" else "Blur latar kaca: OFF")
         }
-        m.menu.add(0, 11, 14, "Kembali")
-        m.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
+        if (asset.kind == AssetKind.VIDEO) {
+            entries.add(18 to "Putar 90°")
+            entries.add(19 to "Cermin horizontal")
+            if (Build.VERSION.SDK_INT >= 26) entries.add(20 to "Picture-in-Picture")
+            entries.add(26 to if (player.muted) "Nyalakan suara" else "Bisukan")
+            entries.add(27 to "Trek audio…")
+            entries.add(28 to "Burst capture ($BURST_COUNT frame)")
+        }
+        if (asset.kind != AssetKind.PHOTO) entries.add(21 to "Timer tidur")
+        if (asset.kind == AssetKind.AUDIO) entries.add(29 to if (bgAudioEnabled()) "Putar di latar: ON" else "Putar di latar: OFF")
+        if (asset.kind == AssetKind.VIDEO) {
+            entries.add(22 to "Muat subtitle SRT/VTT")
+            if (cues.isNotEmpty()) entries.add(23 to "Hapus subtitle")
+        }
+        if (asset.kind == AssetKind.PHOTO) {
+            entries.add(24 to "Sensor & pipet warna")
+            entries.add(25 to "Info EXIF")
+        }
+        entries.add(16 to "Ganti nama")
+        entries.add(17 to "Pindahkan ke Sampah")
+        entries.add(11 to "Kembali")
+        VailsDialog.Builder(this)
+            .setTitle("Menu")
+            .setItems(entries.map { it.second }.toTypedArray()) { _, which ->
+            when (entries[which].first) {
                 1 -> showInspector()
+                16 -> renameCurrent()
+                22 -> pickSubtitle()
+                23 -> { subtitleFile(asset.id).delete(); loadSubtitles() }
+                24 -> editPhoto()
+                25 -> showExif()
+                18 -> (renderer as? VideoStage)?.rotate()
+                19 -> (renderer as? VideoStage)?.flip()
+                20 -> enterPip()
+                26 -> { player.setMuted(!player.muted); toast(if (player.muted) "Suara dimatikan" else "Suara dinyalakan") }
+                27 -> showAudioTracks()
+                28 -> startBurst()
+                29 -> {
+                    val on = !bgAudioEnabled()
+                    getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).edit().putBoolean(KEY_BG_AUDIO, on).apply()
+                    if (!on) AudioPlaybackService.stop(this) else BackgroundBridge.notifyState()
+                    toast(if (on) "Audio lanjut di latar dengan kontrol layar kunci" else "Audio dijeda saat aplikasi ditutup")
+                }
+                21 -> showSleepTimer()
+                17 -> trashCurrent()
                 2 -> showZoneSettings()
                 3 -> importTranscript()
                 4 -> if (markers.isEmpty()) toast("Belum ada penanda") else showMarkerList()
@@ -1828,9 +2214,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
                     applyInsets()
                 }
             }
-            true
-        }
-        m.show()
+            }
+            .show()
     }
 
     private fun showZoneSettings() {
@@ -1842,7 +2227,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 text = "Ketuk 2× zona " + when (z) { Zone.LEFT -> "kiri"; Zone.CENTER -> "tengah"; Zone.RIGHT -> "kanan" }
                 setPadding(0, dp(10), 0, 0)
             })
-            val sp = Spinner(this).apply {
+            val sp = com.vails.core.ui.VailsSpinner(this).apply {
                 adapter = ArrayAdapter(this@ViewerHost, android.R.layout.simple_spinner_dropdown_item, actions.map { it.label })
                 setSelection(actions.indexOf(GestureZonePrefs.get(this@ViewerHost, z)).coerceAtLeast(0))
             }
@@ -1851,12 +2236,12 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
         box.addView(TextView(this).apply { text = "Lompatan seek"; setPadding(0, dp(10), 0, 0) })
         val choices = GestureZonePrefs.STEP_CHOICES
-        val stepSpinner = Spinner(this).apply {
+        val stepSpinner = com.vails.core.ui.VailsSpinner(this).apply {
             adapter = ArrayAdapter(this@ViewerHost, android.R.layout.simple_spinner_dropdown_item, choices.map { "${it / 1000} detik" })
             setSelection(choices.indexOf(GestureZonePrefs.seekStepMs(this@ViewerHost)).coerceAtLeast(0))
         }
         box.addView(stepSpinner)
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Zona gestur satu tangan")
             .setView(box)
             .setNegativeButton("Batal", null)
@@ -1869,15 +2254,21 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     companion object {
+        private const val REQUEST_SUBTITLE = 41
+        private const val MAX_SUBTITLE_BYTES = 2 * 1024 * 1024
+
         private const val PREFS_GLASS = "viewer_glass"
         private const val KEY_DOCK = "dock_expanded_"
         private const val KEY_PAUSE_WRITE = "pause_on_write"
         private const val KEY_RADAR_END = "radar_end"
         private const val KEY_SECURE = "secure_on_redact"
         private const val KEY_BLUR = "glass_blur"
+        private const val KEY_BG_AUDIO = "bg_audio"
         private const val BACKDROP_FRAME_EDGE = 480f
         private const val MAX_PHOTO_EDGE = 2560
         private const val MAX_CAPTURE_EDGE = 1920f
+        private const val BURST_COUNT = 5
+        private const val BURST_STEP_MS = 200L
 
         @Volatile
         private var active: WeakReference<ViewerHost>? = null

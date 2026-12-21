@@ -15,6 +15,7 @@ class VailsApp : Application() {
         ThemeManager.init(this)
         // Indeks pustaka + catatan; jadi resolver aset bersama untuk ModuleRouter.
         Library.init(this)
+        registerActivityLifecycleCallbacks(com.vails.core.ui.VailsToast)
     }
 
     /** HP berpindah mode gelap/terang: bila "Ikuti tema sistem" aktif, tema ikut berganti. */

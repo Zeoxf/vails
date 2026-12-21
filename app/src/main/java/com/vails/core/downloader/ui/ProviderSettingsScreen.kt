@@ -16,7 +16,6 @@ import android.widget.RadioGroup
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.TermuxBridgeFactory
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.DownloadEngine
@@ -106,7 +105,7 @@ class ProviderSettingsScreen : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine()
         }
-        quality = Spinner(this).apply {
+        quality = com.vails.core.ui.VailsSpinner(this).apply {
             adapter = ArrayAdapter(this@ProviderSettingsScreen, android.R.layout.simple_spinner_dropdown_item, ProviderSettings.QUALITIES)
             setSelection(ProviderSettings.QUALITIES.indexOf(s.videoQuality).coerceAtLeast(0))
         }
@@ -161,7 +160,7 @@ class ProviderSettingsScreen : Activity() {
         root.addView(registryInfo)
         root.addView(Ui.button(this, "Daftar provider · tes ping · log resolusi…") { startActivity(Intent(this, RegistryScreen::class.java)) })
         root.addView(Ui.body(this, "Carousel / picker (Instagram, TikTok foto, dll.)"))
-        pickerMode = Spinner(this).apply {
+        pickerMode = com.vails.core.ui.VailsSpinner(this).apply {
             adapter = ArrayAdapter(this@ProviderSettingsScreen, android.R.layout.simple_spinner_dropdown_item, PickerMode.values().map { it.label })
             setSelection(s.pickerMode.ordinal)
         }
@@ -188,6 +187,7 @@ class ProviderSettingsScreen : Activity() {
         root.addView(Ui.button(this, "Pakai folder bersama yang disarankan") { bridgeDir.setText(TermuxBridgeFactory.SUGGESTED_SHARED_DIR); refreshBridgeInfo() })
         root.addView(Ui.button(this, "Beri izin Akses semua file (Android 11+)") { openAllFilesAccess() })
         root.addView(Ui.button(this, "Buat folder & tes bridge") { testBridgeDir() })
+        root.addView(Ui.button(this, "Status & watchdog Bridge… (heartbeat · job · batal · impor)") { showBridgeWatchdog() })
         bridgeInfo = Ui.body(this, "")
         root.addView(bridgeInfo)
 
@@ -195,6 +195,8 @@ class ProviderSettingsScreen : Activity() {
         root.addView(Ui.button(this, "Tes endpoint API utama") { testEndpoint() })
         root.addView(Ui.button(this, "Tes endpoint cadangan (TikTok contoh)") { testBackup() })
         root.addView(Ui.button(this, "Tes jalur TikTok langsung (tanpa API)") { testTikTokWeb() })
+        root.addView(Ui.button(this, "Dry-Run provider (uji resolve, tanpa unduh)…") { dryRunForm() })
+        root.addView(Ui.button(this, "Batas waktu & percobaan ulang per provider…") { policyForm() })
         testResult = Ui.body(this, "")
         root.addView(testResult)
 
@@ -393,7 +395,129 @@ class ProviderSettingsScreen : Activity() {
         }
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    // ------------------------------------------------------------------ 1.2.2 part 9
+
+    /** Batas waktu resolve + percobaan ulang per provider (tersimpan lokal; 0 = perilaku bawaan). */
+    private fun policyForm() {
+        val all = engine.providers.all()
+        val sheet = com.vails.core.ui.VailsInputSheet(this, "Batas waktu & percobaan ulang")
+        all.forEach { p ->
+            val cur = engine.policyStore.get(p.id)
+            sheet.field("${p.label} — batas waktu resolve (dtk; 0 = bawaan, 5–120)", cur.timeoutSec.toString())
+            sheet.field("${p.label} — percobaan ulang (0–3)", cur.retries.toString())
+        }
+        sheet.show("Simpan") { v ->
+            val parsed = all.indices.map { i -> v[i * 2].toIntOrNull() to v[i * 2 + 1].toIntOrNull() }
+            for ((i, pair) in parsed.withIndex()) {
+                com.vails.core.downloader.provider.ProviderPolicy.validate(pair.first, pair.second)?.let { return@show "${all[i].label}: $it" }
+            }
+            all.forEachIndexed { i, p ->
+                engine.policyStore.put(p.id, com.vails.core.downloader.provider.ProviderPolicy(parsed[i].first ?: 0, parsed[i].second ?: 0))
+            }
+            toast("Kebijakan provider tersimpan")
+            null
+        }
+    }
+
+    /** Dry-Run: resolve saja untuk tautan contoh dengan pengaturan TERSIMPAN (tekan Simpan dulu bila baru mengubah). */
+    private fun dryRunForm() {
+        com.vails.core.ui.VailsInputSheet(this, "Dry-Run provider")
+            .field("Tautan contoh (https)", SAMPLE_TIKTOK)
+            .show("Jalankan") { v ->
+                val url = v[0]
+                com.vails.core.downloader.UrlRules.validate(url)?.let { return@show it }
+                runDryRun(url)
+                null
+            }
+    }
+
+    private fun runDryRun(url: String) {
+        val s = engine.settingsStore.load()
+        val opts = com.vails.core.downloader.provider.ProviderOptions(com.vails.core.downloader.DownloadTarget.MEDIA, s.videoQuality, s.audioOnly)
+        testResult.text = "Dry-Run berjalan…"
+        worker.execute {
+            val reports = com.vails.core.downloader.provider.ProviderDryRun.runPlan(
+                engine.providers, url, opts, { id -> engine.policyStore.get(id) }, CancelToken(),
+            )
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val ok = reports.count { it.ok }
+                testResult.text = "Dry-Run selesai: $ok dari ${reports.size} provider menemukan alamat media (tidak ada yang diunduh)."
+                val sheet = com.vails.core.ui.VailsSheet(this, "Hasil Dry-Run")
+                sheet.text(com.vails.core.downloader.provider.ProviderDryRun.format(reports), 13f)
+                sheet.button("Tutup") {}
+                sheet.show()
+            }
+        }
+    }
+
+    private fun showBridgeWatchdog() {
+        val dir = bridgeDir.text.toString().trim()
+        TermuxBridgeFactory.customDirError(dir)?.let { toast("Folder bridge: $it", com.vails.core.ui.Severity.DANGER); return }
+        val bridge = TermuxBridgeFactory.create(this, dir)
+        val wd = com.vails.contract.BridgeWatchdog(bridge)
+        worker.execute {
+            val rep = wd.report()
+            runOnUiThread { if (!isDestroyed) renderWatchdog(bridge, wd, rep) }
+        }
+    }
+
+    private fun renderWatchdog(bridge: com.vails.contract.TermuxBridge, wd: com.vails.contract.BridgeWatchdog, rep: com.vails.contract.BridgeReport) {
+        val sheet = com.vails.core.ui.VailsSheet(this, "Bridge Watchdog")
+        val head = when (rep.health) {
+            com.vails.contract.BridgeHealth.ALIVE -> "● Worker hidup"
+            com.vails.contract.BridgeHealth.STALE -> "◐ Worker tidak terdengar"
+            com.vails.contract.BridgeHealth.NO_WORKER -> "○ Belum ada tanda hidup worker"
+            com.vails.contract.BridgeHealth.NO_TERMUX -> "✗ Termux tidak terpasang"
+            com.vails.contract.BridgeHealth.FOLDER_ERROR -> "✗ Folder bridge bermasalah"
+        }
+        sheet.text(head + (rep.heartbeatAgeMs?.let { " · ${it / 1000} dtk lalu" } ?: ""), 15f)
+        rep.reason?.let { sheet.text(it, 13f) }
+        if (rep.jobs.isEmpty()) sheet.text("Tidak ada job di folder bridge.", 13f)
+        rep.jobs.take(8).forEach { j ->
+            val st = j.state?.wire ?: "menunggu"
+            sheet.text(
+                "${j.jobId} · $st ${j.progress}%" + (if (j.cancelRequested) " · batal diminta" else "") +
+                    (if (j.message.isNotBlank()) " · ${j.message.take(80)}" else ""),
+                12f,
+            )
+            val done = j.state == com.vails.contract.BridgeState.DONE
+            val finished = done || j.state == com.vails.contract.BridgeState.ERROR
+            if (done && j.outputName != null) {
+                sheet.button("Impor hasil: ${j.outputName}") {
+                    worker.execute {
+                        val dest = java.io.File(com.vails.contract.VailsFiles.exportDir(this), "bridge-import")
+                        val r = wd.importOutput(j.jobId, dest)
+                        if (r is com.vails.contract.BridgeImportResult.Ok) bridge.cleanup(j.jobId)
+                        runOnUiThread {
+                            when (r) {
+                                is com.vails.contract.BridgeImportResult.Ok -> toast("Disalin ke Export/bridge-import/${r.file.name}", com.vails.core.ui.Severity.SUCCESS)
+                                is com.vails.contract.BridgeImportResult.Failed -> toast("Impor gagal: ${r.reason}", com.vails.core.ui.Severity.DANGER)
+                            }
+                        }
+                    }
+                }
+            }
+            if (!finished && !j.cancelRequested) {
+                sheet.button("Batalkan job …${j.jobId.takeLast(6)}") {
+                    if (wd.requestCancel(j.jobId)) toast("Permintaan batal ditulis", com.vails.core.ui.Severity.WARNING)
+                    else toast("Tidak bisa menulis penanda batal", com.vails.core.ui.Severity.DANGER)
+                }
+            }
+        }
+        sheet.button("Bersihkan job selesai / dibatalkan") {
+            worker.execute {
+                val n = wd.sweep()
+                runOnUiThread { toast("$n job dibersihkan", com.vails.core.ui.Severity.SUCCESS) }
+            }
+        }
+        sheet.button("Tutup") {}
+        sheet.show()
+    }
+
+    private fun toast(msg: String, sev: com.vails.core.ui.Severity = com.vails.core.ui.Severity.INFO) =
+        com.vails.core.ui.VailsToast.show(this, msg, sev)
 
     private companion object {
         const val SAMPLE_TIKTOK = "https://www.tiktok.com/@scout2015/video/6718335390845095173"

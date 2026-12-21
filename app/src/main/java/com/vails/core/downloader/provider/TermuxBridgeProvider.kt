@@ -35,6 +35,8 @@ class TermuxBridgeProvider(
     /** Batas menunggu worker PERTAMA menulis status.json; lewat = gagal jelas (bukan menunggu 10 menit). */
     private val ackTimeoutMs: Long = 45_000L,
     private val maxBytes: Long = DownloadLimits.MAX_BYTES,
+    /** Umur heartbeat worker (ms) bila diketahui; null = tidak ada tanda hidup. Dipakai agar worker yang sibuk tidak dianggap mati. */
+    private val heartbeatAgeMs: () -> Long? = { null },
 ) : DownloadProvider {
 
     override val id = ID
@@ -87,11 +89,18 @@ class TermuxBridgeProvider(
         while (true) {
             if (ctx.token.isCancelled) return FetchOutcome.Interrupted
             when (val st = b.readStatus(jobId)) {
-                StatusResult.Pending -> if (!acked && System.currentTimeMillis() - started > ackTimeoutMs) {
-                    return fatalAndCleanup(
-                        b, jobId, ctx,
-                        "Worker Termux belum menjawab dalam ${ackTimeoutMs / 1000} dtk — jalankan worker di Termux (docs/BRIDGE.md) atau matikan Manual Bridge",
-                    )
+                StatusResult.Pending -> if (!acked) {
+                    val hb = heartbeatAgeMs()
+                    val alive = hb != null && hb < HEARTBEAT_FRESH_MS
+                    // Worker hidup tetapi sibuk dengan job lain: beri waktu lebih lama sebelum menyerah.
+                    val limit = if (alive) ackTimeoutMs * 4 else ackTimeoutMs
+                    if (System.currentTimeMillis() - started > limit) {
+                        return fatalAndCleanup(
+                            b, jobId, ctx,
+                            if (alive) "Worker Termux hidup tetapi belum mengambil job dalam ${limit / 1000} dtk — antrean worker mungkin penuh"
+                            else "Worker Termux belum menjawab dalam ${limit / 1000} dtk (tanpa heartbeat) — jalankan worker di Termux (docs/BRIDGE.md) atau matikan Manual Bridge",
+                        )
+                    }
                 }
                 is StatusResult.Unavailable -> return FetchOutcome.Retry("Bridge tidak tersedia: ${st.reason}")
                 is StatusResult.Invalid -> return fatalAndCleanup(b, jobId, ctx, "Status worker tidak valid: ${st.reason}")
@@ -156,5 +165,6 @@ class TermuxBridgeProvider(
     companion object {
         const val ID = "termux-bridge"
         const val URL_FILE = "url.txt"
+        private const val HEARTBEAT_FRESH_MS = 60_000L
     }
 }

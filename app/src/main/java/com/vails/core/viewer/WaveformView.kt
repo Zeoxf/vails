@@ -58,10 +58,26 @@ class WaveformView(context: Context) : View(context) {
         contentDescription = "Waveform. Geser untuk mencari posisi; aksi gulir maju atau mundur 10 detik"
     }
 
-    private fun xFor(ms: Long): Float = if (durationMs > 0) width * ms.toFloat() / durationMs else 0f
+    // Cubit dua jari = zoom puncak (1x-8x); jendela mengikuti posisi putar.
+    private var zoomX = 1f
+    private var startMs = 0f
+    private var pinched = false
+    private val spanMs: Float get() = durationMs / zoomX
+    private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+            if (durationMs <= 0 || width <= 0) return false
+            val anchor = startMs + d.focusX / width * spanMs
+            zoomX = (zoomX * d.scaleFactor).coerceIn(1f, 8f)
+            startMs = (anchor - d.focusX / width * spanMs).coerceIn(0f, durationMs - spanMs)
+            invalidate()
+            return true
+        }
+    })
+
+    private fun xFor(ms: Long): Float = if (durationMs > 0) width * (ms - startMs) / spanMs else 0f
 
     private fun msFor(x: Float): Long =
-        if (width <= 0) 0L else (x.coerceIn(0f, width.toFloat()) / width * durationMs).toLong()
+        if (width <= 0) 0L else (startMs + x.coerceIn(0f, width.toFloat()) / width * spanMs).toLong().coerceIn(0L, durationMs)
 
     /** Rata-rata puncak di sekitar [ms] (0..1), dipakai ambient glow untuk berdenyut mengikuti amplitudo. */
     fun amplitudeAt(ms: Long): Float {
@@ -79,7 +95,11 @@ class WaveformView(context: Context) : View(context) {
         val h = height.toFloat()
         val mid = h / 2f
         val p = peaks
-        val playedX = if (durationMs > 0) w * positionMs / durationMs else 0f
+        if (zoomX > 1f && drag == Drag.NONE && !pinch.isInProgress && (positionMs < startMs || positionMs > startMs + spanMs)) {
+            startMs = positionMs - spanMs * 0.1f
+        }
+        startMs = startMs.coerceIn(0f, max(0f, durationMs - spanMs))
+        val playedX = xFor(positionMs)
         val ab = dragAb ?: abRange
 
         // pita rentang A-B (aksen α 0.3)
@@ -91,14 +111,15 @@ class WaveformView(context: Context) : View(context) {
 
         val n = p?.size ?: 0
         paint.style = Paint.Style.FILL
-        paint.strokeWidth = if (n > 0) (w / n * 0.6f).coerceAtLeast(2f) else 3f
+        paint.strokeWidth = if (n > 0) (w / n * zoomX * 0.6f).coerceAtLeast(2f) else 3f
         if (n == 0) {
             paint.color = colorBar
             canvas.drawLine(0f, mid, w, mid, paint)
         } else {
             val step = w / n
             for (i in 0 until n) {
-                val x = step * i + step / 2f
+                val x = if (durationMs > 0) xFor(((i + 0.5f) / n * durationMs).toLong()) else step * i + step / 2f
+                if (x < -step * zoomX || x > w + step * zoomX) continue
                 val half = (p!![i] * (mid - 4f)).coerceAtLeast(2f)
                 paint.color = if (x <= playedX) colorPlayed else colorBar
                 canvas.drawLine(x, mid - half, x, mid + half, paint)
@@ -163,6 +184,17 @@ class WaveformView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (durationMs <= 0) return false
+        pinch.onTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) pinched = false
+        if (e.pointerCount > 1) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            pinched = true
+            drag = Drag.NONE
+            dragAb = null
+            bubbleMs = -1L
+            invalidate()
+        }
+        if (pinched) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)

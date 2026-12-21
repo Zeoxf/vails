@@ -5,7 +5,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.ModuleResult
 
 /** Helper UI programatik sederhana (tanpa AppCompat). */
@@ -60,6 +59,6 @@ object Ui {
             is ModuleResult.NotInstalled -> "${result.module.displayName} belum terpasang (mode split)"
             is ModuleResult.Failure -> result.reason
         }
-        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        com.vails.core.ui.VailsToast.show(ctx, msg)
     }
 }

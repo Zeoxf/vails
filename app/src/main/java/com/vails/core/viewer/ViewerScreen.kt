@@ -43,7 +43,7 @@ class ViewerScreen : Activity() {
         }
         root.addView(Ui.title(this, "Viewer"))
 
-        spinner = Spinner(this).apply {
+        spinner = com.vails.core.ui.VailsSpinner(this).apply {
             this.adapter = themedAdapter(android.R.layout.simple_spinner_dropdown_item, filters.map { it.first })
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = reload()

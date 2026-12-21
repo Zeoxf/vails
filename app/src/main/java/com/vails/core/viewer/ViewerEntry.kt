@@ -47,6 +47,8 @@ class ViewerEntry : ModuleEntry {
         }
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
+        @Suppress("DEPRECATION")
+        (context as? Activity)?.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         return ModuleResult.Launched
     }
 

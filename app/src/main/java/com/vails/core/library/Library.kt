@@ -15,11 +15,15 @@ object Library {
     lateinit var bookmarks: JsonBookmarkStore
         private set
 
+    lateinit var trash: TrashStore
+        private set
+
     fun init(app: Application) {
         val dir = VailsFiles.libraryDir(app).also { it.mkdirs() }
         index = JsonAssetIndex(File(dir, "media_index.json"))
         notes = JsonNoteStore(File(dir, "notes.json"))
         bookmarks = JsonBookmarkStore(File(dir, "bookmarks.json"))
+        trash = TrashStore(File(dir, "trash.json"))
         ModuleRouter.defaultAssetResolver = index
     }
 

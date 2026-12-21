@@ -38,6 +38,17 @@ class DownloadScheduler(
     private val parallel: () -> Int = { config.maxConcurrent },
     private val networkAllowed: () -> Boolean = { true },
 ) {
+    /** Item dipin diambil lebih dulu saat ada slot kosong. */
+    @Volatile
+    var isPinned: (String) -> Boolean = { false }
+
+    /** Gerbang memulai pekerjaan baru; tidak menjeda yang sedang jalan. */
+    @Volatile
+    var canStart: () -> Boolean = { true }
+
+    /** Periksa ulang antrean (mis. saat jendela jadwal terbuka). */
+    fun wake() = pump()
+
     data class Config(
         val maxConcurrent: Int = 2,
         /** Jumlah kegagalan berturut-turut tanpa kemajuan sebelum FAILED. */
@@ -159,11 +170,11 @@ class DownloadScheduler(
     private fun pump() {
         synchronized(lock) {
             if (closed) return
-            while (networkAllowed() && running.size < parallel().coerceAtMost(config.maxConcurrent)) {
+            while (networkAllowed() && canStart() && running.size < parallel().coerceAtMost(config.maxConcurrent)) {
                 val now = clock()
                 val next = store.list()
                     .filter { it.status == DownloadStatus.QUEUED && it.nextRetryAt <= now }
-                    .minByOrNull { it.createdAt } ?: break
+                    .minWithOrNull(compareByDescending<DownloadEntry> { isPinned(it.id) }.thenBy { it.createdAt }) ?: break
                 store.update(next.id) { it.copy(status = DownloadStatus.RUNNING, updatedAt = now) } ?: break
                 val job = Job(CancelToken())
                 running[next.id] = job

@@ -22,6 +22,11 @@ data class CommitResult(
 interface OutputCommitter {
     @Throws(IOException::class)
     fun commit(part: File, fileName: String, mime: String, target: DownloadTarget): CommitResult
+
+    /** Varian yang tahu URL asal, untuk routing folder. Bawaan: abaikan URL. */
+    @Throws(IOException::class)
+    fun commit(part: File, fileName: String, mime: String, target: DownloadTarget, sourceUrl: String): CommitResult =
+        commit(part, fileName, mime, target)
 }
 
 /**

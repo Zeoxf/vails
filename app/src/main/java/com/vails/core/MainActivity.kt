@@ -1,7 +1,7 @@
 package com.vails.core
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.Toast
 import android.widget.Switch
 import android.widget.TextView
 import com.vails.contract.JsonInstalledRegistry
@@ -179,29 +178,34 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ header ciut
 
-    private var headerCollapsed = false
-
+    /**
+     * Header melayang di atas ScrollView. Gulir hanya mengubah translasi/alpha/klip (progres 0f..1f),
+     * tanpa relayout, sehingga tidak ada umpan balik ke posisi gulir (penyebab kedip).
+     */
     private fun setUpCollapsingHeader() {
         val scroll = findViewById<android.widget.ScrollView>(R.id.homeScroll)
-        scroll.setOnScrollChangeListener { _, _, y, _, _ ->
-            val d = resources.displayMetrics.density
-            // Hanya ciut bila konten tetap bisa digulung sesudahnya, agar tidak berkedip buka-tutup.
-            val room = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
-            if (!headerCollapsed && y > 48 * d && room > 140 * d) setHeaderCollapsed(true)
-            else if (headerCollapsed && y == 0) setHeaderCollapsed(false)
+        val overlay = findViewById<View>(R.id.homeOverlay)
+        val max = 76 * resources.displayMetrics.density
+        val clip = android.graphics.Rect()
+        fun update() {
+            val offset = scroll.scrollY.toFloat().coerceIn(0f, max)
+            val progress = offset / max
+            overlay.translationY = -offset
+            findViewById<View>(R.id.btnMenuLeft).translationY = offset
+            findViewById<View>(R.id.btnMenuRight).translationY = offset
+            findViewById<View>(R.id.imgSignature).alpha = 1f - progress
+            findViewById<View>(R.id.tvSignature).alpha = 1f - progress
+            clip.set(0, (overlay.height - offset).toInt(), scroll.width, scroll.height)
+            scroll.clipBounds = clip
         }
-    }
-
-    private fun setHeaderCollapsed(collapsed: Boolean) {
-        if (collapsed == headerCollapsed) return
-        headerCollapsed = collapsed
-        val header = findViewById<View>(R.id.homeHeader)
-        header.layoutParams = header.layoutParams.apply {
-            height = if (collapsed) (84 * resources.displayMetrics.density).toInt() else ViewGroup.LayoutParams.WRAP_CONTENT
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> update() }
+        val relayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val top = overlay.height + (16 * resources.displayMetrics.density).toInt()
+            if (scroll.paddingTop != top) scroll.post { scroll.setPadding(0, top, 0, scroll.paddingBottom) }
+            update()
         }
-        val alpha = if (collapsed) 0f else 1f
-        findViewById<View>(R.id.imgSignature).alpha = alpha
-        findViewById<View>(R.id.tvSignature).alpha = alpha
+        overlay.addOnLayoutChangeListener(relayout)
+        scroll.addOnLayoutChangeListener(relayout)
     }
 
     // ------------------------------------------------------------------ drawer kiri
@@ -242,7 +246,6 @@ class MainActivity : Activity() {
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
-        setHeaderCollapsed(false)
         refreshSummary()
     }
 
@@ -398,7 +401,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_THEME_IMPORT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
-        Toast.makeText(this, "Memeriksa theme pack…", Toast.LENGTH_SHORT).show()
+        com.vails.core.ui.VailsToast.show(this, "Memeriksa theme pack…")
         worker.execute {
             val result = ThemeImporter.fromUri(applicationContext, ThemeManager.registry, uri)
             runOnUiThread {
@@ -408,13 +411,13 @@ class MainActivity : Activity() {
                         val w = result.entry.warnings
                         val msg = "Tema terpasang: ${result.entry.spec.name}" +
                             if (w.isEmpty()) "" else "\nPeringatan: ${w.first()}" + if (w.size > 1) " (+${w.size - 1})" else ""
-                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        com.vails.core.ui.VailsToast.show(this, msg)
                         // Bila id sama dengan tema aktif (pembaruan), bangun ulang; lalu buka picker untuk memilih.
                         ThemeManager.reload()
                         ThemePickerDialog.show(this) { pickThemeFile() }
                     }
                     is ThemeRegistry.InstallResult.Error ->
-                        Toast.makeText(this, result.reason, Toast.LENGTH_LONG).show()
+                        com.vails.core.ui.VailsToast.show(this, result.reason)
                 }
             }
         }
@@ -429,11 +432,11 @@ class MainActivity : Activity() {
         } else {
             "Tidak tersedia: $reason\n\nOpsional — aplikasi tetap berjalan penuh tanpa Termux. Lihat docs/BRIDGE.md."
         }
-        AlertDialog.Builder(this).setTitle("Termux Bridge").setMessage(msg).setPositiveButton("OK", null).show()
+        VailsDialog.Builder(this).setTitle("Termux Bridge").setMessage(msg).setPositiveButton("OK", null).show()
     }
 
     private fun showAboutDialog() {
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Vails")
             .setMessage(
                 "Open-source modular media suite\n" +
@@ -442,11 +445,7 @@ class MainActivity : Activity() {
             )
             .setNeutralButton("Salin log (disanitasi)") { _, _ ->
                 val ok = DiagLog.copySanitized(this)
-                Toast.makeText(
-                    this,
-                    if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log",
-                    Toast.LENGTH_LONG,
-                ).show()
+                com.vails.core.ui.VailsToast.show(this, if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log")
             }
             .setPositiveButton("OK", null)
             .show()

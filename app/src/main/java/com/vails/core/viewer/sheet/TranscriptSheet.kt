@@ -42,6 +42,7 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
 
     interface Host {
         fun seekTo(ms: Long)
+        fun editTranscript()
         fun onSheetChanged(open: Boolean)
     }
 
@@ -56,6 +57,23 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
     private val listBox = LinearLayout(act)
 
     private var rows: List<TranscriptRow> = emptyList()
+    private val search = android.widget.EditText(act).apply {
+        hint = "Cari lirik…"
+        textSize = 14f
+        setSingleLine()
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = filterRows()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+    }
+
+    private fun filterRows() {
+        val q = search.text.toString().trim()
+        boxes.forEachIndexed { i, box ->
+            box.visibility = if (rows[i].text.contains(q, ignoreCase = true)) View.VISIBLE else View.GONE
+        }
+    }
     private var stamps: List<Marker> = emptyList()
     private val boxes = ArrayList<LinearLayout>()
     private val timeViews = ArrayList<TextView>()
@@ -185,7 +203,7 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
 
     private fun targetHeight(): Int {
         val maxPx = (act.resources.displayMetrics.heightPixels * 0.34f).toInt()
-        return max(dp(96), min(maxPx, rows.size * dp(48) + dp(16)))
+        return max(dp(96), min(maxPx, rows.size * dp(48) + dp(112)))
     }
 
     private fun animScale(): Float = try {
@@ -246,6 +264,8 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
     private fun buildRows() {
         listBox.removeAllViews()
         boxes.clear(); timeViews.clear(); textViews.clear(); hookChips.clear()
+        search.setText("")
+        listBox.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
         for (r in rows) {
             val box = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -273,6 +293,13 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
             listBox.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             boxes += box; timeViews += time; textViews += text; hookChips += chip
         }
+        listBox.addView(TextView(act).apply {
+            this.text = "✎ Edit teks"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setOnClickListener { host.editTranscript() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
     }
 
     /** Warna/gaya semua baris menurut tema dan baris aktif (baris aktif tersorot aksen). */
@@ -285,6 +312,9 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
         val body = th?.typeface(ThemeApplier.Slot.BODY) ?: Typeface.SANS_SERIF
         val bold = Typeface.create(body, Typeface.BOLD)
         val mono = th?.typeface(ThemeApplier.Slot.MONO) ?: Typeface.MONOSPACE
+        search.setTextColor(onBg)
+        search.setHintTextColor(muted)
+        search.typeface = body
         val tint = (0x22 shl 24) or (accent and 0x00FFFFFF)
         for (i in boxes.indices) {
             val on = i == active
@@ -303,7 +333,7 @@ class TranscriptSheet(private val act: Activity, private val host: Host) {
 
     /** Gulir ke baris aktif; tidak mengganggu bila pengguna baru saja menggulir sendiri (3 dtk). */
     private fun scrollToActive(force: Boolean = false) {
-        if (!open || active < 0) return
+        if (!open || active < 0 || search.text.isNotEmpty()) return
         if (!force && SystemClock.uptimeMillis() - lastTouch < 3000L) return
         val row = boxes.getOrNull(active) ?: return
         scroll.post { scroll.smoothScrollTo(0, (row.top - scroll.height / 3).coerceAtLeast(0)) }

@@ -71,6 +71,7 @@ class PhotoStage(private val ctx: StageContext) : StageRenderer {
         }
         val chips = buildList {
             add(DockChip("fit", label = "Fit", enabled = i.zoomed, description = "Kembali ke Fit") { ctx.perform(StageAction.FIT) })
+            add(DockChip("loupe", label = "Loupe") { ctx.perform(StageAction.LOUPE) })
             add(DockChip("compare", label = "Bandingkan") { ctx.perform(StageAction.COMPARE) })
             add(DockChip("snapshot", label = "Snapshot") { ctx.perform(StageAction.SNAPSHOT) })
             add(DockChip("note", label = DockLabels.note(false, 0L)) { ctx.perform(StageAction.NOTE) })

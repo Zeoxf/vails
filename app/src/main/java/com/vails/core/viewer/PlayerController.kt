@@ -41,6 +41,12 @@ class PlayerController(private val context: Context, private val listener: Liste
     var durationMs = 0
         private set
 
+    /** Bisu hanya berlaku untuk media yang sedang dibuka; [load] mengembalikannya ke suara normal. */
+    var muted = false
+        private set
+
+    data class AudioTrackInfo(val index: Int, val label: String, val selected: Boolean)
+
     val isPlaying: Boolean get() = prepared && (mp?.isPlaying == true)
     val positionMs: Int get() = if (prepared) mp?.currentPosition ?: 0 else 0
 
@@ -63,6 +69,7 @@ class PlayerController(private val context: Context, private val listener: Liste
         release()
         released = false
         prepared = false
+        muted = false
         pendingSeekMs = startMs
         val p = MediaPlayer()
         mp = p
@@ -71,6 +78,7 @@ class PlayerController(private val context: Context, private val listener: Liste
             surface?.let { p.setSurface(it) }
             p.setOnPreparedListener { m ->
                 prepared = true
+                applyVolume()
                 durationMs = m.duration.coerceAtLeast(0)
                 if (loopMode == LoopMode.ONE) m.isLooping = true
                 listener.onPrepared(durationMs, m.videoWidth, m.videoHeight)
@@ -93,6 +101,45 @@ class PlayerController(private val context: Context, private val listener: Liste
         } catch (e: Exception) {
             listener.onError("Tidak bisa membuka media: ${e.message}")
         }
+    }
+
+    fun setMuted(value: Boolean) {
+        muted = value
+        applyVolume()
+    }
+
+    private fun applyVolume() {
+        val v = if (muted) 0f else 1f
+        try { mp?.setVolume(v, v) } catch (e: Exception) { /* pemutar sudah dilepas */ }
+    }
+
+    /** Daftar trek audio dalam berkas (kosong bila belum siap / tidak terbaca). */
+    fun audioTracks(): List<AudioTrackInfo> {
+        val p = mp ?: return emptyList()
+        if (!prepared) return emptyList()
+        return try {
+            val infos = p.trackInfo ?: return emptyList()
+            val selected = try { p.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) } catch (e: Exception) { -1 }
+            var n = 0
+            val out = ArrayList<AudioTrackInfo>()
+            infos.forEachIndexed { i, t ->
+                if (t.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) {
+                    n++
+                    val lang = t.language?.takeIf { it.isNotBlank() && it != "und" }
+                    out += AudioTrackInfo(i, "Trek audio $n" + (lang?.let { " ($it)" } ?: ""), i == selected)
+                }
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun selectAudioTrack(index: Int): Boolean = try {
+        mp?.selectTrack(index)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     fun attachSurface(surface: Surface?) {

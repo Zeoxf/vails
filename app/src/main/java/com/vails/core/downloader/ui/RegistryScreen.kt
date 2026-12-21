@@ -1,7 +1,7 @@
 package com.vails.core.downloader.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -11,7 +11,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.core.diag.DiagLog
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.DownloadEngine
@@ -71,7 +70,7 @@ class RegistryScreen : Activity() {
         root.addView(logView)
         root.addView(Ui.button(this, "Muat ulang log") { renderLog() })
         root.addView(Ui.button(this, "Salin log (disamarkan)") {
-            Toast.makeText(this, if (DiagLog.copySanitized(this)) "Log disalin" else "Gagal menyalin", Toast.LENGTH_SHORT).show()
+            com.vails.core.ui.VailsToast.show(this, if (DiagLog.copySanitized(this)) "Log disalin" else "Gagal menyalin")
         })
 
         setContentView(scroll)
@@ -186,7 +185,7 @@ class RegistryScreen : Activity() {
         worker.execute {
             val r = engine.rawRegistry.sync(force = true, token = CancelToken())
             runOnUiThread {
-                Toast.makeText(this, "${r.outcome}: ${r.message}".take(120), Toast.LENGTH_LONG).show()
+                com.vails.core.ui.VailsToast.show(this, "${r.outcome}: ${r.message}".take(120))
                 render()
             }
         }
@@ -219,7 +218,7 @@ class RegistryScreen : Activity() {
     }
 
     private fun confirmReset() {
-        AlertDialog.Builder(this).setTitle("Reset urutan & override?")
+        VailsDialog.Builder(this).setTitle("Reset urutan & override?")
             .setMessage("Menghapus urutan buatan sendiri dan override endpoint/aktif/kunci pada provider registry. Provider tambahan sendiri tidak dihapus.")
             .setPositiveButton("Reset") { _, _ -> engine.registryEditor.resetOverrides(); render() }
             .setNegativeButton("Batal", null).show()
@@ -227,12 +226,12 @@ class RegistryScreen : Activity() {
 
     private fun showEndpointDialog(d: ProviderDescriptor) {
         val input = EditText(this).apply { setText(d.endpoint); setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
-        AlertDialog.Builder(this).setTitle("Override endpoint — ${d.name}")
+        VailsDialog.Builder(this).setTitle("Override endpoint — ${d.name}")
             .setMessage("Hanya https, host publik, tanpa IP/localhost. Template boleh memuat {url} {id} {user}; {rawurl} hanya di query.")
             .setView(input)
             .setPositiveButton("Simpan") { _, _ ->
                 val err = engine.registryEditor.setEndpoint(d.id, d.adapter, input.text.toString())
-                if (err != null) Toast.makeText(this, "Ditolak: $err", Toast.LENGTH_LONG).show()
+                if (err != null) com.vails.core.ui.VailsToast.show(this, "Ditolak: $err")
                 render()
             }
             .setNeutralButton("Kembali ke asli") { _, _ -> engine.registryEditor.setEndpoint(d.id, d.adapter, null); render() }
@@ -241,7 +240,7 @@ class RegistryScreen : Activity() {
 
     private fun showKeyDialog(d: ProviderDescriptor) {
         val input = EditText(this).apply { setText(d.apiKey); setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        AlertDialog.Builder(this).setTitle("Kunci API — ${d.name}")
+        VailsDialog.Builder(this).setTitle("Kunci API — ${d.name}")
             .setMessage("Disimpan lokal di perangkat; hanya dikirim ke endpoint provider ini (header Authorization).")
             .setView(input)
             .setPositiveButton("Simpan") { _, _ -> engine.registryEditor.setApiKey(d.id, input.text.toString()); render() }
@@ -253,11 +252,11 @@ class RegistryScreen : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
         val name = EditText(this).apply { hint = "Nama"; setSingleLine() }
         val kinds = listOf("JSON generik (GET)", "JSON generik (POST form)", "Cobalt (POST JSON)")
-        val kind = Spinner(this).apply { adapter = ArrayAdapter(this@RegistryScreen, android.R.layout.simple_spinner_dropdown_item, kinds) }
+        val kind = com.vails.core.ui.VailsSpinner(this).apply { adapter = ArrayAdapter(this@RegistryScreen, android.R.layout.simple_spinner_dropdown_item, kinds) }
         val endpoint = EditText(this).apply { hint = "https://host/api?url={url}"; setSingleLine(); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
         val platforms = EditText(this).apply { hint = "Platform (mis. instagram,tiktok) — kosong = semua"; setSingleLine() }
         listOf(name, kind, endpoint, platforms).forEach { box.addView(it) }
-        AlertDialog.Builder(this).setTitle("Tambah provider").setView(box)
+        VailsDialog.Builder(this).setTitle("Tambah provider").setView(box)
             .setPositiveButton("Tambah") { _, _ ->
                 val adapter = if (kind.selectedItemPosition == 2) AdapterType.COBALT_V1 else AdapterType.GENERIC_JSON_MEDIA
                 val mode = when (kind.selectedItemPosition) { 1 -> RequestMode.POST_FORM; 2 -> RequestMode.POST_JSON; else -> RequestMode.GET }
@@ -269,7 +268,7 @@ class RegistryScreen : Activity() {
                     priority = -100, source = ProviderSource.USER,
                 )
                 val err = engine.registryEditor.add(d, engine.chain.providers().mapTo(HashSet()) { it.id })
-                if (err != null) Toast.makeText(this, "Ditolak: $err", Toast.LENGTH_LONG).show()
+                if (err != null) com.vails.core.ui.VailsToast.show(this, "Ditolak: $err")
                 render()
             }
             .setNegativeButton("Batal", null).show()

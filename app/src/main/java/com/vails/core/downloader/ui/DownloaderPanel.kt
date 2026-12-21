@@ -1,7 +1,14 @@
 package com.vails.core.downloader.ui
 
+import com.vails.core.ui.Severity
+import com.vails.core.ui.VailsDialog
+import com.vails.core.ui.VailsToast
+import com.vails.core.ui.VailsInputSheet
+import com.vails.core.ui.Redaction
+import com.vails.core.library.AssetFiles
+import com.vails.core.ui.VailsSheet
+import android.view.ViewGroup
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -25,7 +32,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.LogSanitizer
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleRouter
@@ -41,6 +47,9 @@ import com.vails.core.downloader.DownloadSummary
 import com.vails.core.downloader.UrlRules
 import com.vails.core.diag.DiagLog
 import com.vails.core.downloader.DownloadTarget
+import com.vails.core.downloader.QueuePrefs
+import com.vails.core.downloader.StartRules
+import com.vails.core.downloader.NameTemplate
 import com.vails.core.downloader.DownloaderUiState
 import com.vails.core.downloader.engine.AddResult
 import com.vails.core.downloader.engine.QueueStore
@@ -76,6 +85,12 @@ class DownloaderPanel(
     private val scheduler: DownloadScheduler get() = engine.scheduler
     private val dispatcher = OutputDispatcher(activity, router)
     private val prefs = DownloadPrefs(activity)
+    private val queuePrefs = QueuePrefs(activity)
+    private var query = ""
+    private var filter = QueueFilter.ALL
+
+    private enum class QueueFilter(val label: String) { ALL("Semua"), ACTIVE("Aktif"), DONE("Selesai"), FAILED("Gagal") }
+    private val fileTools = FileTools(activity) { moveToTrash(it) }
     private val inflater = LayoutInflater.from(activity)
     private val main = Handler(Looper.getMainLooper())
 
@@ -207,6 +222,8 @@ class DownloaderPanel(
         buildTargetChips()
         buildSourceBadges()
         lastSignature = null
+        holders.clear()
+        queueContainer.removeAllViews()
         render(latest)
     }
 
@@ -258,12 +275,12 @@ class DownloaderPanel(
             buildSourceBadges()
         })
         addViewChips()
-        chipsSource.addView(chip("Jadwal & ekspor", false) { showSchedule() })
+        chipsSource.addView(chip("Antrean & jadwal", false) { showSchedule() })
     }
 
     private fun showSchedule() {
         val net = engine.netPrefs
-        val sheet = Sheet(activity, "Jadwal & ekspor")
+        val sheet = VailsSheet(activity, "Antrean & jadwal")
         fun option(label: String, change: () -> Unit) {
             sheet.button(label) {
                 change()
@@ -271,15 +288,235 @@ class DownloaderPanel(
                 showSchedule()
             }
         }
+        fun bulk(label: String, match: (DownloadStatus) -> Boolean, run: (String) -> Unit) {
+            val ids = latest.filter { match(it.status) }.map { it.id }
+            if (ids.isNotEmpty()) sheet.button("$label (${ids.size})") {
+                ids.forEach(run)
+                VailsToast.show(activity, "$label: ${ids.size} item", Severity.SUCCESS)
+            }
+        }
+        bulk("Jeda semua", { it == DownloadStatus.QUEUED || it == DownloadStatus.RESOLVING || it == DownloadStatus.RUNNING }) { scheduler.pause(it) }
+        bulk("Lanjutkan semua", { it == DownloadStatus.PAUSED }) { scheduler.resume(it) }
+        bulk("Ulangi yang gagal", { it == DownloadStatus.FAILED }) { scheduler.resume(it) }
         option("Wi-Fi saja: " + onOff(net.wifiOnly)) { net.wifiOnly = !net.wifiOnly }
         option("Unduhan paralel: ${net.parallel}") { net.parallel = net.parallel % NetPrefs.MAX_PARALLEL + 1 }
         val caps = listOf(0, 512, 1024, 5120)
         option("Batas kecepatan: " + if (net.capKb == 0) "Off" else "${net.capKb} KB/s") {
             net.capKb = caps[(caps.indexOf(net.capKb) + 1) % caps.size]
         }
+        option("Folder per platform: " + onOff(queuePrefs.platformFolders)) { queuePrefs.platformFolders = !queuePrefs.platformFolders }
+        val rules = engine.startRules
+        sheet.button("Jadwal unduh: " + rules.window.ifEmpty { "kapan saja" }) { editWindow() }
+        val floors = listOf(0, 200, 500, 1024, 2048)
+        option("Sisakan ruang: " + if (rules.minFreeMb == 0) "Off" else "${rules.minFreeMb} MB") {
+            rules.minFreeMb = floors[(floors.indexOf(rules.minFreeMb) + 1) % floors.size]
+        }
+        sheet.button("Template nama: " + queuePrefs.nameTemplate) { editTemplate() }
         option("Redaksi ekspor: " + onOff(prefs.redactExport)) { prefs.redactExport = !prefs.redactExport }
+        if (latest.isNotEmpty()) sheet.button("Pilih banyak…") { showBatch() }
+        sheet.button("Cari duplikat") { fileTools.duplicates() }
+        sheet.button("Sampah (${Library.trash.all().size})") { showTrash() }
         sheet.text("Wi-Fi dan batas kecepatan tidak berlaku untuk Termux Bridge maupun DownloadManager manual.", 12f)
         sheet.show()
+    }
+
+    /** Mengubah metadata di Pustaka; nama berkas diubah lewat "Ganti nama". */
+    private fun editMetadata(assetId: String) = Redaction.guard(activity) {
+        val record = Library.index.record(assetId) ?: return@guard
+        VailsInputSheet(activity, "Edit metadata")
+            .field("Judul", record.asset.title)
+            .field("Keterangan", record.asset.caption, 4)
+            .field("Penulis", record.creator.orEmpty())
+            .field("URL sumber", record.asset.sourceUrl.orEmpty())
+            .show { (title, caption, creator, source) ->
+                when {
+                    title.isEmpty() || title.length > 120 -> "Judul harus 1–120 karakter"
+                    source.isNotEmpty() && !source.startsWith("https://", true) -> "URL sumber harus https://"
+                    else -> {
+                        val changedUrl = source != record.asset.sourceUrl.orEmpty()
+                        Library.index.put(
+                            record.copy(
+                                asset = record.asset.copy(title = title, caption = caption, sourceUrl = source.ifEmpty { null }),
+                                creator = creator.ifEmpty { null },
+                                urlKey = if (changedUrl) null else record.urlKey,
+                            ),
+                        )
+                        VailsToast.show(activity, "Metadata disimpan", Severity.SUCCESS)
+                        null
+                    }
+                }
+            }
+    }
+
+    private fun renameAsset(assetId: String) = Redaction.guard(activity) {
+        val uri = Library.index.resolve(assetId)?.uri ?: return@guard
+        val name = AssetFiles.currentName(activity, uri)
+        if (name == null) {
+            toast("Berkas tidak ditemukan")
+            return@guard
+        }
+        val ext = name.substringAfterLast('.', "")
+        VailsInputSheet(activity, if (ext.isEmpty()) "Ganti nama" else "Ganti nama (.$ext)")
+            .field("Nama baru", name.substringBeforeLast('.'))
+            .show { (base) ->
+                AssetFiles.rename(activity, store, assetId, base).also {
+                    if (it == null) {
+                        VailsToast.show(activity, "Nama diganti", Severity.SUCCESS)
+                        refresh()
+                    }
+                }
+            }
+    }
+
+    private fun moveToTrash(assetId: String) {
+        Library.trash.add(assetId)
+        render(latest)
+        VailsToast.undo(activity, "Dipindahkan ke Sampah", commit = {}) {
+            Library.trash.restore(assetId)
+            render(latest)
+        }
+    }
+
+    private fun copyLinks(urls: List<String>) {
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Vails", urls.joinToString("\n")))
+        toast("${urls.size} tautan disalin")
+    }
+
+    private fun copyCaptions(list: List<DownloadEntry>) {
+        val lines = list.mapNotNull { e ->
+            val t = listOfNotNull(e.title, e.caption).filter { it.isNotBlank() }.joinToString(" — ")
+            t.takeIf { it.isNotBlank() }?.let { Redaction.mask(activity, it).toString() }
+        }
+        if (lines.isEmpty()) { toast("Item terpilih tidak punya judul/keterangan"); return }
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Vails", lines.joinToString("\n")))
+        toast("${lines.size} keterangan disalin")
+    }
+
+    /** Satu bundle .zip per aset (media + note.md + meta.json), dibagikan sekaligus. Hanya aset yang tercatat di Pustaka. */
+    private fun exportBundles(assetIds: List<String>) {
+        val redact = prefs.redactExport
+        toast("Menyiapkan ${assetIds.size} bundle…")
+        Thread {
+            val uris = ArrayList<android.net.Uri>()
+            var skipped = 0
+            for (id in assetIds) {
+                try {
+                    val asset = Library.index.resolve(id)
+                    if (asset == null) { skipped++; continue }
+                    val res = ExportBundle.build(
+                        context = activity, asset = asset, notes = Library.notes.forAsset(id),
+                        record = Library.index.record(id), redact = if (redact) RedactionOptions() else null,
+                    )
+                    uris += VailsFiles.uriFor(activity, res.file)
+                } catch (e: Exception) {
+                    skipped++
+                }
+            }
+            main.post {
+                if (uris.isEmpty()) {
+                    toast("Tidak ada bundle yang bisa dibuat (item belum ada di Pustaka)")
+                } else {
+                    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+                        .setType("application/zip")
+                        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (skipped > 0) toast("${uris.size} bundle siap, $skipped dilewati")
+                    activity.startActivity(Intent.createChooser(send, "Export bundle"))
+                }
+            }
+        }.start()
+    }
+
+    private fun showBatch() {
+        val entries = latest.filterNot { Library.trash.contains("dl-" + it.id) }
+            .sortedByDescending { it.createdAt }.take(MAX_SHOWN)
+        val sheet = VailsSheet(activity, "Pilih item")
+        val boxes = entries.map { e ->
+            CheckBox(activity).apply {
+                text = Redaction.name(activity, e.outputName ?: e.fileName) + " · " + e.status.label
+                setTextColor(theme.colors.onBackground)
+                minHeight = Ui.dp(activity, 48)
+                sheet.add(this)
+            }
+        }
+        fun action(label: String, run: (List<DownloadEntry>) -> Unit) {
+            sheet.button(label, close = false) {
+                val chosen = entries.filterIndexed { i, _ -> boxes[i].isChecked }
+                if (chosen.isEmpty()) {
+                    toast("Belum ada item dipilih")
+                } else {
+                    sheet.dismiss()
+                    run(chosen)
+                }
+            }
+        }
+        sheet.button("Pilih semua", close = false) { boxes.forEach { it.isChecked = true } }
+        action("Salin tautan") { list -> copyLinks(list.map { it.url }) }
+        action("Salin keterangan (disensor bila Redaksi aktif)") { list -> copyCaptions(list) }
+        action("Ekspor bundle (.zip, banyak)") { list -> exportBundles(list.map { "dl-" + it.id }) }
+        action("Jeda") { list ->
+            list.filter { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RESOLVING || it.status == DownloadStatus.RUNNING }
+                .forEach { scheduler.pause(it.id) }
+        }
+        action("Lanjutkan / ulangi") { list ->
+            list.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }.forEach { scheduler.resume(it.id) }
+        }
+        action("Pindahkan ke Sampah") { list ->
+            val ids = list.map { "dl-" + it.id }.filter { Library.index.record(it) != null }
+            if (ids.isEmpty()) {
+                toast("Hanya unduhan selesai di pustaka yang bisa dipindahkan")
+            } else {
+                ids.forEach { Library.trash.add(it) }
+                render(latest)
+                VailsToast.undo(activity, "${ids.size} item ke Sampah", commit = {}) {
+                    ids.forEach { Library.trash.restore(it) }
+                    render(latest)
+                }
+            }
+        }
+        sheet.show()
+    }
+
+    private fun showTrash() {
+        val sheet = VailsSheet(activity, "Sampah")
+        val ids = Library.trash.all()
+        if (ids.isEmpty()) sheet.text("Kosong.")
+        ids.forEach { id ->
+            val title = Library.index.resolve(id)?.title ?: id
+            sheet.button(Redaction.name(activity, title)) { showTrashItem(id) }
+        }
+        sheet.show()
+    }
+
+    private fun showTrashItem(id: String) {
+        val asset = Library.index.resolve(id)
+        VailsSheet(activity, Redaction.name(activity, asset?.title ?: id)).apply {
+            button("Pulihkan") {
+                Library.trash.restore(id)
+                render(latest)
+            }
+            button("Hapus permanen…") {
+                VailsSheet(activity, "Hapus permanen?").apply {
+                    text("Berkas media dihapus dan tidak bisa diurungkan. Catatan tetap disimpan.")
+                    button("Ya, hapus berkas") { deleteForever(id) }
+                    button("Batal") {}
+                }.show()
+            }
+        }.show()
+    }
+
+    private fun deleteForever(id: String) {
+        val uri = Library.index.resolve(id)?.uri
+        if (uri != null && !AssetFiles.delete(activity, uri)) {
+            VailsToast.show(activity, "Berkas gagal dihapus", Severity.DANGER)
+            return
+        }
+        Library.index.remove(id)
+        Library.trash.restore(id)
+        if (id.startsWith("dl-")) scheduler.remove(id.removePrefix("dl-"))
+        render(latest)
     }
 
     private fun exportBundle(assetId: String) {
@@ -311,6 +548,12 @@ class DownloaderPanel(
 
     private fun addViewChips() {
         val s = engine.settingsStore.load()
+        chipsSource.addView(chip(if (query.isEmpty()) "Cari" else "Cari: aktif", query.isNotEmpty()) { showSearch() })
+        chipsSource.addView(chip("Filter: " + filter.label, filter != QueueFilter.ALL) {
+            filter = QueueFilter.values()[(filter.ordinal + 1) % QueueFilter.values().size]
+            buildSourceBadges()
+            render(latest)
+        })
         chipsSource.addView(chip(if (s.audioOnly) "Format: Audio" else "Format: Video", s.audioOnly) {
             val now = engine.settingsStore.load()
             engine.settingsStore.save(now.copy(audioOnly = !now.audioOnly))
@@ -328,6 +571,62 @@ class DownloaderPanel(
             lastSignature = null
             render(latest)
         })
+    }
+
+    private fun matches(e: DownloadEntry): Boolean {
+        val statusOk = when (filter) {
+            QueueFilter.ALL -> true
+            QueueFilter.ACTIVE -> !e.status.isTerminal
+            QueueFilter.DONE -> e.status == DownloadStatus.DONE
+            QueueFilter.FAILED -> e.status == DownloadStatus.FAILED
+        }
+        return statusOk && (query.isEmpty() ||
+            listOfNotNull(e.outputName, e.fileName, e.title, e.url).any { it.contains(query, ignoreCase = true) })
+    }
+
+    private fun editWindow() {
+        VailsInputSheet(activity, "Jadwal unduh")
+            .field("Jam mulai-selesai, mis. 22-6 (kosong = kapan saja)", engine.startRules.window)
+            .show { (value) ->
+                if (value.isNotEmpty() && StartRules.parseWindow(value) == null) {
+                    "Format: jam-jam, 0 sampai 23, dan tidak boleh sama"
+                } else {
+                    engine.startRules.window = value
+                    com.vails.core.downloader.StartJobService.schedule(activity, value)
+                    scheduler.wake()
+                    render(latest)
+                    null
+                }
+            }
+    }
+
+    private fun editTemplate() {
+        VailsInputSheet(activity, "Template nama berkas")
+            .field("Token: {name} {platform} {date}", queuePrefs.nameTemplate)
+            .show { (value) ->
+                when {
+                    value.isEmpty() -> {
+                        queuePrefs.nameTemplate = NameTemplate.DEFAULT
+                        null
+                    }
+                    "{name}" !in value -> "Harus memuat {name}"
+                    else -> {
+                        queuePrefs.nameTemplate = value
+                        null
+                    }
+                }
+            }
+    }
+
+    private fun showSearch() {
+        VailsInputSheet(activity, "Cari di antrean")
+            .field("Nama, judul, atau tautan (kosongkan untuk reset)", query)
+            .show("Cari") { (value) ->
+                query = value
+                buildSourceBadges()
+                render(latest)
+                null
+            }
     }
 
     private fun onOff(on: Boolean) = if (on) "ON" else "OFF"
@@ -401,10 +700,9 @@ class DownloaderPanel(
     private fun showPostDuplicateDialog(e: DownloadEntry, dup: DuplicateMatch) {
         val old = dup.record.asset
         val newId = "dl-" + e.id
-        AlertDialog.Builder(activity)
-            .setTitle("Berkas ini sudah ada")
-            .setMessage("Unduhan baru sama dengan \"${old.title}\". Pakai berkas lama dan pindahkan catatan baru ke sana? (Berkas baru tidak dihapus dari penyimpanan.)")
-            .setPositiveButton("Pakai yang lama") { _, _ ->
+        VailsSheet(activity, "Berkas ini sudah ada").apply {
+            text("Sama dengan \"${old.title}\". Pakai berkas lama dan pindahkan catatan ke sana? Berkas baru tidak dihapus.")
+            button("Pakai yang lama") {
                 Thread {
                     Library.notes.reassign(newId, old.id, System.currentTimeMillis())
                     Library.index.remove(newId)
@@ -412,16 +710,14 @@ class DownloaderPanel(
                     main.post { report(router.openAsset(old.id)) }
                 }.start()
             }
-            .setNegativeButton("Simpan keduanya") { _, _ ->
-                if (prefs.autoOpen && e.outputUri != null) report(dispatcher.open(e))
-            }
-            .show()
+            button("Simpan keduanya") { if (prefs.autoOpen && e.outputUri != null) report(dispatcher.open(e)) }
+        }.show()
     }
 
     private fun showDuplicateDialog(dup: DuplicateMatch, draft: DownloadDraft) {
         val a = dup.record.asset
         val why = if (DuplicateReason.SAME_URL in dup.reasons) "URL yang sama" else "SHA-256 yang sama"
-        Sheet(activity, "Sudah pernah diunduh").apply {
+        VailsSheet(activity, "Sudah pernah diunduh").apply {
             text("${a.title} (${a.kind.label}) cocok dengan $why.")
             button("Buka yang lama") { report(router.openAsset(a.id)) }
             button("Catatan ke berkas lama") { activity.startActivity(NotesScreen.intentFor(activity, assetId = a.id)) }
@@ -432,7 +728,7 @@ class DownloaderPanel(
     private fun showPicker(e: DownloadEntry) {
         val urls = engine.pickerOffers.get(e.id)
         if (urls.isEmpty()) return
-        val sheet = Sheet(activity, "${urls.size} item lain dari postingan")
+        val sheet = VailsSheet(activity, "${urls.size} item lain dari postingan")
         val boxes = urls.mapIndexed { i, url ->
             CheckBox(activity).apply {
                 val ext = UrlRules.extensionOf(url).ifEmpty { "media" }
@@ -503,7 +799,7 @@ class DownloaderPanel(
     }
 
     private fun render(entries: List<DownloadEntry>) {
-        val all = entries.sortedByDescending { it.createdAt }
+        val all = entries.filterNot { Library.trash.contains("dl-" + it.id) }.sortedByDescending { it.createdAt }
         val summary = DownloadSummary.of(all)
 
         tvEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
@@ -515,29 +811,43 @@ class DownloaderPanel(
             else -> "${all.size} item"
         }
         tvState.setTextColor(colorFor(summary.state))
-        tvState.text = "● ${summary.state.label} · ${summary.describe()}"   // IconTextView
+        tvState.text = "● ${summary.state.label} · ${summary.describe()}" +
+            (if (all.any { it.status == DownloadStatus.QUEUED }) engine.startRules.blockReason()?.let { " · $it" }.orEmpty() else "")   // IconTextView
 
-        val shown = all.take(MAX_SHOWN)
-        val signature = shown.joinToString("|") { "${it.id}:${it.status}:${it.outputUri != null}" }
+        val visible = all.filter { matches(it) }.sortedByDescending { queuePrefs.isPinned(it.id) }
+        if (query.isNotEmpty() || filter != QueueFilter.ALL) tvCount.text = "${visible.size} dari ${all.size} cocok"
+        val shown = visible.take(MAX_SHOWN)
+        val signature = shown.joinToString("|") { it.id }
         if (signature != lastSignature) {
             lastSignature = signature
-            queueContainer.removeAllViews()
             val cards = prefs.cardMode
             root.findViewById<View>(R.id.queueTableHeader).visibility = if (cards) View.GONE else View.VISIBLE
             queueTable.background = if (cards) null else theme.tableContainer()
-            holders.clear()
+            val ids = shown.map { it.id }.toSet()
+            holders.keys.filter { it !in ids }.forEach { id -> holders.remove(id)?.let { queueContainer.removeView(it.view) } }
+            var fresh = 0
             shown.forEachIndexed { i, e ->
-                val h = RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false))
-                theme.apply(h.view)
-                // Zebra + sudut bawah tabel: sesudah apply() agar tidak tertimpa.
+                val h = holders[e.id] ?: RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false)).also {
+                    theme.apply(it.view)
+                    holders[e.id] = it
+                    it.view.alpha = 0f // hanya item baru yang memudar masuk
+                    it.view.animate().alpha(1f).setStartDelay(35L * minOf(fresh++, 6)).setDuration(180).start()
+                }
+                if (queueContainer.getChildAt(i) !== h.view) {
+                    (h.view.parent as? ViewGroup)?.removeView(h.view)
+                    queueContainer.addView(h.view, i)
+                }
+                // Latar hanya dibuat ulang bila gaya baris berubah (anti-blink).
+                val style = "${System.identityHashCode(theme)}|$cards|${i % 2}|${i == shown.lastIndex}"
+                if (h.view.tag != style) {
+                    h.view.tag = style
+                    h.view.background = if (cards) theme.card(16f) else theme.tableRow(i, last = i == shown.lastIndex)
+                }
                 if (cards) {
-                    h.view.background = theme.card(16f)
                     (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = Ui.dp(activity, 8)
                 } else {
-                    h.view.background = theme.tableRow(i, last = i == shown.lastIndex)
+                    (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = 0
                 }
-                holders[e.id] = h
-                queueContainer.addView(h.view)
             }
         }
         shown.forEach { e -> holders[e.id]?.let { bind(it, e) } }
@@ -548,6 +858,7 @@ class DownloaderPanel(
         val host = try { URI(e.url).host.orEmpty() } catch (ex: Exception) { "" }
         h.name.text = e.outputName ?: e.fileName
         h.meta.text = buildString {
+            if (queuePrefs.isPinned(e.id)) append("Pin • ")
             append(e.status.label)
             if (host.isNotEmpty()) append(" • ").append(host)
             if (e.target != DownloadTarget.AUTO) append(" • ").append(e.target.label)
@@ -655,7 +966,7 @@ class DownloaderPanel(
             }
             DownloadStatus.FAILED -> {
                 if (!e.error.isNullOrEmpty()) add("Lihat alasan") {
-                    AlertDialog.Builder(activity).setTitle("Alasan gagal").setMessage(e.error).setPositiveButton("Tutup", null).show()
+                    VailsSheet(activity, "Alasan gagal").apply { text(e.error.orEmpty()) }.show()
                 }
                 add("Ulangi") { scheduler.resume(e.id) }
                 if (FallbackLauncher.dmUrl(e) != null) add("Unduh via DownloadManager") {
@@ -670,6 +981,9 @@ class DownloaderPanel(
         }
         // Draft Queue Link: tulis catatan sejak masih antre; otomatis tertaut saat aset selesai di-commit.
         if (e.status == DownloadStatus.DONE && Library.index.resolve("dl-" + e.id) != null) {
+            add("Ganti nama") { renameAsset("dl-" + e.id) }
+            add("Edit metadata") { editMetadata("dl-" + e.id) }
+            add("Pindahkan ke Sampah") { moveToTrash("dl-" + e.id) }
             add("Export bundle (.zip)") { exportBundle("dl-" + e.id) }
             add("Catatan") { activity.startActivity(NotesScreen.intentFor(activity, assetId = "dl-" + e.id)) }
         } else if (e.status != DownloadStatus.CANCELED) {
@@ -677,11 +991,23 @@ class DownloaderPanel(
         }
         if (!e.log.isNullOrEmpty() || e.error != null) add("Diagnostik") { showLog(e) }
         if (engine.pickerOffers.get(e.id).isNotEmpty()) add("Pilih item lain") { showPicker(e) }
-        add("Hapus dari daftar") { scheduler.remove(e.id) }
-        AlertDialog.Builder(activity)
-            .setTitle(e.outputName ?: e.fileName)
-            .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
-            .show()
+        if (e.status == DownloadStatus.DONE && e.outputUri != null) {
+            add("Periksa checksum") { fileTools.checksum(e) }
+            if (fileTools.isZip(e)) add("Cek & ekstrak ZIP") { fileTools.inspectZip(e) }
+        }
+        add(if (queuePrefs.isPinned(e.id)) "Lepas pin" else "Pin & prioritaskan") {
+            queuePrefs.togglePin(e.id)
+            render(latest)
+        }
+        add("Salin tautan") { copyLinks(listOf(e.url)) }
+        add("Hapus dari daftar") {
+            val row = holders[e.id]?.view
+            row?.visibility = View.GONE
+            VailsToast.undo(activity, "Item dihapus", commit = { scheduler.remove(e.id) }) { row?.visibility = View.VISIBLE }
+        }
+        val menu = VailsSheet(activity, e.outputName ?: e.fileName)
+        labels.forEachIndexed { i, label -> menu.button(label) { actions[i]() } }
+        menu.show()
     }
 
     private fun showLog(e: DownloadEntry) {
@@ -694,7 +1020,7 @@ class DownloaderPanel(
         val tail = if (e.status == DownloadStatus.DONE) "\n✓ Disimpan" else ""
         val error = e.error?.takeIf { e.status == DownloadStatus.FAILED }?.let { "\n\n$it" }.orEmpty()
         val text = LogSanitizer.sanitize(ChainTrace.format(e.log.orEmpty()) + "\n" + sha + tail + error)
-        val sheet = Sheet(activity, "Diagnostik")
+        val sheet = VailsSheet(activity, "Diagnostik")
         sheet.text(text).apply {
             typeface = android.graphics.Typeface.MONOSPACE
             setTextIsSelectable(true)
@@ -749,7 +1075,7 @@ class DownloaderPanel(
         etSha.clearFocus()
     }
 
-    private fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = com.vails.core.ui.VailsToast.show(activity, msg)
 
     private companion object {
         const val MAX_SHOWN = 50

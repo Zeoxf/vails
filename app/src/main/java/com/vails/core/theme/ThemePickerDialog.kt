@@ -1,8 +1,7 @@
 package com.vails.core.theme
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.widget.Toast
+import com.vails.core.ui.VailsDialog
 
 /**
  * Pemilih Theme Pack: ketuk tema = terapkan langsung (seluruh layar re-render lewat [ThemeManager]).
@@ -23,20 +22,16 @@ object ThemePickerDialog {
         }.toTypedArray()
         val checked = entries.indexOfFirst { it.spec.id == activeId }.coerceAtLeast(0)
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = VailsDialog.Builder(activity)
             .setTitle("Theme Pack")
             .setSingleChoiceItems(labels, checked) { d, which ->
                 val e = entries[which]
                 if (!ThemeManager.select(e.spec.id)) {
-                    Toast.makeText(activity, "Tema tidak ditemukan", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Tema tidak ditemukan")
                 } else if (ThemeManager.followSystem) {
                     val slot = if (e.spec.dark) "gelap" else "terang"
                     val now = if (ThemeManager.isSystemNight) "gelap" else "terang"
-                    Toast.makeText(
-                        activity,
-                        "Disimpan untuk mode $slot" + if (slot != now) " (HP sedang mode $now)" else "",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Disimpan untuk mode $slot" + if (slot != now) " (HP sedang mode $now)" else "")
                 }
                 d.dismiss()
             }
@@ -46,27 +41,26 @@ object ThemePickerDialog {
             .create()
         dialog.show()
 
-        dialog.listView?.setOnItemLongClickListener { _, _, pos, _ ->
+        dialog.onItemLongClick = { pos ->
             val e = entries[pos]
             when {
-                e.builtin -> Toast.makeText(activity, "Tema bawaan tidak bisa dihapus", Toast.LENGTH_SHORT).show()
+                e.builtin -> com.vails.core.ui.VailsToast.show(activity, "Tema bawaan tidak bisa dihapus")
                 else -> confirmDelete(activity, e, dialog)
             }
-            true
         }
     }
 
-    private fun confirmDelete(activity: Activity, e: ThemeEntry, parent: AlertDialog) {
-        AlertDialog.Builder(activity)
+    private fun confirmDelete(activity: Activity, e: ThemeEntry, parent: VailsDialog) {
+        VailsDialog.Builder(activity)
             .setTitle("Hapus tema?")
             .setMessage("\"${e.spec.name}\" akan dihapus dari perangkat.")
             .setPositiveButton("Hapus") { _, _ ->
                 if (ThemeManager.registry.delete(e.spec.id)) {
                     ThemeManager.reload()
                     parent.dismiss()
-                    Toast.makeText(activity, "Tema dihapus", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Tema dihapus")
                 } else {
-                    Toast.makeText(activity, "Gagal menghapus tema", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Gagal menghapus tema")
                 }
             }
             .setNegativeButton("Batal", null)
@@ -76,12 +70,12 @@ object ThemePickerDialog {
     // ---- Hot-Preview (1.1.8): lihat dulu, baru terapkan --------------------------------------
 
     private fun pickPreview(activity: Activity, entries: List<ThemeEntry>) {
-        AlertDialog.Builder(activity)
+        VailsDialog.Builder(activity)
             .setTitle("Pratinjau tema")
             .setItems(entries.map { it.spec.name }.toTypedArray()) { _, which ->
                 val e = entries[which]
                 if (!ThemeManager.startPreview(e.spec.id)) {
-                    Toast.makeText(activity, "Tema tidak ditemukan", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Tema tidak ditemukan")
                 } else {
                     confirmPreview(activity, entries, e)
                 }
@@ -92,13 +86,13 @@ object ThemePickerDialog {
 
     /** Layar sudah memakai tema pratinjau; pilihan tersimpan baru berubah bila "Terapkan". */
     private fun confirmPreview(activity: Activity, entries: List<ThemeEntry>, e: ThemeEntry) {
-        AlertDialog.Builder(activity)
+        VailsDialog.Builder(activity)
             .setTitle("Pratinjau: " + e.spec.name)
             .setMessage("Tema ini hanya sementara sampai kamu menerapkannya.")
             .setCancelable(false)
             .setPositiveButton("Terapkan") { _, _ ->
                 if (!ThemeManager.commitPreview()) {
-                    Toast.makeText(activity, "Pratinjau sudah berakhir", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Pratinjau sudah berakhir")
                 }
             }
             .setNeutralButton("Tema lain…") { _, _ ->

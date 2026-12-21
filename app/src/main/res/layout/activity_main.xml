@@ -12,149 +12,16 @@
     android:background="@color/vails_background">
 
     <!-- [0] Konten -->
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/contentRoot"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <!-- Header: kubah + signature + dua tombol ⋮ -->
-        <FrameLayout
-            android:id="@+id/homeHeader"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <ImageView
-                android:id="@+id/imgDome"
-                android:layout_width="320dp"
-                android:layout_height="160dp"
-                android:layout_gravity="top|center_horizontal"
-                android:importantForAccessibility="no"
-                android:scaleType="fitXY"
-                android:src="@drawable/bg_dome_header" />
-
-            <ImageView
-                android:id="@+id/imgSignature"
-                android:layout_width="150dp"
-                android:layout_height="103dp"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="22dp"
-                android:contentDescription="@string/cd_signature"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_vails_signature" />
-
-            <!-- Signature berbasis teks: tampil hanya bila tema membawa font signature kustom (fonts.signature). -->
-            <TextView
-                android:id="@+id/tvSignature"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|center_horizontal"
-                android:layout_marginTop="34dp"
-                android:tag="vt:text vt:font.signature"
-                android:text="@string/home_title"
-                android:textColor="@color/vails_on_background"
-                android:textSize="52sp"
-                android:visibility="gone" />
-
-            <ImageButton
-                android:tag="vt:iconbtn vt:tint"
-                android:id="@+id/btnMenuLeft"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="top|left"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_icon_button"
-                android:contentDescription="@string/cd_menu_left"
-                android:src="@drawable/ic_menu_dots_vertical"
-                android:tint="@color/vails_on_background" />
-
-            <ImageButton
-                android:tag="vt:iconbtn vt:tint"
-                android:id="@+id/btnMenuRight"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_gravity="top|right"
-                android:layout_marginTop="12dp"
-                android:layout_marginEnd="12dp"
-                android:background="@drawable/bg_icon_button"
-                android:contentDescription="@string/cd_menu_right"
-                android:src="@drawable/ic_menu_dots_vertical"
-                android:tint="@color/vails_on_background" />
-        </FrameLayout>
-
-        <!-- Slot indikator modul aktif + ringkasan status (menempel di dasar kubah) -->
-        <LinearLayout
-            android:tag="vt:card"
-            android:id="@+id/slotModule"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginTop="-22dp"
-            android:layout_marginEnd="16dp"
-            android:background="@drawable/bg_module_slot"
-            android:elevation="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="10dp">
-
-            <ImageView
-                android:tag="vt:vtile"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:background="@drawable/bg_vmark_tile"
-                android:importantForAccessibility="no"
-                android:padding="7dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_vails_v_mark" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:tag="vt:text.accent"
-                    android:id="@+id/tvModuleName"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.16"
-                    android:text="@string/nav_downloader"
-                    android:textColor="@color/vails_accent"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:tag="vt:text"
-                    android:id="@+id/tvModuleSummary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:singleLine="true"
-                    android:textColor="@color/vails_on_background"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <ImageView
-                android:id="@+id/imgModuleDot"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="6dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_status_dot" />
-        </LinearLayout>
+        android:layout_height="match_parent">
 
         <!-- Konten modul default: Downloader -->
         <ScrollView
             android:id="@+id/homeScroll"
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="ifContentScrolls"
             android:paddingTop="16dp">
@@ -164,7 +31,146 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
         </ScrollView>
-    </LinearLayout>
+
+        <!-- Overlay header: digeser saat gulir, digambar di atas konten -->
+        <LinearLayout
+            android:id="@+id/homeOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Header: kubah + signature + dua tombol ⋮ -->
+            <FrameLayout
+                android:id="@+id/homeHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <ImageView
+                    android:id="@+id/imgDome"
+                    android:layout_width="320dp"
+                    android:layout_height="160dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/bg_dome_header" />
+
+                <ImageView
+                    android:id="@+id/imgSignature"
+                    android:layout_width="150dp"
+                    android:layout_height="103dp"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="22dp"
+                    android:contentDescription="@string/cd_signature"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_vails_signature" />
+
+                <!-- Signature berbasis teks: tampil hanya bila tema membawa font signature kustom (fonts.signature). -->
+                <TextView
+                    android:id="@+id/tvSignature"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top|center_horizontal"
+                    android:layout_marginTop="34dp"
+                    android:tag="vt:text vt:font.signature"
+                    android:text="@string/home_title"
+                    android:textColor="@color/vails_on_background"
+                    android:textSize="52sp"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:tag="vt:iconbtn vt:tint"
+                    android:id="@+id/btnMenuLeft"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|left"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_icon_button"
+                    android:contentDescription="@string/cd_menu_left"
+                    android:src="@drawable/ic_menu_dots_vertical"
+                    android:tint="@color/vails_on_background" />
+
+                <ImageButton
+                    android:tag="vt:iconbtn vt:tint"
+                    android:id="@+id/btnMenuRight"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|right"
+                    android:layout_marginTop="12dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/bg_icon_button"
+                    android:contentDescription="@string/cd_menu_right"
+                    android:src="@drawable/ic_menu_dots_vertical"
+                    android:tint="@color/vails_on_background" />
+            </FrameLayout>
+
+            <!-- Slot indikator modul aktif + ringkasan status (menempel di dasar kubah) -->
+            <LinearLayout
+                android:tag="vt:card"
+                android:id="@+id/slotModule"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="-22dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_module_slot"
+                android:elevation="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp">
+
+                <ImageView
+                    android:tag="vt:vtile"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_vmark_tile"
+                    android:importantForAccessibility="no"
+                    android:padding="7dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_vails_v_mark" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:tag="vt:text.accent"
+                        android:id="@+id/tvModuleName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="0.16"
+                        android:text="@string/nav_downloader"
+                        android:textColor="@color/vails_accent"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:tag="vt:text"
+                        android:id="@+id/tvModuleSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:textColor="@color/vails_on_background"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/imgModuleDot"
+                    android:layout_width="12dp"
+                    android:layout_height="12dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="6dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_status_dot" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 
     <!-- [1] Drawer kiri -->
     <include

@@ -31,6 +31,47 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
     private var tx = 0f
     private var ty = 0f
 
+    /** Kaca pembesar: selama aktif, satu jari menggeser lensa (bukan zoom/geser). */
+    var loupe = false
+        set(value) { field = value; lensOn = false; invalidate() }
+    private var lensOn = false
+    private var lensX = 0f
+    private var lensY = 0f
+    private val lensPath = android.graphics.Path()
+    private val lensRing = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        color = android.graphics.Color.WHITE
+        strokeWidth = 2f * resources.displayMetrics.density
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (!loupe) return super.dispatchTouchEvent(e)
+        parent?.requestDisallowInterceptTouchEvent(true)
+        lensX = e.x
+        lensY = e.y
+        lensOn = e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL
+        invalidate()
+        return true
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (!loupe || !lensOn) return
+        val r = 72f * resources.displayMetrics.density
+        val cy = if (lensY > r * 2.2f) lensY - r * 1.4f else lensY + r * 1.4f
+        lensPath.reset()
+        lensPath.addCircle(lensX, cy, r, android.graphics.Path.Direction.CW)
+        val save = canvas.save()
+        canvas.clipPath(lensPath)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        canvas.translate(lensX, cy)
+        canvas.scale(2.5f, 2.5f)
+        canvas.translate(-lensX, -lensY)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+        canvas.drawCircle(lensX, cy, r, lensRing)
+    }
+
     private val content: View? get() = if (childCount > 0) getChildAt(0) else null
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -139,6 +180,7 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
     }
 
     fun resetZoom() {
+        loupe = false
         resetAnim?.cancel()
         scale = 1f
         tx = 0f

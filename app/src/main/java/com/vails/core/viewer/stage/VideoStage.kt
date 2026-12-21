@@ -25,6 +25,18 @@ class VideoStage(private val ctx: StageContext) : StageRenderer {
     private var textureView: TextureView? = null
     private var videoW = 0
     private var videoH = 0
+    private var turns = 0
+    private var mirrored = false
+
+    fun rotate() {
+        turns = (turns + 1) % 4
+        fit()
+    }
+
+    fun flip() {
+        mirrored = !mirrored
+        fit()
+    }
 
     override fun attach(host: ViewGroup, asset: MediaAsset) {
         val uri = Uri.parse(asset.uri)
@@ -73,7 +85,12 @@ class VideoStage(private val ctx: StageContext) : StageRenderer {
         val cw = holder.width
         val ch = holder.height
         if (cw == 0 || ch == 0) { holder.post { fit() }; return }
-        val s = min(cw / videoW.toFloat(), ch / videoH.toFloat())
+        val sideways = turns % 2 == 1
+        val s = min(cw / (if (sideways) videoH else videoW).toFloat(), ch / (if (sideways) videoW else videoH).toFloat())
+        tv.rotation = turns * 90f
+        // Cermin mengikuti arah layar, juga saat video diputar menyamping.
+        tv.scaleX = if (mirrored && !sideways) -1f else 1f
+        tv.scaleY = if (mirrored && sideways) -1f else 1f
         tv.layoutParams = FrameLayout.LayoutParams((videoW * s).toInt(), (videoH * s).toInt(), Gravity.CENTER)
     }
 
@@ -88,6 +105,8 @@ class VideoStage(private val ctx: StageContext) : StageRenderer {
     override fun buildDock(expanded: Boolean): DockSpec {
         val i = ctx.info()
         val chips = if (!expanded) emptyList() else buildList {
+            add(DockChip("fback", label = "−1f", description = "Mundur satu frame") { ctx.perform(StageAction.FRAME_BACK) })
+            add(DockChip("ffwd", label = "+1f", description = "Maju satu frame") { ctx.perform(StageAction.FRAME_FWD) })
             add(DockChip("speed", label = i.speedLabel, description = "Kecepatan putar") { ctx.perform(StageAction.SPEED) })
             add(DockChip("loop", label = i.loopLabel, description = "Mode ulang") { ctx.perform(StageAction.LOOP) })
             add(DockChip("ab", label = i.abLabel, selected = i.abActive, description = "Loop A-B") { ctx.perform(StageAction.AB) })
@@ -98,6 +117,7 @@ class VideoStage(private val ctx: StageContext) : StageRenderer {
                 ) { ctx.perform(StageAction.CAPTURE) },
             )
             add(DockChip("bookmark", label = "Bookmark") { ctx.perform(StageAction.BOOKMARK) })
+            add(DockChip("mini", label = "Mini") { ctx.perform(StageAction.MINI) })
             add(DockChip("compare", label = "Bandingkan") { ctx.perform(StageAction.COMPARE) })
             add(DockChip("note", label = DockLabels.note(true, i.positionMs)) { ctx.perform(StageAction.NOTE) })
             add(DockChip("notes", label = "Catatan") { ctx.perform(StageAction.NOTES) })

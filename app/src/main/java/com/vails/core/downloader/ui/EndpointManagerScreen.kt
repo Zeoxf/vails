@@ -1,7 +1,7 @@
 package com.vails.core.downloader.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
@@ -10,7 +10,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.DownloadEngine
 import com.vails.core.downloader.exec.HttpTransport
@@ -144,7 +143,7 @@ class EndpointManagerScreen : Activity() {
 
     private fun remove(i: Int) {
         val raw = lines.getOrNull(i) ?: return
-        AlertDialog.Builder(this).setTitle("Hapus endpoint?").setMessage(raw.take(160))
+        VailsDialog.Builder(this).setTitle("Hapus endpoint?").setMessage(raw.take(160))
             .setPositiveButton("Hapus") { _, _ -> lines.removeAt(i); results.remove(raw); render() }
             .setNegativeButton("Batal", null).show()
     }
@@ -155,7 +154,7 @@ class EndpointManagerScreen : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine()
         }
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Tambah endpoint")
             .setMessage("Format: [platform|][post|]https://host/path?url={url}\nplatform: tiktok, instagram, facebook, x, youtube, pinterest, … (kosong = semua tautan)")
             .setView(input)
@@ -215,7 +214,7 @@ class EndpointManagerScreen : Activity() {
         finish()
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = com.vails.core.ui.VailsToast.show(this, msg)
 
     companion object {
         const val EXTRA_LINES = "endpoint_lines"

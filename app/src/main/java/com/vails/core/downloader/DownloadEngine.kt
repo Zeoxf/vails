@@ -48,8 +48,10 @@ class DownloadEngine private constructor(context: Context) {
     val scheduler: DownloadScheduler
     val providers: ProviderRegistry
     val settingsStore: PrefsProviderSettingsStore
+    val policyStore: com.vails.core.downloader.provider.PrefsProviderPolicyStore
     val pickerOffers = PickerOffers(context.applicationContext)
     val netPrefs = NetPrefs(context.applicationContext)
+    val startRules = StartRules(context.applicationContext)
     val rawRegistry: RawProviderRegistry
     val registryEditor: UserRegistryEditor
     val health: EndpointHealthStore
@@ -64,6 +66,7 @@ class DownloadEngine private constructor(context: Context) {
 
         val transport = HttpTransport()
         settingsStore = PrefsProviderSettingsStore(app)
+        policyStore = com.vails.core.downloader.provider.PrefsProviderPolicyStore(app)
         // Dibuat ulang tiap dipakai agar perubahan folder bridge di Settings langsung berlaku.
         val bridge = { TermuxBridgeFactory.create(app, settingsStore.load().bridgeDir) }
         // Registry Raw: transport sendiri dengan timeout pendek agar sinkron otomatis tidak menahan unduhan saat offline.
@@ -90,6 +93,7 @@ class DownloadEngine private constructor(context: Context) {
                     bridge = bridge,
                     enabled = { settingsStore.load().bridgeEnabled },
                     unavailableHint = { settingsStore.load().bridgeDir.takeIf { TermuxBridgeFactory.needsAllFilesAccess(app, it) }?.let { "beri izin Akses semua file di Settings → Downloader" } },
+                    heartbeatAgeMs = { com.vails.contract.BridgeWatchdog(bridge()).heartbeatAgeMs() },
                 ), // prioritas 3: manual, default OFF
             ),
             settingsStore::load,
@@ -97,7 +101,7 @@ class DownloadEngine private constructor(context: Context) {
         val registry = StrategyRegistry(
             listOf(
                 ManifestPackageStrategy(transport),
-                ProviderStrategy(providers, settingsStore::load, { id, urls -> pickerOffers.put(id, urls) }), // cadangan: harus terakhir
+                ProviderStrategy(providers, settingsStore::load, { id, urls -> pickerOffers.put(id, urls) }, { pid -> policyStore.get(pid) }), // cadangan: harus terakhir
             )
         )
         val installer = ContractPackageInstaller(
@@ -115,6 +119,16 @@ class DownloadEngine private constructor(context: Context) {
             parallel = { netPrefs.parallel },
             networkAllowed = netPrefs::allowed,
         )
+        scheduler.isPinned = QueuePrefs(app)::isPinned
+        scheduler.canStart = { startRules.blockReason() == null }
+        // Cek tiap menit selama proses hidup, agar antrean mulai saat jadwal terbuka / ruang tersedia.
+        val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+        ticker.postDelayed(object : Runnable {
+            override fun run() {
+                scheduler.wake()
+                ticker.postDelayed(this, 60_000L)
+            }
+        }, 60_000L)
         // 1.1.8 part 3: sidecar metadata + Draft Queue Link + log diagnostik. Berjalan di thread pekerja.
         scheduler.addFinishListener { e ->
             DiagLog.downloadFinished(e)

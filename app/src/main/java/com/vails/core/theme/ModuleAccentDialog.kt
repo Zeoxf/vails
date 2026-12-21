@@ -1,9 +1,8 @@
 package com.vails.core.theme
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.widget.EditText
-import android.widget.Toast
 
 /**
  * Per-Module Accent Override (1.1.8): ubah warna indikator satu modul (progress, seekbar, subjudul)
@@ -17,7 +16,7 @@ object ModuleAccentDialog {
             val over = ModuleAccentPrefs.get(activity, id)
             name + "  ·  " + (over?.let { "#%06X".format(it and 0xFFFFFF) + " (kustom)" } ?: "ikut tema")
         }.toTypedArray()
-        AlertDialog.Builder(activity)
+        VailsDialog.Builder(activity)
             .setTitle("Aksen per modul")
             .setItems(labels) { _, i -> edit(activity, MODULES[i].first, MODULES[i].second) }
             .setNegativeButton("Tutup", null)
@@ -30,13 +29,13 @@ object ModuleAccentDialog {
             setSingleLine()
             ModuleAccentPrefs.get(activity, moduleId)?.let { setText("#%06X".format(it and 0xFFFFFF)) }
         }
-        AlertDialog.Builder(activity)
+        VailsDialog.Builder(activity)
             .setTitle("Aksen $name")
             .setView(input)
             .setPositiveButton("Simpan") { _, _ ->
                 val color = ModuleAccentPrefs.parse(input.text.toString())
                 if (color == null) {
-                    Toast.makeText(activity, "Format warna harus #RRGGBB", Toast.LENGTH_SHORT).show()
+                    com.vails.core.ui.VailsToast.show(activity, "Format warna harus #RRGGBB")
                 } else {
                     ThemeManager.setModuleAccent(moduleId, color)
                 }

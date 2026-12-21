@@ -13,7 +13,6 @@ import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.AssetKind
 import com.vails.contract.LogSanitizer
 import com.vails.contract.MediaAsset
@@ -144,7 +143,7 @@ class FileInspector(private val activity: Activity) {
         fun copy(label: String, text: String) {
             val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText(label, text))
-            Toast.makeText(activity, "$label disalin", Toast.LENGTH_SHORT).show()
+            com.vails.core.ui.VailsToast.show(activity, "$label disalin")
         }
 
         var rerender: () -> Unit = {}

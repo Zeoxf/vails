@@ -1,4 +1,4 @@
-package com.vails.core.downloader.ui
+package com.vails.core.ui
 
 import android.app.Activity
 import android.app.Dialog
@@ -11,10 +11,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.vails.core.theme.ThemeManager
-import com.vails.core.ui.Ui
 
 /** Bottom sheet sederhana bertema, tanpa dependensi tambahan. */
-class Sheet(private val activity: Activity, title: String) {
+class VailsSheet(private val activity: Activity, title: String) {
     private val dialog = Dialog(activity)
     val body = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -28,7 +27,7 @@ class Sheet(private val activity: Activity, title: String) {
     }
 
     fun text(value: String, size: Float = 14f): TextView = TextView(activity).apply {
-        text = value
+        text = Redaction.mask(activity, value)
         textSize = size
         setTextColor(ThemeManager.current.colors.onBackground)
         setPadding(0, 0, 0, Ui.dp(activity, 12))
@@ -56,6 +55,8 @@ class Sheet(private val activity: Activity, title: String) {
             addView(body)
         })
         dialog.show()
+        VailsToast.overlayOn(dialog.window?.decorView as? ViewGroup)
+        dialog.setOnDismissListener { VailsToast.overlayOn(null) }
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(ThemeManager.current.colors.surface))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)

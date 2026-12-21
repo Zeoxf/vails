@@ -1,7 +1,7 @@
 package com.vails.core.notes.ui
 
 import android.app.Activity
-import android.app.AlertDialog
+import com.vails.core.ui.VailsDialog
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -16,7 +16,6 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import com.vails.contract.AssetKind
 import com.vails.contract.MediaNote
 import com.vails.contract.ModuleRouter
@@ -62,7 +61,7 @@ class NotesScreen : Activity() {
     private var sourceUrl: String? = null
 
     private fun dp(v: Int) = Ui.dp(this, v)
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    private fun toast(m: String) = com.vails.core.ui.VailsToast.show(this, m)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -266,7 +265,7 @@ class NotesScreen : Activity() {
 
     private fun pickTemplate() {
         val list = NoteTemplates.all
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Template catatan")
             .setItems(list.map { it.label }.toTypedArray()) { _, i -> fromTemplate(list[i]) }
             .setNegativeButton("Batal", null)
@@ -306,7 +305,7 @@ class NotesScreen : Activity() {
         if (timed) box.addView(etTime)
         box.addView(cbPrivate)
 
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle(if (isNew) "Catatan baru" else "Edit catatan")
             .setView(ScrollView(this).apply { addView(box) })
             .setNegativeButton("Batal", null)
@@ -347,7 +346,7 @@ class NotesScreen : Activity() {
     }
 
     private fun confirmDelete(n: MediaNote) {
-        AlertDialog.Builder(this)
+        VailsDialog.Builder(this)
             .setTitle("Hapus catatan?")
             .setMessage(n.title.ifBlank { "Catatan" })
             .setNegativeButton("Batal", null)
@@ -387,7 +386,7 @@ class NotesScreen : Activity() {
                     }
                     b.note.title.ifBlank { "Catatan" } + " · " + why
                 }.toTypedArray()
-                AlertDialog.Builder(this)
+                VailsDialog.Builder(this)
                     .setTitle("Terkait")
                     .setItems(labels) { _, i -> editNote(rel[i].note, isNew = false) }
                     .setNegativeButton("Tutup", null)

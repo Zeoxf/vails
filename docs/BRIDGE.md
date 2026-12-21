@@ -70,3 +70,14 @@ Dipakai oleh `TermuxBridgeProvider` (opsional) untuk tautan **halaman** media (t
   menulis hasil ke `outbox/<jobId>/<nama>` dan `status.json` (`state: done`, `output: <nama>`), atau `state: error` + `message`.
 - App menyalin hasil ke `cacheDir/<id>.part`, lalu memeriksa SHA-256 (bila diisi), Zip Slip, dan commit seperti unduhan biasa.
   Job dibersihkan setelah selesai/gagal/dibatalkan. Bila bridge tidak tersedia, strategi ini dilewati.
+
+## Heartbeat & pembatalan (1.2.2 part 9, opsional untuk worker)
+
+Agar Bridge Watchdog bisa membedakan "worker mati" dari "worker sibuk":
+
+- Worker menulis `outbox/heartbeat.json` secara berkala (mis. tiap 15 dtk), atomik (`.tmp` lalu `mv`):
+  `{"schemaVersion":1,"ts":<epoch milidetik>}`. Berkas > 4 KB diabaikan. Lewat 90 dtk tanpa pembaruan = status "tidak terdengar".
+- Tanpa heartbeat, app memakai umur `status.json` terbaru sebagai petunjuk kasar (status "belum ada tanda hidup" bila tidak ada).
+- Pembatalan: app menulis berkas kosong `inbox/<jobId>/cancel`. Worker yang paham boleh menghentikan job dan menulis
+  `status.json` `state: error`. Worker lama cukup mengabaikannya; hilangnya folder `inbox/<jobId>/` juga boleh dianggap batal.
+- Impor manual: job `state: done` dengan `output` valid dapat disalin app ke `Export/bridge-import/` dari layar Watchdog.

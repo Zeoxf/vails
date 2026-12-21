@@ -73,7 +73,7 @@ class DownloadFinalizer(
         }
 
         return try {
-            FinalizeResult.Ok(committer.commit(part, name, mime, entry.target), null)
+            FinalizeResult.Ok(committer.commit(part, name, mime, entry.target, entry.url), null)
         } catch (e: IOException) {
             FinalizeResult.CommitFailed("Gagal menyimpan hasil: ${e.message}")
         } catch (e: IllegalArgumentException) {
