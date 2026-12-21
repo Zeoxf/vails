@@ -5,7 +5,9 @@ plugins {
 
 // FFmpeg opsional: ikut hanya bila ada AAR di app/libs.
 val ffmpegAars = fileTree("libs") { include("*.aar") }
-val hasFfmpeg = !ffmpegAars.isEmpty
+// Alternatif tanpa berkas: -PvailsFfmpeg=<koordinat Maven> atau isi di gradle.properties.
+val ffmpegMaven = providers.gradleProperty("vailsFfmpeg").orNull?.takeIf { it.isNotBlank() }
+val hasFfmpeg = !ffmpegAars.isEmpty || ffmpegMaven != null
 
 android {
     sourceSets.getByName("main").java.srcDir(if (hasFfmpeg) "src/ffmpeg/java" else "src/noffmpeg/java")
@@ -37,7 +39,7 @@ android {
 
 dependencies {
     if (hasFfmpeg) {
-        implementation(ffmpegAars)
+        if (ffmpegAars.isEmpty) implementation(ffmpegMaven!!) else implementation(ffmpegAars)
         implementation("com.arthenica:smart-exception-java:0.2.1") // tidak ikut bila AAR lokal
     }
     // Hanya untuk FileProvider. Tidak ada dependensi berat (FFmpegKit dll.) di tahap ini.

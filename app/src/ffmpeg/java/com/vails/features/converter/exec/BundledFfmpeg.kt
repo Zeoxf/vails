@@ -1,13 +1,12 @@
 package com.vails.features.converter.exec
 
-import android.os.Build
 import com.arthenica.ffmpegkit.FFmpegKit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Dipakai bila app/libs berisi AAR FFmpegKit (hanya 64-bit). */
+/** Dipakai bila app/libs berisi AAR FFmpegKit atau dependensi Maven. */
 object BundledFfmpeg {
-    val available: Boolean = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
+    const val available = true
 
     fun backend(): FfmpegBackend? = if (!available) null else object : FfmpegBackend {
         override fun run(args: List<String>, control: JobControl, onLine: (String) -> Unit): Int {

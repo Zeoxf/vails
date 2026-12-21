@@ -228,7 +228,7 @@ class ConverterActivity : Activity() {
         presetRow.addView(chip("Handoff", false) { handoff() })
         presetRow.addView(chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() })
         presetRow.addView(chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") })
-        presetRow.addView(chip(if (BundledFfmpeg.available) "FFmpeg ✓" else "FFmpeg ✗", false) { VailsToast.show(this, if (BundledFfmpeg.available) "FFmpeg ikut dalam APK" else "Taruh AAR di app/libs lalu build ulang (perlu HP 64-bit)", Severity.INFO) })
+        presetRow.addView(chip(if (BundledFfmpeg.available) "FFmpeg ✓" else "FFmpeg ✗", false) { VailsToast.show(this, if (BundledFfmpeg.available) "FFmpeg ikut dalam APK" else "Taruh AAR di app/libs lalu build ulang ", Severity.INFO) })
 
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
