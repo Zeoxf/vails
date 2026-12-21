@@ -76,6 +76,7 @@ import com.vails.core.theme.ThemeApplier
 import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 import com.vails.core.viewer.chrome.ChromeController
+import com.vails.core.library.ViewerQueue
 import com.vails.core.viewer.glass.GlassBackdrop
 import com.vails.core.viewer.glass.GlassStyle
 import java.io.File
@@ -194,13 +195,82 @@ class ViewerHost : Activity(), PlayerController.Listener {
             finish()
             return
         }
-        buildPlaylist(startAsset)
+        val request = ViewerQueue.take(startAsset.id)
+        buildPlaylist(startAsset, request?.ids)
         buildUi()
         installStageWindow()
         ThemeManager.bind(this, root) { t -> applyTheme(t) }
         applySecure()
         loadAsset(asset, intent.getLongExtra(com.vails.core.viewer.ViewerEntry.EXTRA_POSITION_MS, 0L).toInt())
+        val preview = StageTransition.take(startAsset.id)
+        if (savedInstanceState == null && preview != null) installSharedStage(startAsset.id, preview)
+        else if (savedInstanceState == null && request != null) enterFrom(request.originX, request.originY)
     }
+
+    /** Stage "tumbuh" dari kartu yang diketuk. Durasi ikut skala animasi sistem. */
+    private fun enterFrom(x: Float, y: Float) {
+        root.alpha = 0f
+        root.post {
+            root.pivotX = x
+            root.pivotY = y
+            root.scaleX = 0.82f
+            root.scaleY = 0.82f
+            root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
+
+    private var ghost: android.widget.ImageView? = null
+    private var ghostAssetId: String? = null
+    private var returningShared = false
+    private val hideGhost = Runnable {
+        ghost?.animate()?.alpha(0f)?.setDuration(160)?.withEndAction { ghost?.visibility = View.GONE }?.start()
+    }
+
+    /** Salinan thumbnail di atas media: membesar dari album, lalu memudar. */
+    private fun installSharedStage(assetId: String, preview: Bitmap) {
+        val image = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(preview)
+            transitionName = StageTransition.name(assetId)
+        }
+        root.addView(image, root.indexOfChild(zoom) + 1, FrameLayout.LayoutParams(-1, -1))
+        ghost = image
+        ghostAssetId = assetId
+        fun motion() = android.transition.TransitionSet()
+            .addTransition(android.transition.ChangeBounds())
+            .addTransition(android.transition.ChangeTransform())
+            .addTransition(android.transition.ChangeImageTransform())
+            .setDuration(280)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+        window.sharedElementEnterTransition = motion()
+        window.sharedElementReturnTransition = motion()
+        main.postDelayed(hideGhost, 450)
+    }
+
+    /** Menyusut kembali hanya bila aset masih sama dengan yang dibuka dari album. */
+    override fun finishAfterTransition() {
+        val image = ghost
+        if (image == null || asset.id != ghostAssetId || comparing) {
+            finish()
+            return
+        }
+        main.removeCallbacks(hideGhost)
+        image.animate().cancel()
+        image.alpha = 1f
+        image.visibility = View.VISIBLE
+        if (isZoomed) zoom.resetZoom()
+        returningShared = true
+        super.finishAfterTransition()
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        if (!returningShared) overridePendingTransition(android.R.anim.fade_in, com.vails.core.R.anim.vails_stage_out)
+    }
+
+    private val isZoomed get() = ::zoom.isInitialized && zoom.scale > 1.05f
 
     private fun resolveStartAsset(): MediaAsset? {
         val id = intent.getStringExtra(ViewerEntry.EXTRA_ASSET_ID)
@@ -209,8 +279,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
         return AssetFactory.fromUri(this, data)
     }
 
-    private fun buildPlaylist(start: MediaAsset) {
-        val all = Library.index.all().map { it.asset }.filterNot { Library.trash.contains(it.id) }
+    private fun buildPlaylist(start: MediaAsset, order: List<String>?) {
+        val library = Library.index.all().map { it.asset }.filterNot { Library.trash.contains(it.id) }
+        val byId = library.associateBy { it.id }
+        val all = order?.mapNotNull { byId[it] } ?: library
         val idx = all.indexOfFirst { it.id == start.id }
         if (idx >= 0) {
             playlist = all; index = idx; asset = all[idx]
@@ -237,7 +309,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private val bgController = object : BackgroundBridge.Controller {
         override val eligible: Boolean get() = ::asset.isInitialized && asset.kind == AssetKind.AUDIO && bgAudioEnabled()
-        override val title: String get() = if (::asset.isInitialized) asset.title else "Audio"
+        override val title: String get() = if (::asset.isInitialized && !GestureZonePrefs.redact(this@ViewerHost)) asset.title else "Media Vails"
         override val isPlaying: Boolean get() = player.isPlaying
         override val positionMs: Long get() = player.positionMs.toLong()
         override val durationMs: Long get() = player.durationMs.toLong()
@@ -268,6 +340,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         else if (::notesSheet.isInitialized && notesSheet.isOpen) notesSheet.close()
         else if (::transcriptSheet.isInitialized && transcriptSheet.isOpen) transcriptSheet.close()
         else if (comparing) closeCompare()
+        else if (isZoomed) zoom.animateReset()
         else super.onBackPressed()
     }
 
@@ -317,7 +390,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
         zoom = ZoomLayout(this).apply {
             addView(mediaHolder, FrameLayout.LayoutParams(match, match))
             onSingleTap = { onStageTap() }
-            onDoubleTap = { zone, x, y -> perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y) }
+            // Saat di-zoom, ketuk ganda hanya kembali ke Fit (tanpa lompat waktu / aksi zona).
+            onDoubleTap = { zone, x, y ->
+                if (isZoomed) animateReset() else perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y)
+            }
             onZoomChanged = { s -> handleZoomChanged(s) }
         }
         root.addView(zoom, FrameLayout.LayoutParams(match, match))
@@ -751,12 +827,25 @@ class ViewerHost : Activity(), PlayerController.Listener {
         fitChip.visibility = if (zoomed && asset.kind == AssetKind.VIDEO) View.VISIBLE else View.GONE
         if (zoomed) fitChip.text = "Fit · " + (s * 100).toInt() + "%"
         if (::backdrop.isInitialized) backdrop.onStageMoved()
+        guardEdges(zoomed)
         if (zoomed != lastZoomed) {
             lastZoomed = zoomed
             applyDockMode()   // tombol Fit (foto) aktif hanya saat zoom ≠ fit
             notifyState()
         }
         updateRadar(s)
+    }
+
+    /** Saat zoom, geser dari tepi menggeser gambar, bukan memicu gestur "kembali" (sistem membatasi 200dp per tepi). */
+    private fun guardEdges(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val band = (200 * resources.displayMetrics.density).toInt().coerceAtMost(zoom.height)
+        val edge = (32 * resources.displayMetrics.density).toInt()
+        val top = (zoom.height - band) / 2
+        zoom.systemGestureExclusionRects = if (!on) emptyList() else listOf(
+            android.graphics.Rect(0, top, edge, top + band),
+            android.graphics.Rect(zoom.width - edge, top, zoom.width, top + band),
+        )
     }
 
     private val hideRadar = Runnable { if (!radarTouching) radar.visibility = View.GONE }
@@ -1232,6 +1321,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
     // ------------------------------------------------------------------------------------ PlayerController.Listener
 
     override fun onPrepared(durationMs: Int, videoWidth: Int, videoHeight: Int) {
+        videoW = videoWidth
+        videoH = videoHeight
+        refreshPipParams()
         hideState()
         seekBar.max = max(durationMs, 1)
         timeTotal.text = TimeFormat.clock(durationMs.toLong())
@@ -1263,6 +1355,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     override fun onPlayingChanged(playing: Boolean) {
+        refreshPipParams()
         if (Build.VERSION.SDK_INT >= 26) pipControls?.refresh()
         playBtn.setIconRes(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         playingNow = playing
@@ -1636,7 +1729,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             notes.filter { n -> n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) } }
                 .forEach { n -> TranscriptMarkers.parse(n.bodyMd).filter { it.text.isNotBlank() }.forEach { lineRows += TranscriptRow(it.timeMs, it.text) } }
             val hookNotes = notes.filter { n ->
-                n.timestampMs != null && n.tags.any { it.equals("hook", true) } &&
+                n.timestampMs != null && n.tags.any { it.equals("hook", true) || it.equals("chapter", true) } &&
                     n.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) }
             }
             val hookTimes = hookNotes.map { it.timestampMs!! }
@@ -1907,11 +2000,46 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
         zoom.resetZoom()
         val ok = try {
-            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
+            enterPictureInPictureMode(pipParams())
         } catch (e: Exception) {
             false
         }
         if (!ok) toast("PiP ditolak sistem. Periksa izin PiP aplikasi")
+    }
+
+    private var videoW = 0
+    private var videoH = 0
+
+    private fun canAutoPip() = ::asset.isInitialized && asset.kind == AssetKind.VIDEO && player.isPlaying && !comparing
+
+    @android.annotation.TargetApi(26)
+    private fun pipParams(): android.app.PictureInPictureParams {
+        val b = android.app.PictureInPictureParams.Builder()
+        if (videoW > 0 && videoH > 0) {
+            // Android hanya menerima rasio 1:2.39 sampai 2.39:1.
+            val r = (videoW.toFloat() / videoH).coerceIn(0.42f, 2.38f)
+            b.setAspectRatio(android.util.Rational((r * 1000).toInt(), 1000))
+        }
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(canAutoPip())
+        return b.build()
+    }
+
+    private fun refreshPipParams() {
+        if (Build.VERSION.SDK_INT < 26 ||
+            !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        try { setPictureInPictureParams(pipParams()) } catch (e: Exception) { }
+    }
+
+    /** Android 8-11 belum punya auto-enter: masuk PiP saat tombol Home ditekan. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in 26..30 && canAutoPip()) enterPip()
+    }
+
+    /** Membuka layar lain dari Viewer (pemilih berkas, bagikan) tidak boleh memicu PiP. */
+    override fun startActivityForResult(intent: android.content.Intent, requestCode: Int, options: Bundle?) {
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     private var pipControls: PipControls? = null
@@ -1929,9 +2057,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
             }
         }
         if (isInPip) {
-            for (i in 0 until root.childCount) {
-                val child = root.getChildAt(i)
-                if (child !== zoom) {
+            zoom.resetZoom()
+            val outer = root.parent as? ViewGroup
+            val siblings = if (outer == null) emptyList() else (0 until outer.childCount).map { outer.getChildAt(it) }
+            for (child in siblings + (0 until root.childCount).map { root.getChildAt(it) }) {
+                if (child !== zoom && child !== root) {
                     hiddenForPip[child] = child.visibility
                     child.visibility = View.GONE
                 }
@@ -2187,7 +2317,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 8 -> zoom.animateReset()
                 9 -> Ui.report(this, router.openNotesFor(asset.id))
                 10 -> openExternal()
-                11 -> finish()
+                11 -> finishAfterTransition()
                 13 -> {
                     val sp = getSharedPreferences(PREFS_GLASS, MODE_PRIVATE)
                     val on = !sp.getBoolean(KEY_SECURE, false)

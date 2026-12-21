@@ -1,6 +1,7 @@
 package com.vails.core.viewer
 
 import android.app.Activity
+import com.vails.core.album.AlbumScreen
 import android.content.Context
 import android.content.Intent
 import com.vails.contract.ModuleActions
@@ -36,9 +37,9 @@ class ViewerEntry : ModuleEntry {
             }
         }
 
-        // Ada berkas/aset -> ViewerHost (pemutar). Tanpa berkas -> daftar media lokal (ViewerScreen).
+        // Ada berkas/aset -> ViewerHost (pemutar). Tanpa berkas -> daftar media lokal (AlbumScreen).
         val uri = payload.inputUris.firstOrNull()
-        val intent = if (uri != null) Intent(context, ViewerHost::class.java) else Intent(context, ViewerScreen::class.java)
+        val intent = if (uri != null) Intent(context, ViewerHost::class.java) else Intent(context, AlbumScreen::class.java)
         if (uri != null) {
             intent.data = uri
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -46,9 +47,10 @@ class ViewerEntry : ModuleEntry {
             payload.params[ModuleParams.POSITION_MS]?.toLongOrNull()?.let { intent.putExtra(EXTRA_POSITION_MS, it) }
         }
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        val shared = if (uri != null) StageTransition.options(payload.params[ModuleParams.ASSET_ID]) else null
+        context.startActivity(intent, shared)
         @Suppress("DEPRECATION")
-        (context as? Activity)?.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        if (shared == null) (context as? Activity)?.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         return ModuleResult.Launched
     }
 

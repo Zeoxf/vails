@@ -279,7 +279,7 @@ class NotesSheet(private val act: Activity, private val host: Host) {
             })
             for (b in backlinks) listBox.addView(TextView(act).apply {
                 val masked = redact && b.isPrivate
-                text = if (masked) "(catatan privat)" else b.title.ifBlank { "Catatan" }
+                text = if (masked) "(catatan privat)" else safe(b.title, redact).ifBlank { "Catatan" }
                 textSize = 13f; setTextColor(c.accent); typeface = theme.typeface(ThemeApplier.Slot.BODY)
                 minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), 0, dp(8), 0)
@@ -287,6 +287,9 @@ class NotesSheet(private val act: Activity, private val host: Host) {
             })
         }
     }
+
+    /** Catatan publik pun bisa memuat URL/@handle. */
+    private fun safe(s: String, redact: Boolean) = if (redact) com.vails.contract.Redactor.text(s) else s
 
     private fun card(theme: ThemeApplier, n: MediaNote, redact: Boolean): View {
         val c = theme.colors
@@ -309,7 +312,7 @@ class NotesSheet(private val act: Activity, private val host: Host) {
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
         }
         row.addView(TextView(act).apply {
-            text = if (masked) "(catatan privat)" else n.title.ifBlank { "Catatan" }
+            text = if (masked) "(catatan privat)" else safe(n.title, redact).ifBlank { "Catatan" }
             textSize = 14f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(c.onBackground); typeface = theme.typeface(ThemeApplier.Slot.DISPLAY)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -326,7 +329,7 @@ class NotesSheet(private val act: Activity, private val host: Host) {
         }, LinearLayout.LayoutParams(dp(48), dp(40)))
         box.addView(row)
         if (!masked) {
-            val body = n.bodyMd.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.take(2).joinToString("\n")
+            val body = safe(n.bodyMd, redact).lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.take(2).joinToString("\n")
             val tags = n.tags.joinToString(" ") { "#$it" }
             val preview = listOf(body, tags).filter { it.isNotEmpty() }.joinToString("\n")
             if (preview.isNotEmpty()) box.addView(TextView(act).apply {

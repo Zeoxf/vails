@@ -16,7 +16,8 @@ object Redaction {
         if (!active(context)) return text
         val noUrl = URL.replace(text, "[tautan disamarkan]")
         val noPath = PATH.replace(noUrl, "[path disamarkan]")
-        return FILE.replace(noPath) { "•••." + it.groupValues[1] }
+        val noFile = FILE.replace(noPath) { "•••." + it.groupValues[1] }
+        return com.vails.contract.Redactor.maskHandles(noFile)
     }
 
     /** Untuk nama/judul utuh (boleh mengandung spasi). */

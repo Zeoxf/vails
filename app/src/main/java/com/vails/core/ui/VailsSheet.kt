@@ -61,6 +61,7 @@ class VailsSheet(private val activity: Activity, title: String) {
             setBackgroundDrawable(ColorDrawable(ThemeManager.current.colors.surface))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.BOTTOM)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
     }
 }

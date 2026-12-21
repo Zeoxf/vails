@@ -86,7 +86,7 @@ class VailsDialog private constructor(context: Context) : Dialog(context) {
             }
             items.forEachIndexed { i, label ->
                 val mark = if (!single) "" else if (i == checked) "●  " else "○  "
-                val t = row(mark + label, 15f, colors.onBackground)
+                val t = row(mark + Redaction.mask(context, label), 15f, colors.onBackground)
                 tappable(t)
                 t.setOnClickListener {
                     if (!single) dialog.dismiss()
@@ -98,14 +98,34 @@ class VailsDialog private constructor(context: Context) : Dialog(context) {
                     true
                 }
             }
-            buttons.forEachIndexed { which, (label, l) ->
-                val t = row(label, 15f, colors.accent)
-                tappable(t)
-                t.setOnClickListener {
-                    dialog.dismiss()
-                    l?.onClick(dialog, which)
+            // Tombol berdampingan: Batal di kiri, aksi utama bergradien di kanan.
+            val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            fun isCancel(label: String) = label == "Batal" || label == "Tutup"
+            buttons.withIndex().sortedBy { if (isCancel(it.value.first)) 0 else 1 }.forEach { (which, button) ->
+                val (label, l) = button
+                val main = !isCancel(label)
+                val t = TextView(context).apply {
+                    text = label
+                    textSize = 15f
+                    gravity = Gravity.CENTER
+                    minHeight = Ui.dp(context, 48)
+                    setTextColor(if (main) colors.onPrimary else colors.onBackground)
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.LEFT_RIGHT,
+                        if (main) intArrayOf(colors.primary, colors.accent) else intArrayOf(colors.surfaceHigh, colors.surfaceHigh),
+                    ).apply { cornerRadius = Ui.dp(context, 14).toFloat() }
+                    setOnClickListener {
+                        dialog.dismiss()
+                        l?.onClick(dialog, which)
+                    }
                 }
+                bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = Ui.dp(context, 4)
+                    marginEnd = Ui.dp(context, 4)
+                    topMargin = Ui.dp(context, 12)
+                })
             }
+            if (buttons.isNotEmpty()) root.addView(bar)
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
             dialog.setContentView(ScrollView(context).apply { addView(root) })
             dialog.setCancelable(cancelable)

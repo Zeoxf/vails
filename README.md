@@ -4,9 +4,9 @@ Open-source modular Android media suite (**Core + Feature Packs** via GitHub Rel
 Lihat `docs/CONCEPT.md` untuk arsitektur lengkap.
 
 <!-- VAILS_VERSION_START -->
-- **Current Version:** `1.2.2`
-- **Build Code:** `15`
-- **Last Imported:** `vails 1.2.2.zip` (2026-12-21 20:43)
+- **Current Version:** `1.2.4`
+- **Build Code:** `16`
+- **Last Imported:** `vails 1.2.4.zip` (2026-12-21 22:11)
 <!-- VAILS_VERSION_END -->
 
 ## Aturan Import Versi (Auto Next Version)

@@ -41,6 +41,12 @@ object MiniPip : Application.ActivityLifecycleCallbacks {
                 ready = true
                 it.seekTo(positionMs)
                 if (wantPlay) it.start()
+                // Pasang ulang agar ukuran sesuai rasio yang baru diketahui.
+                (view?.context as? Activity)?.let(::attach)
+            }
+            mp.setOnCompletionListener {
+                wantPlay = false
+                (view?.context as? Activity)?.let(::attach)
             }
             mp.setOnErrorListener { _, _, _ -> close(); true }
             mp.prepareAsync()
@@ -64,6 +70,8 @@ object MiniPip : Application.ActivityLifecycleCallbacks {
         player = null
     }
 
+    private fun MediaPlayer.videoWidthSafe() = if (ready && videoHeight > 0) videoWidth else 0
+
     private fun detach() {
         view?.let { (it.parent as? ViewGroup)?.removeView(it) }
         view = null
@@ -86,11 +94,30 @@ object MiniPip : Application.ActivityLifecycleCallbacks {
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         detach()
         if (ready && wantPlay) mp.start()
-        val w = Ui.dp(activity, 200)
-        val h = Ui.dp(activity, 124)
+        // Ukuran mengikuti rasio video (tegak maupun mendatar).
+        val ratio = if (mp.videoWidthSafe() > 0) mp.videoWidthSafe().toFloat() / mp.videoHeight else 16f / 9f
+        val w: Int
+        val h: Int
+        if (ratio >= 1f) {
+            w = Ui.dp(activity, 200)
+            h = (w / ratio).toInt().coerceAtLeast(Ui.dp(activity, 112))
+        } else {
+            h = Ui.dp(activity, 220)
+            w = (h * ratio).toInt().coerceAtLeast(Ui.dp(activity, 124))
+        }
         val margin = Ui.dp(activity, 12).toFloat()
         val box = FrameLayout(activity).apply {
-            setBackgroundColor(Color.BLACK)
+            val radius = Ui.dp(activity, 14).toFloat()
+            val accent = com.vails.core.theme.ThemeManager.current.colors.accent
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = radius
+            }
+            foreground = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = radius
+                setStroke(Ui.dp(activity, 2), accent)
+            }
+            clipToOutline = true
             elevation = Ui.dp(activity, 16).toFloat()
         }
         val video = TextureView(activity)
@@ -144,10 +171,15 @@ object MiniPip : Application.ActivityLifecycleCallbacks {
                     v.y = (baseY + e.rawY - downY).coerceIn(0f, (root.height - v.height).coerceAtLeast(0).toFloat())
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val left = v.x + v.width / 2f < root.width / 2f
-                    posX = if (left) margin else root.width - v.width - margin
-                    posY = v.y
-                    v.animate().x(posX).setDuration(180).start()
+                    val maxX = root.width - v.width - margin
+                    val maxY = root.height - v.height - margin
+                    val x = v.x.coerceIn(margin, maxX.coerceAtLeast(margin))
+                    val y = v.y.coerceIn(margin, maxY.coerceAtLeast(margin))
+                    val dx = minOf(x - margin, maxX - x)
+                    val dy = minOf(y - margin, maxY - y)
+                    posX = if (dx <= dy) { if (x - margin < maxX - x) margin else maxX } else x
+                    posY = if (dy < dx) { if (y - margin < maxY - y) margin else maxY } else y
+                    v.animate().x(posX).y(posY).setDuration(180).start()
                 }
             }
             true

@@ -2,6 +2,7 @@
 <resources>
     <!-- Tema gelap bawaan framework (tanpa AppCompat/Material library). -->
     <style name="Theme.Vails" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowActivityTransitions">true</item>
         <item name="android:windowBackground">@color/vails_background</item>
         <item name="android:statusBarColor">@color/vails_background</item>
         <item name="android:navigationBarColor">@color/vails_background</item>
