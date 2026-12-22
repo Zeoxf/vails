@@ -30,9 +30,12 @@ class ManifestPackageParserTest {
     }
 
     @Test fun releaseManifestParsesAndMatchesGradleVersion() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "release/manifest.json").isFile }
-        val manifest = File(root, "release/manifest.json").readText()
-        assertTrue(parse(manifest, "engine.ffmpeg") is Parsed.Ok)
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
+        val file = File(root, "release/manifest.json")
+        assertTrue("Tidak ada: ${file.path}", file.isFile)
+        val manifest = file.readText()
+        val parsed = parse(manifest, "engine.ffmpeg")
+        assertTrue("${file.path}: ${(parsed as? Parsed.Bad)?.reason}", parsed is Parsed.Ok)
         val gradle = File(root, "app/build.gradle.kts").readText()
         val json = org.json.JSONObject(manifest)
         assertEquals(Regex("versionCode = (\\d+)").find(gradle)!!.groupValues[1].toInt(), json.getInt("versionCode"))
