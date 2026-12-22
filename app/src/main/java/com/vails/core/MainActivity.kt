@@ -220,9 +220,12 @@ class MainActivity : Activity() {
     private fun setUpCollapsingHeader() {
         val scroll = findViewById<android.widget.ScrollView>(R.id.homeScroll)
         val overlay = findViewById<View>(R.id.homeOverlay)
-        val max = 76 * resources.displayMetrics.density
+        val density = resources.displayMetrics.density
         val clip = android.graphics.Rect()
         fun update() {
+            // Sisakan minimal 72dp header (tombol menu) saat diciutkan.
+            val header = findViewById<View>(R.id.homeHeader).height
+            val max = (header - 72 * density).coerceIn(1f, 76 * density)
             val offset = scroll.scrollY.toFloat().coerceIn(0f, max)
             val progress = offset / max
             overlay.translationY = -offset
@@ -241,6 +244,20 @@ class MainActivity : Activity() {
         }
         overlay.addOnLayoutChangeListener(relayout)
         scroll.addOnLayoutChangeListener(relayout)
+    }
+
+    /** Header ringkas untuk Downloader (URL-first); modul lain memakai ukuran penuh. */
+    private fun compactHeader(compact: Boolean) {
+        fun size(id: Int, width: Int?, height: Int, top: Int? = null) {
+            val view = findViewById<View>(id)
+            val params = view.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            width?.let { params.width = Ui.dp(this, it) }
+            params.height = Ui.dp(this, height)
+            top?.let { params.topMargin = Ui.dp(this, it) }
+            view.layoutParams = params
+        }
+        size(R.id.cloudHeader, null, if (compact) 128 else 214)
+        size(R.id.imgSignature, if (compact) 96 else 150, if (compact) 66 else 103, if (compact) 24 else 28)
     }
 
     // ------------------------------------------------------------------ drawer kiri
@@ -277,6 +294,7 @@ class MainActivity : Activity() {
     private fun showModule(module: ModuleId) {
         activeModule = module
         val inline = module == ModuleId.DOWNLOADER
+        compactHeader(inline)
         panel.root.visibility = if (inline) View.VISIBLE else View.GONE
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
         showAlbum(module == ModuleId.VIEWER)

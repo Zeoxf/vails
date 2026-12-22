@@ -8,126 +8,30 @@
     android:paddingEnd="16dp"
     android:paddingBottom="28dp">
 
-    <!-- Kartu input -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
-
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chipsSource"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <TextView
-            android:tag="vt:text.muted vt:font.display"
-            style="@style/Vails.Text.Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/section_link" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="vertical">
-
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-<EditText
-                android:tag="vt:input vt:text"
-                android:id="@+id/etUrl"
-                android:layout_width="0dp"
- android:layout_weight="1"
- android:drawableStart="@drawable/ic_link"
- android:drawablePadding="10dp"
- android:drawableTint="@color/vails_primary"
-                android:layout_height="wrap_content"
-                android:minHeight="52dp"
-                android:maxLines="4"
-                android:background="@drawable/bg_input"
-                android:hint="@string/hint_url"
-                android:imeOptions="actionDone"
-                android:inputType="textUri|textMultiLine"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:textColor="@color/vails_on_background"
-                android:textColorHint="@color/vails_muted"
-                android:textSize="14sp" />
-<ImageView android:id="@+id/btnQueue" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp"
-    android:padding="14dp" android:src="@drawable/ic_send" android:tint="@color/vails_on_primary" android:clickable="true" android:focusable="true"
-    android:contentDescription="@string/action_queue" />
-</LinearLayout>
-
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="end">
-<TextView
-                android:tag="vt:btn.ghost vt:text vt:drawtint.accent"
-                android:id="@+id/btnPaste"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_btn_ghost"
-                android:clickable="true"
-                android:contentDescription="@string/cd_paste"
-                android:drawablePadding="6dp"
-                android:drawableStart="@drawable/ic_paste"
-                android:drawableTint="@color/vails_accent"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="16dp"
-                android:text="@string/action_paste"
-                android:textColor="@color/vails_on_background"
-                android:textSize="14sp" />
-<ImageView
-                android:tag="vt:btn.ghost vt:tint"
-                android:id="@+id/btnClear"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_btn_ghost"
-                android:clickable="true"
-                android:contentDescription="@string/cd_clear"
-                android:focusable="true"
-                android:padding="10dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_close"
-                android:tint="@color/vails_on_background" />
-</LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:background="@drawable/bg_card" android:tag="vt:card">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <FrameLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content">
+                <EditText android:id="@+id/etUrl" android:tag="vt:input vt:text" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:maxLines="4"
+                    android:background="@drawable/bg_input" android:drawableStart="@drawable/ic_link" android:drawableTint="#22D3EE" android:drawablePadding="10dp"
+                    android:hint="@string/hint_url" android:imeOptions="actionDone" android:inputType="textUri|textMultiLine"
+                    android:paddingStart="14dp" android:paddingEnd="48dp" android:textSize="14sp"
+                    android:textColor="@color/vails_on_background" android:textColorHint="@color/vails_muted" />
+                <ImageView android:id="@+id/btnUrlAction" android:layout_width="48dp" android:layout_height="52dp" android:layout_gravity="end|center_vertical"
+                    android:padding="14dp" android:src="@drawable/ic_paste" android:tint="#22D3EE" android:focusable="true" android:contentDescription="@string/cd_paste" />
+            </FrameLayout>
+            <ImageView android:id="@+id/btnQueue" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp"
+                android:padding="14dp" android:src="@drawable/ic_send" android:tint="#0B1020" android:focusable="true" android:contentDescription="@string/action_queue" />
         </LinearLayout>
+    </LinearLayout>
 
-        <TextView
-            android:tag="vt:text.muted vt:font.display"
-            style="@style/Vails.Text.Section"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/section_target" />
+    <LinearLayout android:id="@+id/moreHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:focusable="true" android:paddingStart="4dp" android:paddingEnd="4dp">
+        <TextView android:id="@+id/tvMore" android:tag="vt:text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="More Options" android:textSize="14sp" />
+        <ImageView android:id="@+id/imgMore" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron_right" android:tint="#A855F7" android:importantForAccessibility="no" />
+    </LinearLayout>
 
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:overScrollMode="never"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chipsTarget"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        
-
+    <LinearLayout android:id="@+id/morePanel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+        <com.vails.core.downloader.ui.InfiniteSelectorView android:id="@+id/selSource" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="0dp" />
+        <com.vails.core.downloader.ui.InfiniteSelectorView android:id="@+id/selTarget" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="8dp" />
         <Switch
             android:tag="vt:text"
             android:id="@+id/swSha"
@@ -140,17 +44,7 @@
  android:drawableStart="@drawable/ic_shield"
  android:drawableTint="@color/vails_primary"
  android:drawablePadding="14dp" />
-<Switch
-            android:tag="vt:text"
-            android:id="@+id/swAutoOpen"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/toggle_auto_open"
-            android:textColor="@color/vails_on_background"
-            android:textSize="14sp"
- android:drawableStart="@drawable/ic_picture"
- android:drawableTint="@color/vails_primary"
- android:drawablePadding="14dp" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
         <EditText
             android:tag="vt:input vt:text vt:font.mono"
             android:id="@+id/etSha"
@@ -166,19 +60,20 @@
             android:textColorHint="@color/vails_muted"
             android:textSize="13sp"
             android:visibility="gone" />
-
-        
-
-        
-
-        <TextView
-            android:tag="vt:text.muted"
-            style="@style/Vails.Text.RowSub"
+        </FrameLayout>
+<Switch
+            android:tag="vt:text"
+            android:id="@+id/swAutoOpen"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:singleLine="false"
-            android:text="@string/queue_note" />
+            android:layout_height="48dp"
+            android:text="@string/toggle_auto_open"
+            android:textColor="@color/vails_on_background"
+            android:textSize="14sp"
+ android:drawableStart="@drawable/ic_picture"
+ android:drawableTint="@color/vails_primary"
+ android:drawablePadding="14dp" />
+        <TextView android:tag="vt:text.muted" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp" android:gravity="center_vertical" android:enabled="false" android:alpha="0.5" android:text="Target presets · Upcoming (belum aktif)" android:textSize="13sp" />
+        <TextView android:tag="vt:text.muted" style="@style/Vails.Text.RowSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="false" android:text="@string/queue_note" />
     </LinearLayout>
 
     <!-- Antrean -->
@@ -192,8 +87,9 @@
         android:orientation="horizontal">
 
         <TextView
-            android:tag="vt:text.muted vt:font.display"
-            style="@style/Vails.Text.Section"
+            android:tag="vt:text vt:font.display"
+            android:textSize="22sp"
+            android:textStyle="bold"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -238,6 +134,10 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp" />
     </LinearLayout>
+
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:scrollbars="none">
+        <LinearLayout android:id="@+id/chipsSource" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    </HorizontalScrollView>
 
     <TextView
         android:tag="vt:card vt:text.muted"

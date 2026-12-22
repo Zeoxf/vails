@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.21 (versionCode 70)
+
+- Downloader URL-first: URL card, More Options, Infinite Selector, judul Queue menonjol, header ringkas.
+
 ### 1.4.15 (versionCode 68)
 - Editor: dock bawah baru (Buka Media, Undo, Redo, Reset; tab Filter, Adjust, Efek, Trim, plus Timeline/Studio bila terbuka).
 - Editor: thumbnail filter, slider satu baris (Terang, Kontras, Saturasi, Awal, Akhir), kanvas lebih besar dengan penanda sudut.

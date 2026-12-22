@@ -8,6 +8,12 @@ import com.vails.core.ui.Redaction
 import com.vails.core.library.AssetFiles
 import com.vails.core.ui.VailsSheet
 import android.view.ViewGroup
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -98,7 +104,12 @@ class DownloaderPanel(
     private val etSha: EditText = root.findViewById(R.id.etSha)
     private val swSha: Switch = root.findViewById(R.id.swSha)
     private val swAutoOpen: Switch = root.findViewById(R.id.swAutoOpen)
-    private val chipsTarget: LinearLayout = root.findViewById(R.id.chipsTarget)
+    private val selSource: InfiniteSelectorView = root.findViewById(R.id.selSource)
+    private val selTarget: InfiniteSelectorView = root.findViewById(R.id.selTarget)
+    private val btnUrlAction: ImageView = root.findViewById(R.id.btnUrlAction)
+    private val morePanel: View = root.findViewById(R.id.morePanel)
+    private var moreOpen = false
+    private var sourceIndex = 0
     private val queueContainer: LinearLayout = root.findViewById(R.id.queueContainer)
     private val tvEmpty: TextView = root.findViewById(R.id.tvQueueEmpty)
     private val tvCount: TextView = root.findViewById(R.id.tvQueueCount)
@@ -133,19 +144,29 @@ class DownloaderPanel(
     }
 
     init {
-        buildTargetChips()
+        selTarget.onSelected = { target = DownloadTarget.values()[it] }
+        selSource.onSelected = { sourceIndex = it }
+        selSource.onActivate = { toggleSource(it) }
+        buildTargetSelector()
         buildSourceBadges()
         swAutoOpen.isChecked = prefs.autoOpen
         swAutoOpen.setOnCheckedChangeListener { _, on -> prefs.autoOpen = on }
         swSha.setOnCheckedChangeListener { _, on ->
-            etSha.visibility = if (on) View.VISIBLE else View.GONE
+            reveal(etSha, on)
+            updateMoreTitle()
             if (on) etSha.requestFocus()
         }
-        root.findViewById<View>(R.id.btnPaste).setOnClickListener { pasteFromClipboard(focus = false) }
-        root.findViewById<View>(R.id.btnClear).setOnClickListener {
-            etUrl.text.clear()
-            etSha.text.clear()
+        root.findViewById<View>(R.id.moreHeader).setOnClickListener { setMore(!moreOpen) }
+        btnUrlAction.setOnClickListener {
+            if (etUrl.text.isEmpty()) pasteFromClipboard(focus = false) else etUrl.text.clear()
         }
+        etUrl.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = updateUrlAction()
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        updateUrlAction()
+        updateMoreTitle()
         root.findViewById<View>(R.id.btnQueue).setOnClickListener { onQueue() }
         styleSend()
         tvClear.setOnClickListener {
@@ -221,7 +242,7 @@ class DownloaderPanel(
     /** Tema berubah: tag `vt:*` sudah diterapkan binder; bangun ulang bagian dinamis (chip & tabel). */
     fun onThemeChanged() {
         styleSend()
-        buildTargetChips()
+        buildTargetSelector()
         buildSourceBadges()
         lastSignature = null
         holders.clear()
@@ -229,16 +250,69 @@ class DownloaderPanel(
         render(latest)
     }
 
-    // ------------------------------------------------------------------ chip target
+    // ------------------------------------------------------------------ URL, More Options, selector
 
-    private fun buildTargetChips() {
-        chipsTarget.removeAllViews()
-        DownloadTarget.values().forEach { t ->
-            chipsTarget.addView(chip(t.label, t == target) {
-                target = t
-                buildTargetChips()
-            })
+    private fun updateUrlAction() {
+        val empty = etUrl.text.isEmpty()
+        btnUrlAction.setImageResource(if (empty) R.drawable.ic_paste else R.drawable.ic_close)
+        btnUrlAction.contentDescription = activity.getString(if (empty) R.string.cd_paste else R.string.cd_clear)
+    }
+
+    private fun setMore(open: Boolean) {
+        if (open == moreOpen) return
+        moreOpen = open
+        root.findViewById<View>(R.id.imgMore).animate().rotation(if (open) 90f else 0f).setDuration(ANIM_MS).start()
+        reveal(morePanel, open)
+    }
+
+    private fun updateMoreTitle() {
+        root.findViewById<TextView>(R.id.tvMore).text = if (swSha.isChecked) "More Options · SHA-256 aktif" else "More Options"
+    }
+
+    /** Animasi tinggi buka/tutup; aman bila ditekan lagi saat animasi masih berjalan. */
+    private fun reveal(view: View, show: Boolean) {
+        (view.getTag(R.id.morePanel) as? ValueAnimator)?.cancel()
+        val from = if (view.visibility == View.VISIBLE) view.height else 0
+        val to = if (show) {
+            val parent = view.parent as View
+            val width = parent.width - parent.paddingLeft - parent.paddingRight
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            view.measuredHeight
+        } else 0
+        val original = if (view === etSha) Ui.dp(activity, 48) else ViewGroup.LayoutParams.WRAP_CONTENT
+        fun height(h: Int) {
+            view.layoutParams = view.layoutParams.apply { this.height = h }
         }
+        height(from)
+        view.visibility = View.VISIBLE
+        val anim = ValueAnimator.ofInt(from, to).setDuration(ANIM_MS)
+        anim.addUpdateListener { height(it.animatedValue as Int) }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) { cancelled = true }
+            override fun onAnimationEnd(animation: Animator) {
+                if (cancelled) return
+                if (!show) view.visibility = View.GONE
+                height(original)
+            }
+        })
+        view.setTag(R.id.morePanel, anim)
+        anim.start()
+    }
+
+    private fun buildTargetSelector() {
+        selTarget.submit(DownloadTarget.values().map { it.label }, target.ordinal)
+    }
+
+    private fun toggleSource(index: Int) {
+        val now = engine.settingsStore.load()
+        engine.settingsStore.save(
+            if (index == 0) now.copy(registryAutoSync = !now.registryAutoSync) else now.copy(bridgeEnabled = !now.bridgeEnabled),
+        )
+        buildSourceBadges()
     }
 
     private fun chip(label: String, selected: Boolean, onClick: () -> Unit): TextView =
@@ -275,8 +349,10 @@ class DownloaderPanel(
     }
 
     private fun styleSend() {
-        val c = com.vails.core.theme.ThemeManager.current
-        root.findViewById<View>(R.id.btnQueue).background = c.gradient(c.spec.gradients.primary, Ui.dp(activity, 26).toFloat())
+        root.findViewById<View>(R.id.btnQueue).background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF22D3EE.toInt(), 0xFFA855F7.toInt()),
+        ).apply { cornerRadius = Ui.dp(activity, 26).toFloat() }
     }
 
     // ------------------------------------------------------------------ badge sumber
@@ -284,16 +360,10 @@ class DownloaderPanel(
     private fun buildSourceBadges() {
         val s = engine.settingsStore.load()
         chipsSource.removeAllViews()
-        chipsSource.addView(chip("Raw Registry: " + onOff(s.registryAutoSync), s.registryAutoSync) {
-            val now = engine.settingsStore.load()
-            engine.settingsStore.save(now.copy(registryAutoSync = !now.registryAutoSync))
-            buildSourceBadges()
-        })
-        chipsSource.addView(chip("Manual Bridge: " + onOff(s.bridgeEnabled), s.bridgeEnabled) {
-            val now = engine.settingsStore.load()
-            engine.settingsStore.save(now.copy(bridgeEnabled = !now.bridgeEnabled))
-            buildSourceBadges()
-        })
+        selSource.submit(
+            listOf("Raw Registry: " + onOff(s.registryAutoSync), "Manual Bridge: " + onOff(s.bridgeEnabled)),
+            sourceIndex,
+        )
         addViewChips()
         chipsSource.addView(chip("Antrean & jadwal", false) { showSchedule() })
     }
@@ -697,6 +767,7 @@ class DownloaderPanel(
         val sha = etSha.text.toString().trim()
         if (swSha.isChecked && sha.isEmpty()) {
             toast("Isi SHA-256 atau matikan toggle verifikasi")
+            setMore(true)
             return
         }
         val draft = DownloadDraft(etUrl.text.toString(), if (swSha.isChecked) sha else null, target)
@@ -853,6 +924,8 @@ class DownloaderPanel(
             shown.forEachIndexed { i, e ->
                 val h = holders[e.id] ?: RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false)).also {
                     theme.apply(it.view)
+                    it.meta.maxLines = 1
+                    it.meta.ellipsize = TextUtils.TruncateAt.END
                     holders[e.id] = it
                     it.view.alpha = 0f // hanya item baru yang memudar masuk
                     it.view.animate().alpha(1f).setStartDelay(35L * minOf(fresh++, 6)).setDuration(180).start()
@@ -898,7 +971,7 @@ class DownloaderPanel(
             val pct = e.progressPercent
             val indeterminate = e.status == DownloadStatus.VERIFYING || e.status == DownloadStatus.RESOLVING || (pct < 0 && e.status == DownloadStatus.RUNNING)
             h.progress.isIndeterminate = indeterminate
-            if (!indeterminate) h.progress.progress = pct.coerceAtLeast(0)
+            if (!indeterminate) h.progress.setProgress(pct.coerceAtLeast(0), true)
             h.progress.progressTintList = ColorStateList.valueOf(ThemeManager.accentFor("downloader"))
             h.progress.progressBackgroundTintList = ColorStateList.valueOf(theme.colors.outline)
             h.progress.indeterminateTintList = ColorStateList.valueOf(ThemeManager.accentFor("downloader"))
@@ -1103,6 +1176,7 @@ class DownloaderPanel(
 
     private companion object {
         const val MAX_SHOWN = 50
+        const val ANIM_MS = 200L
         const val RENDER_INTERVAL_MS = 250L
         val URL_REGEX = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
     }
