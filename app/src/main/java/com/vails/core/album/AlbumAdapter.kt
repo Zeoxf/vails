@@ -44,7 +44,12 @@ class AlbumAdapter(private val context: Context, private val mode: ViewMode, pri
         val t = ThemeManager.current
         val c = t.colors
         v.background = if (grid) t.card(16f) else t.tableRow(position, position == count - 1)
-        v.foreground = if (on) android.graphics.drawable.ColorDrawable((c.primary and 0x00FFFFFF) or 0x55000000) else null
+        v.foreground = if (on) android.graphics.drawable.GradientDrawable().apply {
+            val density = context.resources.displayMetrics.density
+            setColor((c.primary and 0x00FFFFFF) or 0x33000000)
+            setStroke((2 * density).toInt(), c.primary)
+            cornerRadius = if (grid) 16 * density else 0f
+        } else null
 
         val kind = if (a.durationMs > 0) "${a.kind.label} · ${TimeFormat.clock(a.durationMs)}" else a.kind.label
         val flags = listOfNotNull(
@@ -65,6 +70,9 @@ class AlbumAdapter(private val context: Context, private val mode: ViewMode, pri
             if (mode == ViewMode.TABLE) img.visibility = View.GONE
             else {
                 img.setBackgroundColor(c.surfaceHigh)
+                // Grid: video mengisi bingkai; foto & sampul audio tampil utuh.
+                img.scaleType = if (grid && a.kind != com.vails.contract.AssetKind.VIDEO) ImageView.ScaleType.FIT_CENTER
+                else ImageView.ScaleType.CENTER_CROP
                 if (item.missing) { img.tag = null; img.setImageDrawable(null) } else Thumbs.bind(img, a)
             }
         }

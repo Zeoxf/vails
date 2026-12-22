@@ -14,6 +14,12 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.23 (versionCode 72)
+- Antrean: transisi status dan denyut halus saat selesai.
+- Viewer: search, rak, dan jumlah/mode dalam satu kartu; mode pilih diperjelas; foto & sampul audio tidak di-crop di grid.
+- Pemutar: latar memudar saat buka/kembali; kontrol bergeser halus saat tampil/sembunyi.
+- Belum di-build.
+
 ### 1.4.22 (versionCode 71)
 - Downloader: header ikut tergulir penuh (satu halaman), zoom-out sampai 0.89 dan tilt 3°; bintang/awan memudar. Nonaktif bila skala animator 0.
 - Animasi kecil ikon Tempel/Hapus, item antrean baru, dan item yang dihapus.

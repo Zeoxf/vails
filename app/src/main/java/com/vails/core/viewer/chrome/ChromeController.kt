@@ -18,6 +18,8 @@ class ChromeController(private val context: Context, private val views: List<Vie
     private val handler = Handler(Looper.getMainLooper())
     var policy: () -> Idle = { Idle.NONE }
     var onVisibilityChanged: ((Boolean) -> Unit)? = null
+    /** Jarak geser (px) tiap panel saat tersembunyi; panel tanpa entri hanya memudar. */
+    var slides: Map<View, Float> = emptyMap()
     var visible = true
         private set
 
@@ -61,7 +63,8 @@ class ChromeController(private val context: Context, private val views: List<Vie
         val d = duration()
         for (v in views) {
             v.animate().cancel()
-            if (d == 0L) v.alpha = alpha else v.animate().alpha(alpha).setDuration(d).start()
+            if (d == 0L) { v.alpha = alpha; v.translationY = 0f }
+            else v.animate().alpha(alpha).translationY(0f).setDuration(d).start()
         }
     }
 
@@ -73,12 +76,13 @@ class ChromeController(private val context: Context, private val views: List<Vie
             v.animate().cancel()
             if (show) {
                 v.visibility = View.VISIBLE
-                if (d == 0L) v.alpha = alpha else v.animate().alpha(alpha).setDuration(d).start()
+                if (d == 0L) { v.alpha = alpha; v.translationY = 0f }
+                else v.animate().alpha(alpha).translationY(0f).setDuration(d).start()
             } else if (d == 0L) {
                 v.alpha = 0f
                 v.visibility = View.GONE
             } else {
-                v.animate().alpha(0f).setDuration(d).withEndAction { if (!visible) v.visibility = View.GONE }.start()
+                v.animate().alpha(0f).translationY(slides[v] ?: 0f).setDuration(d).withEndAction { if (!visible) v.visibility = View.GONE }.start()
             }
         }
         if (changed) onVisibilityChanged?.invoke(show)

@@ -136,6 +136,7 @@ class DownloaderPanel(
         val progress: ProgressBar = view.findViewById(R.id.pbItem)
         val action: TextView = view.findViewById(R.id.btnAction)
         val note: TextView = view.findViewById(R.id.btnNote)
+        var status: DownloadStatus? = null
     }
 
     private val renderRunnable = Runnable {
@@ -979,6 +980,17 @@ class DownloaderPanel(
         onQueueChanged(all)
     }
 
+    private fun animateStatus(h: RowHolder, done: Boolean) {
+        h.meta.animate().cancel()
+        h.meta.alpha = 0.25f
+        h.meta.animate().alpha(1f).setDuration(ANIM_MS).start()
+        h.dot.animate().cancel()
+        val from = if (done) 1.7f else 1.25f // selesai: denyut sedikit lebih besar
+        h.dot.scaleX = from
+        h.dot.scaleY = from
+        h.dot.animate().scaleX(1f).scaleY(1f).setDuration(if (done) 320L else ANIM_MS).start()
+    }
+
     private val leaving = HashSet<View>()
 
     /** Memudar lalu menutup tinggi; skala animator 0 membuatnya langsung selesai. */
@@ -1020,6 +1032,10 @@ class DownloaderPanel(
             if (e.sha256 != null) append(" • sha256 terverifikasi")
         }
         h.dot.imageTintList = ColorStateList.valueOf(colorFor(e.status))
+        val previous = h.status
+        h.status = e.status
+        // Hanya perubahan status nyata yang dianimasikan, bukan ikatan pertama.
+        if (previous != null && previous != e.status) animateStatus(h, e.status == DownloadStatus.DONE)
 
         // Progres: batang hanya saat berjalan/verifikasi/dijeda.
         val showBar = e.status == DownloadStatus.RUNNING || e.status == DownloadStatus.RESOLVING || e.status == DownloadStatus.VERIFYING || e.status == DownloadStatus.PAUSED

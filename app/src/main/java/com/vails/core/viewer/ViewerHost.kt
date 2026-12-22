@@ -245,6 +245,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
             .setInterpolator(android.view.animation.DecelerateInterpolator())
         window.sharedElementEnterTransition = motion()
         window.sharedElementReturnTransition = motion()
+        // Latar meredup/terang bertahap saat masuk dan kembali.
+        window.enterTransition = android.transition.Fade().setDuration(280)
+        window.returnTransition = android.transition.Fade().setDuration(220)
+        window.transitionBackgroundFadeDuration = 280L
         main.postDelayed(hideGhost, 450)
     }
 
@@ -625,6 +629,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
         chrome = ChromeController(this, listOf(microPill, bottomHost) + backdrop.views).also {
             it.policy = { chromePolicy() }
+            it.slides = mapOf<View, Float>(microPill to -dp(8).toFloat(), bottomHost to dp(12).toFloat())
             it.onVisibilityChanged = { shown -> applyImmersive(!shown); if (shown) backdrop.request() }
         }
 

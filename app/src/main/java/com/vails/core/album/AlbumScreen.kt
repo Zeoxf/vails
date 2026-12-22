@@ -203,13 +203,14 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             R.id.actExport, R.id.actConvert, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
         find<EditText>(R.id.albumSearch).apply {
             setHintTextColor(c.muted)
-            background = ThemeManager.current.card(24f)
+            background = ThemeManager.current.chip()
             setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0)
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(c.muted)
             compoundDrawablePadding = Ui.dp(activity, 12)
         }
         find<View>(R.id.albumSelectionBar).background = ThemeManager.current.card(16f)
+        find<View>(R.id.albumBrowse).background = t.card(20f)
         shelfViews.forEach { (s, v) ->
             v.text = "${s.label} ${all.count { it.on(s) }}"
             val on = s == shelf
@@ -238,15 +239,28 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             background = t.tableHeader()
         }
         find<TextView>(R.id.albumStatus).apply {
-            setTextColor(c.muted)
+            setTextColor(if (selected.isNotEmpty()) c.primary else c.muted)
             text = when {
-                selected.isNotEmpty() -> "${selected.size} dipilih"
+                selected.isNotEmpty() -> "✓ Mode pilih · ${selected.size} dipilih"
                 all.isEmpty() -> "Belum ada unduhan atau capture."
                 shown.isEmpty() -> "Tidak ada yang cocok."
                 else -> "${shown.size} item"
             }
         }
-        find<View>(R.id.albumSelectionBar).visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        val bar = find<View>(R.id.albumSelectionBar)
+        val opening = bar.visibility != View.VISIBLE && selected.isNotEmpty()
+        bar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        if (opening) {
+            bar.alpha = 0f
+            bar.translationY = Ui.dp(activity, 16).toFloat()
+            bar.animate().alpha(1f).translationY(0f).setDuration(180).start()
+        }
+        // Rename hanya untuk satu item; Hapus diberi warna bahaya.
+        find<View>(R.id.actRename).apply {
+            isEnabled = selected.size == 1
+            alpha = if (isEnabled) 1f else 0.4f
+        }
+        find<TextView>(R.id.actDelete).setTextColor(c.bad)
     }
 
     private fun monthOf(item: AlbumItem): String? = item.asset.capturedAt.takeIf { it > 0 }
