@@ -4,10 +4,20 @@ import android.content.Context
 import android.media.*
 import android.net.Uri
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
 
 object AudioAnalyzer {
-    /** Dekode track audio pertama. Panggil di luar main thread. */
     fun analyze(context: Context, uri: Uri, durationMs: Long): LevelMeter {
+        val meter = LevelMeter()
+        decode(context, uri) { pcm, timeUs, _, _ ->
+            val position = timeUs / (durationMs * 1000f)
+            while (pcm.hasRemaining()) meter.add(pcm.get(), position)
+        }
+        return meter
+    }
+
+    /** Dekode track audio pertama ke PCM 16-bit. Panggil di luar main thread. */
+    fun decode(context: Context, uri: Uri, sink: (pcm: ShortBuffer, timeUs: Long, rate: Int, channels: Int) -> Unit) {
         val source = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -20,7 +30,6 @@ object AudioAnalyzer {
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             c.configure(format, null, null, 0)
             c.start()
-            val meter = LevelMeter()
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var idle = 0
@@ -41,11 +50,12 @@ object AudioAnalyzer {
                 val buffer = c.getOutputBuffer(o)!!
                 buffer.position(info.offset)
                 buffer.limit(info.offset + info.size)
-                val pcm = buffer.order(ByteOrder.nativeOrder()).asShortBuffer()
-                val position = info.presentationTimeUs / (durationMs * 1000f)
-                while (pcm.hasRemaining()) meter.add(pcm.get(), position)
+                val out = c.getOutputFormat(o)
+                check(!out.containsKey(MediaFormat.KEY_PCM_ENCODING) || out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_16BIT)
+                sink(buffer.order(ByteOrder.nativeOrder()).asShortBuffer(), info.presentationTimeUs,
+                    out.getInteger(MediaFormat.KEY_SAMPLE_RATE), out.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
                 c.releaseOutputBuffer(o, false)
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return meter
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
             }
             error("dekoder macet")
         } finally {

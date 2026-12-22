@@ -8,6 +8,7 @@ object PackageTypes {
     const val THEME_PACK = "THEME_PACK"
     const val PROVIDER_BUNDLE = "PROVIDER_BUNDLE"
     const val CONVERTER_PRESET = "CONVERTER_PRESET"
+    const val EDITOR_PRESET = "EDITOR_PRESET"
     const val ENGINE_MODULE = "ENGINE_MODULE"
 
     /** Ditulis importer ke packs/<id>; isi bawaan ZIP dengan nama ini selalu dibuang. */

@@ -90,6 +90,18 @@ internal class ConverterPresetHandler(
     }
 }
 
+/** Cukup divalidasi; stage Editor membaca langsung dari packs/<id>. */
+internal class EditorPresetHandler : PackageHandler {
+    override val type = PackageTypes.EDITOR_PRESET
+
+    override fun install(dir: File, previous: List<String>): HandlerResult = try {
+        com.vails.contract.EditorPresets.parse(dir)
+        HandlerResult.Ok()
+    } catch (e: Exception) {
+        HandlerResult.Rejected("editor-presets.json tidak valid: ${e.message}")
+    }
+}
+
 object PackageImporters {
     fun create(context: Context, editor: () -> UserRegistryEditor): PackageImporter {
         val app = context.applicationContext
@@ -102,6 +114,7 @@ object PackageImporters {
         val handlers = listOf(
             ThemePackHandler({ ThemeManager.registry }) { main.post { ThemeManager.reload() } },
             ProviderBundleHandler(editor),
+            EditorPresetHandler(),
             ConverterPresetHandler({ router.mode }) { module, payload -> router.route(module, payload) },
         )
         return PackageImporter(

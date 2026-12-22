@@ -48,6 +48,18 @@ class ConverterEntry : ModuleEntry, StageProvider {
 
     override fun execute(context: Context, payload: ModulePayload): ModuleResult {
         if (payload.action == ModuleActions.IMPORT_PRESET) return importPreset(payload)
+        if (payload.action == ModuleActions.EDITOR_RENDER) return try {
+            val json = org.json.JSONArray(payload.params.getValue("args"))
+            val backend = com.vails.features.converter.exec.FfmpegRuntime.backend(context)
+            val code = backend?.run(List(json.length()) { json.getString(it) }, com.vails.features.converter.exec.JobControl()) {}
+            when (code) {
+                0 -> ModuleResult.Success("ok")
+                null -> ModuleResult.Failure("Mesin FFmpeg belum terpasang")
+                else -> ModuleResult.Failure("FFmpeg gagal (kode $code)")
+            }
+        } catch (e: Exception) {
+            ModuleResult.Failure(e.message ?: "FFmpeg gagal", e)
+        }
         val intent = Intent(context, ConverterActivity::class.java)
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (payload.inputUris.isNotEmpty()) {

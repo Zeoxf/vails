@@ -12,7 +12,7 @@ data class EditState(
     val saturation: Float = 1f,
     val filter: String = "none",
     val vignette: Boolean = false,
-    val cropSquare: Boolean = false,
+    val crop: String = "none",
     val grade: String = "none",
     val exposureKeys: List<Keyframe> = emptyList(),
     val lut: String = "",
@@ -21,7 +21,19 @@ data class EditState(
     val overlay: String = "",
     val blend: String = "normal",
     val opacity: Float = .5f,
+    val rotation: Int = 0,
+    val mask: String = "none",
+    val track2: String = "",
+    val track2Volume: Float = .5f,
+    val track2OffsetMs: Long = 0,
 ) {
+    /** Ukuran crop tengah untuk rasio "l:t"; "none" = utuh. */
+    fun cropSize(w: Int, h: Int): Pair<Int, Int> {
+        val p = crop.split(":").mapNotNull { it.toIntOrNull() }
+        if (p.size != 2 || p.any { it <= 0 }) return w to h
+        return if (w.toLong() * p[1] > h.toLong() * p[0]) maxOf(1, h * p[0] / p[1]) to h else w to maxOf(1, w * p[1] / p[0])
+    }
+
     /** Interpolasi keyframe; ease = smoothstep menuju keyframe berikutnya. */
     fun exposureAt(t: Long): Float {
         val a = exposureKeys.lastOrNull { it.timeMs <= t }
@@ -46,6 +58,19 @@ data class EditState(
             m[row * 5 + 4] = off
         }
         m[18] = 1f
+        if (filter == "sepia") {
+            val tone = floatArrayOf(1.07f, .9f, .7f)
+            val gray = FloatArray(4) { c -> (0..2).map { lum[it] * m[it * 5 + c] }.sum() }
+            val shift = (0..2).map { lum[it] * m[it * 5 + 4] }.sum()
+            for (row in 0..2) {
+                for (col in 0..2) m[row * 5 + col] = tone[row] * gray[col]
+                m[row * 5 + 4] = tone[row] * shift
+            }
+        }
+        if (filter == "invert") for (row in 0..2) {
+            for (col in 0..2) m[row * 5 + col] = -m[row * 5 + col]
+            m[row * 5 + 4] = 255f - m[row * 5 + 4]
+        }
         return m
     }
 }

@@ -11,6 +11,9 @@ object ModuleActions {
     /** Validasi preset dari paket CONVERTER_PRESET (params: [ModuleParams.PACK_DIR]). */
     const val IMPORT_PRESET = "import_preset"
 
+    /** Jalankan FFmpeg secara sinkron (params "args": larik JSON). Panggil di luar main thread. */
+    const val EDITOR_RENDER = "editor_render"
+
     // 1.1.8 — aksi aset lintas modul (lihat ModuleRouter.openAsset dkk.)
     const val OPEN_ASSET = "open_asset"
     const val OPEN_NOTES = "open_notes"
