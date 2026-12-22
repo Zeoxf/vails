@@ -1038,7 +1038,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
             val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(
                 DownloadManager.Request(Uri.parse(src))
-                    .setTitle(name)
+                    .setTitle(com.vails.core.ui.Redaction.name(this, name))
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Vails/$name"),
             )
@@ -1053,6 +1053,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         GestureZonePrefs.setRedact(this, on)
         updateRedactChip()
         applySecure()
+        if (::asset.isInitialized) refreshMarkers()
         renderer?.onRedactChanged()
         notifyState()
         if (on) titleView.visibility = View.GONE
@@ -1714,26 +1715,29 @@ class ViewerHost : Activity(), PlayerController.Listener {
         val a = asset
         val gen = generation
         refreshPins()
+        val hidden = GestureZonePrefs.redact(this)
+        fun safe(s: String) = com.vails.core.ui.Redaction.mask(this, s).toString()
+        fun title(s: String, empty: String) = if (hidden) empty else s.ifBlank { empty }
         if (a.kind == AssetKind.PHOTO) { markerText.visibility = View.GONE; return }
         worker.execute {
             val notes = Library.notes.forAsset(a.id)
             val list = ArrayList<Marker>()
             notes.filter { n -> n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) } }
-                .forEach { list += TranscriptMarkers.parse(it.bodyMd) }
+                .forEach { list += TranscriptMarkers.parse(it.bodyMd).map { m -> Marker(m.timeMs, safe(m.text)) } }
             notes.filter { it.timestampMs != null && it.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) } }
-                .forEach { list += Marker(it.timestampMs!!, it.title.ifBlank { "Catatan" }) }
+                .forEach { list += Marker(it.timestampMs!!, title(it.title, "Catatan")) }
             val sorted = list.sortedBy { it.timeMs }
             val noteTimes = notes.filter { it.timestampMs != null && it.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) } }.map { it.timestampMs!! }
             // lembar transkrip audio (§4.3): baris lirik/transkrip + hook (catatan bertag "hook" ber-timestamp)
             val lineRows = ArrayList<TranscriptRow>()
             notes.filter { n -> n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) } }
-                .forEach { n -> TranscriptMarkers.parse(n.bodyMd).filter { it.text.isNotBlank() }.forEach { lineRows += TranscriptRow(it.timeMs, it.text) } }
+                .forEach { n -> TranscriptMarkers.parse(n.bodyMd).filter { it.text.isNotBlank() }.forEach { lineRows += TranscriptRow(it.timeMs, safe(it.text)) } }
             val hookNotes = notes.filter { n ->
                 n.timestampMs != null && n.tags.any { it.equals("hook", true) || it.equals("chapter", true) } &&
                     n.tags.none { t -> t.equals("transcript", true) || t.equals("lyrics", true) }
             }
             val hookTimes = hookNotes.map { it.timestampMs!! }
-            val rows = (lineRows + hookNotes.map { TranscriptRow(it.timestampMs!!, it.title.ifBlank { "Hook" }, true) }).sortedBy { it.timeMs }
+            val rows = (lineRows + hookNotes.map { TranscriptRow(it.timestampMs!!, title(it.title, "Hook"), true) }).sortedBy { it.timeMs }
             runOnUiThread {
                 if (isDestroyed || gen != generation) return@runOnUiThread
                 markers = sorted
@@ -1753,6 +1757,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun editLyrics() {
+        com.vails.core.ui.Redaction.guard(this) { openLyricsEditor() }
+    }
+
+    private fun openLyricsEditor() {
         val note = Library.notes.forAsset(asset.id).firstOrNull { n ->
             n.tags.any { it.equals("transcript", true) || it.equals("lyrics", true) }
         } ?: return toast("Belum ada catatan lirik untuk diedit")
@@ -1918,6 +1926,10 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun showEditNote(n: MediaNote) {
+        com.vails.core.ui.Redaction.guard(this) { openNoteEditor(n) }
+    }
+
+    private fun openNoteEditor(n: MediaNote) {
         val input = EditText(this).apply {
             setText(if (n.bodyMd.isBlank()) n.title else n.title + "\n" + n.bodyMd)
             minLines = 5

@@ -168,11 +168,18 @@ class ModuleRouter(
         }
     }
 
+    /** Stage tertanam milik modul, atau null bila modul tidak menyediakannya. */
+    fun createStage(module: ModuleId, activity: Activity, container: android.view.ViewGroup): EmbeddedStage? =
+        (loadEntry(module) as? StageProvider)?.createStage(activity, container)
+
     fun route(module: ModuleId, payload: ModulePayload = ModulePayload()): ModuleResult = try {
         if (inProcess(module)) routeInProcess(module, payload) else routeViaIntent(module, payload)
     } catch (e: ActivityNotFoundException) {
         logRoute(module.id, e)
-        ModuleResult.Failure("Aktivitas modul tidak ditemukan", e)
+        // Mode split gagal: pakai entry monolith yang ikut di APK ini.
+        if (!inProcess(module)) runCatching { routeInProcess(module, payload) }
+            .getOrElse { ModuleResult.Failure("Aktivitas ${module.id} tidak ditemukan; pasang ulang APK", e) }
+        else ModuleResult.Failure("Aktivitas ${module.id} tidak ditemukan; pasang ulang APK", e)
     } catch (e: SecurityException) {
         logRoute(module.id, e)
         ModuleResult.Failure("Ditolak sistem (izin/signature tidak cocok)", e)

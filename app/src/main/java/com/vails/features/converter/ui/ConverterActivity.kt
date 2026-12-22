@@ -1,5 +1,6 @@
 package com.vails.features.converter.ui
 
+import com.vails.contract.EmbeddedStage
 import com.vails.features.converter.exec.PhotoBake
 import com.vails.features.converter.exec.BridgeEngine
 import com.vails.features.converter.exec.FfmpegRuntime
@@ -58,8 +59,33 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** Layar Converter: header + badge kapabilitas, 3 mode preset, antrean (Kartu/Tabel), aksi akhir. */
+/** Pembungkus layar penuh untuk handoff dari Viewer/Downloader. */
 class ConverterActivity : Activity() {
+    private lateinit var stage: ConverterStage
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val content = LinearLayout(this)
+        setContentView(content)
+        stage = ConverterStage(this, content)
+        stage.create(intent, savedInstanceState)
+        ThemeManager.bind(this, content) { stage.applyTheme() }
+    }
+
+    override fun onStart() { super.onStart(); stage.start() }
+    override fun onStop() { stage.stop(); super.onStop() }
+    override fun onDestroy() { stage.close(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); stage.save(outState) }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        stage.result(requestCode, resultCode, data)
+    }
+}
+
+/** Layar Converter: header + badge kapabilitas, 3 mode preset, antrean (Kartu/Tabel), aksi akhir. */
+class ConverterStage(private val activity: Activity, private val content: LinearLayout) : EmbeddedStage {
     private class Item(val id: Long, val uri: Uri, val name: String, val assetId: String?) {
         var probe: ProbeResult? = null
         var state: JobState = JobState.QUEUED
@@ -79,10 +105,13 @@ class ConverterActivity : Activity() {
     private val selected = HashSet<Long>()
     private var allowBridge = false // izin berlaku selama layar ini terbuka
     private var table = false
+    private var quality = 1
+    private var normalize = false
+    private var outName = ""
+    private var showOptions = false
     private var runner: ConversionRunner? = null
     private var results: List<ConversionResult> = emptyList()
 
-    private lateinit var content: LinearLayout
     private lateinit var presetRow: LinearLayout
     private lateinit var engineText: TextView
     private lateinit var list: ListView
@@ -101,16 +130,22 @@ class ConverterActivity : Activity() {
     }
 
     private val engines get() = EngineState(
-        ffmpegInstalled = FfmpegRuntime.usable(this),
+        ffmpegInstalled = FfmpegRuntime.usable(activity),
         bridgeAllowed = allowBridge,
     )
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = Ui.dp(this@ConverterActivity, 14); setPadding(p, p, p, p) }
-        setContentView(content)
-        intake(intent)
-        ThemeManager.bind(this, content) { build() }
+    override fun create(intent: Intent?, state: Bundle?) {
+        content.orientation = LinearLayout.VERTICAL
+        val p = Ui.dp(activity, 14); content.setPadding(p, p, p, p)
+        if (intent != null) intake(intent)
+        state?.getStringArrayList("converterUris")?.forEach { addItem(Uri.parse(it), null) }
+        build()
+    }
+
+    override fun applyTheme() = build()
+
+    override fun save(out: Bundle) {
+        out.putStringArrayList("converterUris", ArrayList(items.map { it.uri.toString() }))
     }
 
     private val engineChanged: () -> Unit = { refresh() }
@@ -120,15 +155,15 @@ class ConverterActivity : Activity() {
     private fun probeEngine() {
         if (probing) return
         probing = true
-        val app = applicationContext
+        val app = activity.applicationContext
         Thread {
             EngineAvailability.probe(app)
-            ui.post { probing = false; if (!isDestroyed) refresh() }
+            ui.post { probing = false; if (!activity.isDestroyed) refresh() }
         }.start()
     }
 
     private fun engineSheet() {
-        val r = EngineAvailability.check(this)
+        val r = EngineAvailability.check(activity)
         val message = when (r.status) {
             EngineStatus.READY -> "Pustaka termuat. Konversi FFmpeg dijalankan di perangkat."
             EngineStatus.INSTALLED -> "Sedang diuji muat…"
@@ -136,12 +171,12 @@ class ConverterActivity : Activity() {
             EngineStatus.NEEDS_UPDATE, EngineStatus.BROKEN -> "${r.detail ?: r.status.label}. Pasang ulang lewat Impor Paket."
             EngineStatus.INSTALLED_BLOCKED_BY_OS -> "${r.detail}\n\nAlternatif: aktifkan Termux Bridge (docs/BRIDGE.md), atau bangun APK dengan AAR FFmpegKit sebagai dependensi."
         }
-        val dialog = VailsDialog.Builder(this).setTitle("FFmpeg · ${r.status.label}").setMessage(message)
+        val dialog = VailsDialog.Builder(activity).setTitle("FFmpeg · ${r.status.label}").setMessage(message)
             .setNegativeButton("Tutup", null)
             .setNeutralButton("Salin Log Tersensor") { _, _ ->
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Diagnostik Vails", EngineAvailability.diagnostics(this)))
-                VailsToast.show(this, "Log tersensor disalin", Severity.SUCCESS)
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Diagnostik Vails", EngineAvailability.diagnostics(activity)))
+                VailsToast.show(activity, "Log tersensor disalin", Severity.SUCCESS)
             }
         if (r.status == EngineStatus.INSTALLED_BLOCKED_BY_OS) {
             dialog.setPositiveButton("Pakai Termux") { _, _ -> if (!allowBridge) toggleBridge() }
@@ -149,10 +184,10 @@ class ConverterActivity : Activity() {
         dialog.show()
     }
 
-    override fun onStart() { super.onStart(); ModuleRouter.addEngineListener(engineChanged); refresh() }
-    override fun onStop() { ModuleRouter.removeEngineListener(engineChanged); super.onStop() }
+    override fun start() { ModuleRouter.removeEngineListener(engineChanged); ModuleRouter.addEngineListener(engineChanged); refresh() }
+    override fun stop() { ModuleRouter.removeEngineListener(engineChanged) }
 
-    override fun onDestroy() { runner?.control?.cancel(); worker.shutdown(); super.onDestroy() }
+    override fun close() { stop(); runner?.control?.cancel(); worker.shutdown() }
 
     // ---- Intake ----------------------------------------------------------------------------
 
@@ -166,36 +201,44 @@ class ConverterActivity : Activity() {
         i.data?.let { uris += it }
         i.clipData?.let { c -> for (n in 0 until c.itemCount) c.getItemAt(n).uri?.let { uris += it } }
         uris.forEachIndexed { n, uri -> addItem(uri, ids.getOrNull(n)?.takeIf { it.isNotBlank() }) }
+        if (items.size > 1) mode = ConversionMode.BATCH
     }
 
     private fun addItem(uri: Uri, assetId: String?) {
         if (items.any { it.uri == uri }) return
+        outName = ""
         val title = assetId?.let { com.vails.contract.ModuleRouter.defaultAssetResolver?.resolve(it)?.title }
         val name = title ?: queryName(uri)
         val item = Item(nextId++, uri, name, assetId)
         items += item
         worker.execute {
-            val p = MediaProbe.probe(this, uri, name, withHash = false)
+            val p = MediaProbe.probe(activity, uri, name, withHash = false)
             ui.post { item.probe = p; item.line = ""; refresh() }
         }
     }
 
     private fun queryName(uri: Uri): String = try {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (e: Exception) { null } ?: uri.lastPathSegment ?: "berkas"
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == PICK_RESULT && resultCode == RESULT_OK) {
-            data?.data?.let { u -> background("Mengimpor…") { ResultImporter.import(this, u, queryName(u)) } }
+    override fun result(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_RESULT && resultCode == Activity.RESULT_OK) {
+            data?.data?.let { u -> background("Mengimpor…") { ResultImporter.import(activity, u, queryName(u)) } }
             return
         }
-        if (requestCode != PICK || resultCode != RESULT_OK || data == null) return
+        if (requestCode == PICK_TREE) {
+            val tree = data?.data
+            val zip = items.firstOrNull()?.uri
+            if (resultCode == Activity.RESULT_OK && tree != null && zip != null) background("Mengekstrak…") { extract(zip, tree) }
+            return
+        }
+        if (requestCode != PICK || resultCode != Activity.RESULT_OK || data == null) return
         val picked = ArrayList<Uri>()
         data.data?.let { picked += it }
         data.clipData?.let { c -> for (n in 0 until c.itemCount) c.getItemAt(n).uri?.let { picked += it } }
+        if (mode != ConversionMode.BATCH && runner == null && picked.isNotEmpty()) { items.clear(); selected.clear() }
         picked.forEach { u ->
-            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
+            try { activity.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: Exception) { }
             addItem(u, null)
         }
         refresh()
@@ -207,29 +250,29 @@ class ConverterActivity : Activity() {
         val t = ThemeManager.current
         val c = t.colors
         content.removeAllViews()
-        fun text(s: String, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
+        fun text(s: String, size: Float, color: Int) = TextView(activity).apply { text = s; textSize = size; setTextColor(color) }
 
         content.addView(text("V · CONVERTER", 20f, c.onBackground).apply {
             gravity = Gravity.CENTER
             background = cached("dome") { it.domeDrawable() }
-        }, LinearLayout.LayoutParams(-1, Ui.dp(this, 72)))
+        }, LinearLayout.LayoutParams(-1, Ui.dp(activity, 72)))
         status = text("", 12f, c.muted).also { content.addView(it) }
 
-        val engineBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val engineBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         engineText = text("", 13f, c.onBackground)
         engineBar.addView(engineText, LinearLayout.LayoutParams(0, -2, 1f))
-        engineBar.addView(chip("Perbaiki / Diagnostik", false) { Ui.report(this, ModuleRouter(this).openPackageManager()) })
+        engineBar.addView(chip("Perbaiki / Diagnostik", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
         content.addView(engineBar)
 
-        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val modes = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         ConversionMode.values().forEach { m ->
             modes.addView(chip(m.name.lowercase().replaceFirstChar { it.uppercase() }, m == mode) { mode = m; if (m != ConversionMode.STUDIO) studio = null; build() })
         }
         content.addView(modes)
-        presetRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        content.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(presetRow) })
+        presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        content.addView(HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(presetRow) })
 
-        list = ListView(this).apply { divider = null; adapter = this@ConverterActivity.adapter; setOnScrollListener(null) }
+        list = ListView(activity).apply { divider = null; adapter = this@ConverterStage.adapter; setOnScrollListener(null) }
         list.setOnItemClickListener { _, _, pos, _ ->
             val item = adapter.getItem(pos)
             if (mode == ConversionMode.BATCH && runner == null && item != null) {
@@ -239,24 +282,126 @@ class ConverterActivity : Activity() {
         }
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         content.addView(controls)
-        post = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        post = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         content.addView(post)
         refresh()
     }
 
-    private fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(this).apply {
+    /** Target otomatis sesuai jenis berkas aktif. */
+    private fun targetsFor(group: com.vails.contract.MediaGroup?): List<ConversionPreset> {
+        if (group == null) return ConversionPreset.QUICK
+        val g = group.name
+        val exts = when (g) {
+            "VIDEO" -> listOf("mp4", "webm", "gif", "jpg", "m4a", "mp3", "zip")
+            "AUDIO" -> listOf("m4a", "mp3", "ogg", "opus", "aac", "wav", "zip")
+            "PHOTO" -> listOf("webp", "jpg", "png", "zip")
+            else -> listOf("zip")
+        }
+        val manifest = ConversionPreset("bundle_md_json", "Bundle MD+JSON", com.vails.contract.ConversionMode.QUICK, group, "zip", mapOf("bundle" to "mdjson"))
+        return exts.map { ext ->
+            val base = ConversionPreset.QUICK.firstOrNull { it.targetExt == ext }
+            ConversionPreset("auto_$ext", if (g == "VIDEO" && ext == "jpg") "Frame Strip" else ext.uppercase(), com.vails.contract.ConversionMode.QUICK, group, ext, base?.params.orEmpty())
+        } + manifest
+    }
+
+    /** Seimbang = bawaan preset; Ringan mengecilkan; Tinggi menaikkan bitrate. */
+    private fun withQuality(p: ConversionPreset): ConversionPreset {
+        if (quality == 1 || p.targetExt == "zip") return p
+        val light = quality == 0
+        val m = HashMap(p.params)
+        if (light) m["maxHeight"] = "720" else m.remove("maxHeight")
+        m["crf"] = if (light) "30" else "20"
+        m["quality"] = if (light) "60" else "95"
+        m["bitrateKbps"] = if (light) "96" else "192"
+        return p.copy(params = m)
+    }
+
+    private val LOUD_EXT = listOf("mp3", "ogg", "opus")
+
+    private fun withNormalize(p: ConversionPreset) =
+        if (normalize && p.targetExt in LOUD_EXT) p.copy(params = p.params + ("loudnorm" to "true")) else p
+
+    private var resize: Map<String, String>? = null
+
+    private fun resizeSheet() {
+        VailsInputSheet(activity, "Compress/Resize")
+            .field("Sisi terpanjang px (kosong = asli)", resize?.get("maxEdge") ?: "1920")
+            .field("Kualitas 1-100 (PNG diabaikan)", resize?.get("quality") ?: "80")
+            .show { v ->
+                val edge = v[0].trim()
+                val q = v[1].trim().toIntOrNull()
+                if (edge.isNotEmpty() && (edge.toIntOrNull() ?: 0) !in 16..16000) "Sisi harus 16-16000"
+                else if (q == null || q !in 1..100) "Kualitas harus 1-100"
+                else {
+                    resize = buildMap { if (edge.isNotEmpty()) put("maxEdge", edge); put("quality", q.toString()) }
+                    refresh(); null
+                }
+            }
+    }
+
+    private fun withResize(p: ConversionPreset) =
+        if (p.targetExt in listOf("jpg", "png", "webp") && items.firstOrNull()?.probe?.group == MediaGroup.PHOTO)
+            p.copy(params = p.params + resize.orEmpty()) else p
+
+    private fun trimSheet() {
+        VailsInputSheet(activity, "Trim A-B")
+            .field("Awal detik (kosong = dari awal)", clipIn?.let { (it / 1000.0).toString() } ?: "")
+            .field("Akhir detik (kosong = sampai habis)", clipOut?.let { (it / 1000.0).toString() } ?: "")
+            .show { v ->
+                val a = v[0].trim().toDoubleOrNull()?.takeIf { it >= 0 }?.let { (it * 1000).toLong() }
+                val b = v[1].trim().toDoubleOrNull()?.takeIf { it > 0 }?.let { (it * 1000).toLong() }
+                if (a != null && b != null && b <= a) "Akhir harus lebih besar dari awal"
+                else { clipIn = a; clipOut = b; refresh(); null }
+            }
+    }
+
+    private fun nameSheet() {
+        VailsInputSheet(activity, "Nama hasil").field("Tanpa ekstensi (kosong = otomatis)", outName).show { v ->
+            outName = v[0].trim().substringBeforeLast('.'); refresh(); null
+        }
+    }
+
+    private fun openTree() = activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_TREE)
+
+    /** Nama diratakan (tanpa folder) sehingga entri ZIP tidak bisa keluar dari folder tujuan. */
+    private fun extract(zip: Uri, tree: Uri): String = try {
+        val dir = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree))
+        var count = 0
+        var total = 0L
+        java.util.zip.ZipInputStream(activity.contentResolver.openInputStream(zip)!!.buffered()).use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (entry.isDirectory) continue
+                require(count < 500) { "lebih dari 500 berkas" }
+                val name = entry.name.replace('\\', '/').replace('/', '_').trimStart('.').ifEmpty { "berkas" }
+                val doc = android.provider.DocumentsContract.createDocument(activity.contentResolver, dir, "application/octet-stream", name)!!
+                activity.contentResolver.openOutputStream(doc)!!.use { out ->
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        total += n; require(total <= 512L * 1024 * 1024) { "melebihi 512 MB" }
+                        out.write(buf, 0, n)
+                    }
+                }
+                count++
+            }
+        }
+        "$count berkas diekstrak"
+    } catch (e: Exception) { "Ditolak: ekstrak gagal (${e.message})" }
+
+    private fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(activity).apply {
         val t = ThemeManager.current
         text = label
         textSize = 14f
         gravity = Gravity.CENTER
-        setPadding(Ui.dp(this@ConverterActivity, 14), Ui.dp(this@ConverterActivity, 8), Ui.dp(this@ConverterActivity, 14), Ui.dp(this@ConverterActivity, 8))
+        setPadding(Ui.dp(activity, 14), Ui.dp(activity, 8), Ui.dp(activity, 14), Ui.dp(activity, 8))
         background = if (on) android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(t.colors.primary, t.colors.accent))
-            .apply { cornerRadius = Ui.dp(this@ConverterActivity, 20).toFloat() } else cached("chip") { it.chip() }
+            .apply { cornerRadius = Ui.dp(activity, 20).toFloat() } else cached("chip") { it.chip() }
         setTextColor(if (on) t.colors.onPrimary else t.colors.onBackground)
         setOnClickListener { click() }
-        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, Ui.dp(this@ConverterActivity, 6), Ui.dp(this@ConverterActivity, 6), Ui.dp(this@ConverterActivity, 6)) }
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6)) }
     }
 
     /** Segarkan isi; baris hanya diikat ulang bila tanda tangannya berubah (anti-blink). */
@@ -264,19 +409,29 @@ class ConverterActivity : Activity() {
         if (!::presetRow.isInitialized || !::list.isInitialized) return
         val first = items.firstOrNull()?.probe
         presetRow.removeAllViews()
-        val choices = if (mode == ConversionMode.STUDIO) emptyList() else ConversionPreset.QUICK
+        val choices = if (mode == ConversionMode.STUDIO) emptyList() else targetsFor(first?.group)
+        if (choices.isNotEmpty() && first != null && choices.none { it.targetExt == preset.targetExt }) preset = choices.first()
         choices.forEach { p ->
             val badge = first?.let { CapabilityRouter.plan(it, p.targetExt, engines).capability.label }
-            presetRow.addView(chip(p.label + (badge?.let { " · $it" } ?: ""), p == preset) { preset = p; refresh() })
+            presetRow.addView(chip(p.label + (badge?.let { " · $it" } ?: ""), p.targetExt == preset.targetExt && p.params["bundle"] == preset.params["bundle"]) { preset = p; refresh() })
         }
         if (mode == ConversionMode.STUDIO) presetRow.addView(chip(studio?.let { "Studio · ${it.targetExt}" } ?: "Atur Studio…", studio != null) { studioSheet() })
         if (mode == ConversionMode.BATCH) presetRow.addView(chip(if (table) "Tabel" else "Kartu", false) { table = !table; adapter.notifyDataSetChanged(); refresh() })
+        if (showOptions && mode != ConversionMode.STUDIO) presetRow.addView(chip("Kualitas: ${listOf("Ringan", "Seimbang", "Tinggi")[quality]}", false) { quality = (quality + 1) % 3; refresh() })
+        // Loudnorm hanya berlaku pada target yang selalu lewat FFmpeg/Bridge.
+        if (showOptions && mode != ConversionMode.STUDIO && preset.targetExt in LOUD_EXT) presetRow.addView(chip(if (normalize) "Normalize ✓" else "Normalize", normalize) { normalize = !normalize; refresh() })
+        if (showOptions && mode != ConversionMode.STUDIO && first?.group?.name in listOf("VIDEO", "AUDIO")) presetRow.addView(chip(if (clipIn != null || clipOut != null) "Trim ✓" else "Trim A-B", clipIn != null || clipOut != null) { trimSheet() })
+        presetRow.addView(chip(if (showOptions) "Opsi ▴" else "Opsi ▾", showOptions) { showOptions = !showOptions; refresh() })
+        if (showOptions) presetRow.addView(chip(if (outName.isEmpty()) "Nama hasil" else "Nama: $outName", outName.isNotEmpty()) { nameSheet() })
+        if (first?.group?.name == "PHOTO" && mode != ConversionMode.STUDIO && preset.targetExt != "zip") presetRow.addView(chip(resize?.let { "Resize ${it["maxEdge"] ?: "asli"} · q${it["quality"]}" } ?: "Compress/Resize", resize != null) { resizeSheet() })
+        if (first?.group?.name == "PHOTO") presetRow.addView(chip("Bake Redaksi", false) { mode = ConversionMode.STUDIO; build(); studioSheet() })
+        if (first?.group?.name == "ARCHIVE") presetRow.addView(chip("Ekstrak", false) { openTree() })
         presetRow.addView(chip("+ Berkas", false) { pick() })
         presetRow.addView(chip("Dari Library", false) { librarySheet() })
         presetRow.addView(chip("Handoff", false) { handoff() })
         presetRow.addView(chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() })
         presetRow.addView(chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") })
-        val engine = EngineAvailability.check(this).status
+        val engine = EngineAvailability.check(activity).status
         if (engine == EngineStatus.INSTALLED) probeEngine()
         val mark = when (engine) {
             EngineStatus.READY -> "✓"
@@ -295,7 +450,7 @@ class ConverterActivity : Activity() {
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
         controls.removeAllViews()
-        if (!busy) controls.addView(action("Mulai", true) { start() })
+        if (!busy) controls.addView(action("Konversi Sekarang", true) { start() })
         else {
             val paused = runner?.control?.isPaused == true
             controls.addView(action(if (paused) "Lanjut" else "Jeda", false) { runner?.control?.let { if (it.isPaused) it.resume() else it.pause() }; refresh() })
@@ -319,9 +474,9 @@ class ConverterActivity : Activity() {
         override fun getView(p: Int, convert: View?, parent: ViewGroup): View {
             val t = ThemeManager.current
             val c = t.colors
-            val tv = (convert as? TextView) ?: TextView(this@ConverterActivity).apply {
+            val tv = (convert as? TextView) ?: TextView(activity).apply {
                 textSize = 13f
-                val pad = Ui.dp(this@ConverterActivity, 12)
+                val pad = Ui.dp(activity, 12)
                 setPadding(pad, pad, pad, pad)
             }
             val item = getItem(p)
@@ -351,14 +506,14 @@ class ConverterActivity : Activity() {
     // ---- Aksi -------------------------------------------------------------------------------
 
     private fun pick() {
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK)
+        activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, mode == ConversionMode.BATCH), PICK)
     }
 
     private fun toggleBridge() {
         if (allowBridge) { allowBridge = false; refresh(); return }
-        BridgeEngine.bridge(this).unavailableReason()?.let { VailsToast.show(this, it, Severity.DANGER); return }
-        VailsConfirmSheet(this, "Izinkan worker Termux?",
+        BridgeEngine.bridge(activity).unavailableReason()?.let { VailsToast.show(activity, it, Severity.DANGER); return }
+        VailsConfirmSheet(activity, "Izinkan worker Termux?",
             "Dipakai untuk berkas sangat besar atau bila FFmpeg tidak ada. Salinan asli (termasuk metadata) ditaruh di folder Bridge sampai selesai. Folder harus di penyimpanan bersama (atur di Settings) dan worker harus berjalan.",
             "Izinkan") { allowBridge = true; refresh() }.show()
     }
@@ -371,14 +526,14 @@ class ConverterActivity : Activity() {
     }
 
     private fun openFile(code: Int, type: String) {
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), code)
+        activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), code)
     }
 
     private fun librarySheet() {
         val assets = ConverterHostRegistry.host?.recentAssets(20).orEmpty()
-        if (assets.isEmpty()) { VailsToast.show(this, "Library masih kosong", Severity.INFO); return }
+        if (assets.isEmpty()) { VailsToast.show(activity, "Library masih kosong", Severity.INFO); return }
         val labels = listOf("Semua (${assets.size} terbaru)") + assets.map { it.title }
-        VailsDialog.Builder(this).setTitle("Dari Library")
+        VailsDialog.Builder(activity).setTitle("Dari Library")
             .setItems(labels.toTypedArray(), DialogInterface.OnClickListener { _, which ->
                 val chosen = if (which == 0) assets else listOf(assets[which - 1])
                 chosen.forEach { addItem(Uri.parse(it.uri), it.id) }
@@ -389,26 +544,26 @@ class ConverterActivity : Activity() {
     /** Kirim berkas asli ke aplikasi pilihan pengguna; hanya setelah konfirmasi. */
     private fun handoff() {
         val chosen = if (mode == ConversionMode.BATCH && selected.isNotEmpty()) items.filter { it.id in selected } else items.toList()
-        if (chosen.isEmpty()) { VailsToast.show(this, "Pilih berkas dulu", Severity.WARNING); return }
-        VailsConfirmSheet(this, "Handoff ke aplikasi luar?",
+        if (chosen.isEmpty()) { VailsToast.show(activity, "Pilih berkas dulu", Severity.WARNING); return }
+        VailsConfirmSheet(activity, "Handoff ke aplikasi luar?",
             "${chosen.size} berkas asli dikirim apa adanya, termasuk metadata (lokasi/EXIF) dan tanpa redaksi.", "Kirim") {
             val uris = ArrayList(chosen.map { it.uri })
             val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
                 .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = ClipData.newRawUri("vails", uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-            try { startActivity(Intent.createChooser(send, "Handoff")) }
-            catch (e: Exception) { VailsToast.show(this, "Tidak ada aplikasi penerima", Severity.DANGER) }
+            try { activity.startActivity(Intent.createChooser(send, "Handoff")) }
+            catch (e: Exception) { VailsToast.show(activity, "Tidak ada aplikasi penerima", Severity.DANGER) }
         }.show()
     }
 
     private fun background(label: String, work: () -> String) {
-        VailsToast.show(this, label, Severity.INFO)
-        worker.execute { val msg = work(); ui.post { VailsToast.show(this, msg, if (msg.startsWith("Ditolak")) Severity.DANGER else Severity.SUCCESS); refresh() } }
+        VailsToast.show(activity, label, Severity.INFO)
+        worker.execute { val msg = work(); ui.post { VailsToast.show(activity, msg, if (msg.startsWith("Ditolak")) Severity.DANGER else Severity.SUCCESS); refresh() } }
     }
 
     private fun studioSheet() {
         val s = studio
-        VailsInputSheet(this, "Studio")
+        VailsInputSheet(activity, "Studio")
             .field("Format tujuan (mp4, webp, m4a…)", s?.targetExt ?: "webp")
             .field("Kualitas 1-100", s?.params?.get("quality") ?: "85")
             .field("Sisi maksimum px (kosong = asli)", s?.params?.get("maxEdge") ?: "")
@@ -454,20 +609,21 @@ class ConverterActivity : Activity() {
     }
 
     private fun start() {
-        if (items.isEmpty()) { VailsToast.show(this, "Pilih berkas dulu", Severity.WARNING); return }
-        val p = if (mode == ConversionMode.STUDIO) studio ?: run { studioSheet(); return } else preset
+        if (items.isEmpty()) { VailsToast.show(activity, "Pilih berkas dulu", Severity.WARNING); return }
+        val p = if (mode == ConversionMode.STUDIO) studio ?: run { studioSheet(); return } else withResize(withNormalize(withQuality(preset)))
         val targets = if (mode == ConversionMode.BATCH && selected.isNotEmpty()) items.filter { it.id in selected } else items.toList()
         // Jangan pernah mengekspor tanpa redaksi/watermark yang diminta.
         val edits = listOf("redact", "crop", "rotate", "watermark").any { it in p.params }
         if (edits && (p.targetExt !in listOf("jpg", "jpeg", "png", "webp") || targets.any { it.probe?.group != MediaGroup.PHOTO })) {
-            VailsToast.show(this, "Edit foto hanya untuk masukan dan hasil foto", Severity.DANGER); return
+            VailsToast.show(activity, "Edit foto hanya untuk masukan dan hasil foto", Severity.DANGER); return
         }
+        val named = if (outName.isNotEmpty() && targets.size == 1) p.copy(params = p.params + ("outName" to outName)) else p
         val request = try {
-            ConversionRequest(targets.map { ConversionInput(it.uri, it.name, it.assetId) }, p, clipIn, clipOut, bakeRedaction = "redact" in p.params)
-        } catch (e: IllegalArgumentException) { VailsToast.show(this, e.message ?: "Permintaan tidak valid", Severity.DANGER); return }
+            ConversionRequest(targets.map { ConversionInput(it.uri, it.name, it.assetId) }, named, clipIn, clipOut, bakeRedaction = "redact" in p.params)
+        } catch (e: IllegalArgumentException) { VailsToast.show(activity, e.message ?: "Permintaan tidak valid", Severity.DANGER); return }
         items.forEach { it.state = JobState.QUEUED; it.line = "" }
         logLines.clear(); post.visibility = View.GONE
-        val r = ConversionRunner(this).also { runner = it }
+        val r = ConversionRunner(activity).also { runner = it }
         r.onDuplicate = ::askDuplicate
         refresh()
         worker.execute {
@@ -488,7 +644,7 @@ class ConverterActivity : Activity() {
         var choice = DuplicateChoice.REUSE_EXISTING
         ui.post {
             val labels = DuplicateChoice.values()
-            VailsDialog.Builder(this).setTitle("Hasil sudah ada")
+            VailsDialog.Builder(activity).setTitle("Hasil sudah ada")
                 .setMessage("Konversi identik sudah pernah disimpan.")
                 .setItems(labels.map { it.label }.toTypedArray(), DialogInterface.OnClickListener { _, which -> choice = labels[which]; latch.countDown() })
                 .show()
@@ -500,22 +656,22 @@ class ConverterActivity : Activity() {
     private fun finished(out: List<ConversionResult>) {
         val ok = out.count { it is ConversionResult.Success || it is ConversionResult.Duplicate }
         val bad = out.filterIsInstance<ConversionResult.Failed>().size + out.filterIsInstance<ConversionResult.NeedsModule>().size
-        VailsToast.show(this, "$ok selesai, $bad gagal", if (bad == 0) Severity.SUCCESS else Severity.WARNING)
+        VailsToast.show(activity, "$ok selesai, $bad gagal", if (bad == 0) Severity.SUCCESS else Severity.WARNING)
         refresh()
         val good = out.filterIsInstance<ConversionResult.Success>()
         post.removeAllViews()
         if (good.isNotEmpty()) {
             val assetId = good.lastOrNull { it.assetId != null }?.assetId
-            val router = ModuleRouter(this)
-            post.addView(action("Buka di Viewer", false) { assetId?.let { Ui.report(this, router.openAsset(it)) } ?: noAsset() })
-            post.addView(action("Catatan", false) { assetId?.let { Ui.report(this, router.openNotesFor(it)) } ?: noAsset() })
+            val router = ModuleRouter(activity)
+            post.addView(action("Buka di Viewer", false) { assetId?.let { Ui.report(activity, router.openAsset(it)) } ?: noAsset() })
+            post.addView(action("Catatan", false) { assetId?.let { Ui.report(activity, router.openNotesFor(it)) } ?: noAsset() })
             post.addView(action("Export Bundle", false) { bundleOutputs(good) })
             post.addView(action("Bagikan", false) { share(good) })
             post.visibility = View.VISIBLE
         }
     }
 
-    private fun noAsset() = VailsToast.show(this, "Hasil ini bukan aset media; gunakan Bagikan", Severity.INFO)
+    private fun noAsset() = VailsToast.show(activity, "Hasil ini bukan aset media; gunakan Bagikan", Severity.INFO)
 
     private fun bundleOutputs(good: List<ConversionResult.Success>) {
         val uris = good.flatMap { it.outputUris }
@@ -529,15 +685,15 @@ class ConverterActivity : Activity() {
         val uris = ArrayList(good.flatMap { it.outputUris })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(send, "Bagikan hasil"))
+        activity.startActivity(Intent.createChooser(send, "Bagikan hasil"))
     }
 
     /** Log sudah disensor (URL/handle) oleh runner sebelum sampai ke sini. */
     private fun copyLog() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Log Converter", logLines.joinToString("\n")))
-        VailsToast.show(this, "Log tersensor disalin", Severity.SUCCESS)
+        VailsToast.show(activity, "Log tersensor disalin", Severity.SUCCESS)
     }
 
-    companion object { private const val PICK = 71; private const val PICK_RESULT = 73 }
+    companion object { private const val PICK = 71; private const val PICK_TREE = 74; private const val PICK_RESULT = 73 }
 }

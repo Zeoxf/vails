@@ -93,7 +93,7 @@ class ConversionRunner(
         try { StorageGuard.check(outDir, StorageGuard.needed(inputs.sumOf { it.sizeBytes })) }
         catch (e: EngineFailure) { emit(trace, index, JobState.FAILED, e.message ?: ""); return ConversionResult.Failed(e.message ?: "Ruang kurang") }
 
-        val base = ConverterRules.sanitizeFileName(names.first().substringBeforeLast('.') + (if (asCopy) "-copy" else ""), "hasil")
+        val base = ConverterRules.sanitizeFileName((req.preset.params["outName"] ?: names.first().substringBeforeLast('.')) + (if (asCopy) "-copy" else ""), "hasil")
         val finalFile = uniqueFile(outDir, "$base.$target")
         val part = File(outDir, finalFile.name + ".part")
         val log = ArrayList<String>()
@@ -148,7 +148,7 @@ class ConversionRunner(
 
     private fun commitToLibrary(host: com.vails.contract.ConverterHost, file: File, src: ProbeResult, req: ConversionRequest, hash: String, key: String, srcIndex: Int): String {
         val audioOut = file.extension.lowercase() in setOf("m4a", "aac", "wav", "mp3", "ogg", "opus", "flac")
-        val kind = if (audioOut) AssetKind.AUDIO else when (src.group) { MediaGroup.PHOTO -> AssetKind.PHOTO; MediaGroup.AUDIO -> AssetKind.AUDIO; else -> AssetKind.VIDEO }
+        val kind = if (audioOut) AssetKind.AUDIO else if (file.extension == "gif" || (file.extension == "jpg" && src.group == MediaGroup.VIDEO)) AssetKind.PHOTO else when (src.group) { MediaGroup.PHOTO -> AssetKind.PHOTO; MediaGroup.AUDIO -> AssetKind.AUDIO; else -> AssetKind.VIDEO }
         val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: src.mime
         val asset = MediaAsset(
             id = UUID.randomUUID().toString(), uri = VailsFiles.uriFor(context, file).toString(), mimeType = mime, kind = kind,

@@ -12,7 +12,7 @@ internal object DockLabels {
     fun pins(pinned: List<PinnedNote>, ctx: StageContext): List<DockChip> =
         pinned.take(4).map { p ->
             val stamp = p.timestampMs?.let { TimeFormat.clock(it) + " " } ?: ""
-            val title = p.title.ifBlank { "Catatan" }.let { if (it.length > 14) it.take(13) + "…" else it }
-            DockChip("pin:" + p.id, iconRes = R.drawable.ic_pin, label = stamp + title, description = "Catatan pin: " + p.title) { ctx.openPinned(p) }
+            val title = (if (ctx.redacted) "" else p.title).ifBlank { "Catatan" }.let { if (it.length > 14) it.take(13) + "…" else it }
+            DockChip("pin:" + p.id, iconRes = R.drawable.ic_pin, label = stamp + title, description = if (ctx.redacted) "Catatan pin" else "Catatan pin: " + p.title) { ctx.openPinned(p) }
         }
 }

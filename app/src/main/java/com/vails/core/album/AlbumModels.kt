@@ -5,7 +5,7 @@ import com.vails.contract.MediaAsset
 
 enum class Shelf(val label: String) {
     ALL("Semua"), TIKTOK("TikTok"), INSTAGRAM("Instagram"), PINTEREST("Pinterest"),
-    AUDIO("Audio"), CAPTURES("Captures"), NOTED("Ada Catatan"), PINNED("Di-pin")
+    AUDIO("Audio"), CAPTURES("Captures"), NOTED("Ada Catatan"), PINNED("Di-pin"), VIDEO("Video"), PHOTO("Foto")
 }
 
 enum class ViewMode(val label: String) { GRID2("Grid 2"), GRID3("Grid 3"), LIST("List"), TABLE("Tabel") }
@@ -30,6 +30,8 @@ data class AlbumItem(
         Shelf.CAPTURES -> asset.kind == AssetKind.PHOTO && !asset.id.startsWith("dl-")
         Shelf.NOTED -> noteCount > 0
         Shelf.PINNED -> pinned
+        Shelf.VIDEO -> asset.kind == AssetKind.VIDEO
+        Shelf.PHOTO -> asset.kind == AssetKind.PHOTO
     }
 
     /** Semua kata harus cocok. Saat redaksi aktif, URL sumber tidak ikut dicari. */

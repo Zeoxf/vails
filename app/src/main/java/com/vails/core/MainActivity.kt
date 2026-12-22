@@ -67,6 +67,12 @@ class MainActivity : Activity() {
     private lateinit var bridge: TermuxBridge
     private lateinit var drawer: DualEdgeDrawerLayout
     private lateinit var panel: DownloaderPanel
+    private var album: com.vails.core.album.AlbumStage? = null
+    private var albumView: View? = null
+    private var albumState: Bundle? = null
+    private var converter: com.vails.contract.EmbeddedStage? = null
+    private var converterView: View? = null
+    private var converterState: Bundle? = null
     private lateinit var moduleCard: ModuleCardPanel
     private var downloadSummary = DownloadSummary.of(emptyList())
     private val worker = Executors.newSingleThreadExecutor()
@@ -83,6 +89,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        albumState = savedInstanceState?.getBundle("album")
+        converterState = savedInstanceState?.getBundle("converter")
         askNotificationPermissionOnce()
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
@@ -103,7 +111,10 @@ class MainActivity : Activity() {
         )
 
         // --- Kartu modul (untuk modul non-inline)
-        moduleCard = ModuleCardPanel(this) { module -> Ui.report(this, router.route(module)) }
+        moduleCard = ModuleCardPanel(this) { module ->
+            Ui.report(this, if (router.statusOf(module) == ModuleStatus.NOT_INSTALLED) router.openPackageManager() else router.route(module))
+        }
+        moduleCard.onDiagnose = ::showModuleDiagnostics
         findViewById<FrameLayout>(R.id.panelHost).addView(
             moduleCard.root,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
@@ -134,7 +145,7 @@ class MainActivity : Activity() {
         showModule(activeModule)
 
         // Tema: terapkan sekarang + re-render otomatis tiap tema berubah (tag vt:* + bagian dinamis).
-        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t) }
+        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t); albumView?.let { t.apply(it); album?.buildAdapter() }; converter?.applyTheme() }
 
         // Pulihkan drawer yang sedang terbuka (mis. setelah rotasi).
         savedInstanceState?.getString(STATE_DRAWER)
@@ -145,6 +156,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         panel.attach()
+        if (activeModule == ModuleId.VIEWER) album?.reload()
         bridge = TermuxBridgeFactory.create(this, DownloadEngine.get(this).settingsStore.load().bridgeDir)
         refreshPackageSummary()
         refreshProviderSummary()
@@ -158,6 +170,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         worker.shutdown()
+        album?.close()
+        converter?.close()
         super.onDestroy()
     }
 
@@ -165,12 +179,16 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         drawer.openSide?.let { outState.putString(STATE_DRAWER, it.name) }
         outState.putString(STATE_MODULE, activeModule.id)
+        val saved = album?.let { a -> Bundle().also { a.save(it) } } ?: albumState
+        outState.putBundle("album", saved)
+        outState.putBundle("converter", converter?.let { c -> Bundle().also { c.save(it) } } ?: converterState)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
             drawer.isOpen -> drawer.closeDrawers()
+            activeModule == ModuleId.VIEWER && album?.back() == true -> Unit
             activeModule != ModuleId.DOWNLOADER -> showModule(ModuleId.DOWNLOADER) // kembali ke default
             else -> super.onBackPressed()
         }
@@ -244,9 +262,68 @@ class MainActivity : Activity() {
         val inline = module == ModuleId.DOWNLOADER
         panel.root.visibility = if (inline) View.VISIBLE else View.GONE
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
+        showAlbum(module == ModuleId.VIEWER)
+        showConverter(module == ModuleId.CONVERTER && router.statusOf(module) == ModuleStatus.AVAILABLE)
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
         refreshSummary()
+    }
+
+    /** Album menyatu di beranda, di bawah header (bukan di dalam ScrollView karena memakai GridView). */
+    private fun showAlbum(show: Boolean) {
+        findViewById<View>(R.id.homeScroll).visibility = if (show) View.GONE else View.VISIBLE
+        if (!show) { albumView?.visibility = View.GONE; return }
+        val view = albumView ?: createAlbum()
+        view.visibility = View.VISIBLE
+        album?.reload()
+    }
+
+    private fun showConverter(show: Boolean) {
+        if (show && converter == null) createConverter()
+        converterView?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            findViewById<View>(R.id.homeScroll).visibility = View.GONE
+            converter?.start()
+        } else converter?.stop()
+    }
+
+    /** Gagal dibuat = kartu modul tetap tampil sebagai fallback. */
+    private fun createConverter() {
+        val frame = FrameLayout(this)
+        val stage = router.createStage(ModuleId.CONVERTER, this, frame) ?: return
+        placeStage(frame)
+        stage.create(null, converterState)
+        converter = stage
+        converterView = frame
+    }
+
+    private fun placeStage(view: View) {
+        val host = findViewById<FrameLayout>(R.id.contentRoot)
+        host.addView(view, 1, FrameLayout.LayoutParams(-1, -1))
+        val overlay = findViewById<View>(R.id.homeOverlay)
+        fun place() {
+            val p = view.layoutParams as FrameLayout.LayoutParams
+            if (p.topMargin != overlay.bottom) { p.topMargin = overlay.bottom; view.layoutParams = p }
+        }
+        overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { place() } }
+        view.post { place() }
+    }
+
+    private fun createAlbum(): View {
+        val host = findViewById<FrameLayout>(R.id.contentRoot)
+        val view = layoutInflater.inflate(R.layout.activity_album, host, false)
+        view.fitsSystemWindows = false
+        host.addView(view, 1) // di bawah homeOverlay
+        val overlay = findViewById<View>(R.id.homeOverlay)
+        fun place() {
+            val p = view.layoutParams as FrameLayout.LayoutParams
+            if (p.topMargin != overlay.bottom) { p.topMargin = overlay.bottom; view.layoutParams = p }
+        }
+        overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { place() } }
+        view.post { place() }
+        album = com.vails.core.album.AlbumStage(this, view).also { it.create(albumState); ThemeManager.current.apply(view) }
+        albumView = view
+        return view
     }
 
     // ------------------------------------------------------------------ drawer kanan
@@ -399,6 +476,8 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_THEME_IMPORT) album?.result(requestCode, resultCode, data)
+        if (requestCode != REQ_THEME_IMPORT) converter?.result(requestCode, resultCode, data)
         if (requestCode != REQ_THEME_IMPORT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         com.vails.core.ui.VailsToast.show(this, "Memeriksa theme pack…")
@@ -424,6 +503,18 @@ class MainActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ dialog
+
+    private fun showModuleDiagnostics(module: ModuleId) {
+        val badge = router.getCapabilities(CapabilityPrefs.context(this)).firstOrNull { it.module == module }?.badge
+        val stage = if (module != ModuleId.CONVERTER) "-" else if (converter != null) "dibuat" else "tidak bisa dibuat"
+        val report = "Modul: ${module.id}\nStatus: ${router.statusOf(module).label}\nKapabilitas: ${badge?.label ?: "-"}\n" +
+            "Mode: ${router.mode.name.lowercase()}\nStage beranda: $stage\n" +
+            "Engine: ${com.vails.contract.EngineAvailability.check(this).status.label}"
+        DiagLog.add("modul", report)
+        VailsDialog.Builder(this).setTitle("Diagnostik ${module.displayName}").setMessage(report)
+            .setNeutralButton("Salin log (disanitasi)") { _, _ -> DiagLog.copySanitized(this) }
+            .setPositiveButton("Tutup", null).show()
+    }
 
     private fun showBridgeDialog() {
         val reason = bridge.unavailableReason()

@@ -1,5 +1,10 @@
 package com.vails.features.converter
 
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import com.vails.contract.EmbeddedStage
+import com.vails.contract.StageProvider
+import com.vails.features.converter.ui.ConverterStage
 import android.app.Activity
 import android.content.ClipData
 import android.content.Context
@@ -16,7 +21,13 @@ import com.vails.contract.ModuleStatus
 import com.vails.features.converter.ui.ConverterActivity
 
 /** Dimuat ModuleRouter lewat nama kelas (konstruktor tanpa argumen). */
-class ConverterEntry : ModuleEntry {
+class ConverterEntry : ModuleEntry, StageProvider {
+    override fun createStage(activity: Activity, container: ViewGroup): EmbeddedStage {
+        val content = LinearLayout(activity)
+        container.addView(content, ViewGroup.LayoutParams(-1, -1))
+        return ConverterStage(activity, content)
+    }
+
     override val moduleId: ModuleId = ModuleId.CONVERTER
     override val status: ModuleStatus = ModuleStatus.AVAILABLE
     override val capabilities: Set<String> = setOf(ModuleActions.OPEN, ModuleActions.CONVERT)

@@ -79,6 +79,8 @@ class EngineSection(private val activity: Activity) {
         if (file.isFile) rehash()
     }
 
+    fun fromRegistry() = download(URL, "Registry")
+
     fun close() { token?.cancel(CancelToken.Reason.SHUTDOWN); worker.shutdown() }
 
     private fun refresh() {
@@ -132,9 +134,9 @@ class EngineSection(private val activity: Activity) {
         store.discard(file); hash = null; tools.visibility = View.GONE
         val t = CancelToken().also { token = it }
         bar.visibility = View.VISIBLE; cancel.visibility = View.VISIBLE
-        work("Mengunduh…", {
+        work("[1/4] Unduh…", {
             val sink = ProgressSink { done, total ->
-                activity.runOnUiThread { if (total > 0) bar.progress = (done * 1000 / total).toInt(); state.text = "Mengunduh ${done / 1_000_000} MB" }
+                activity.runOnUiThread { if (total > 0) bar.progress = (done * 1000 / total).toInt(); state.text = "[1/4] Unduh ${done / 1_000_000} MB" }
             }
             when (val r = HttpTransport().download(url, PartFile(part), t, sink, MAX_BYTES, true)) {
                 is HttpTransport.Result.Ok -> if (!part.renameTo(file)) throw IOException("Gagal memindahkan .part")
@@ -188,7 +190,7 @@ class EngineSection(private val activity: Activity) {
 
     private fun rehash(autoInstall: Boolean = false) {
         var result = ""
-        work("Menghitung SHA-256…", { result = store.hash(file) }) {
+        work("[2/4] Hash…", { result = store.hash(file) }) {
             hash = result
             val status = status(result)
             if (status == HashStatus.MISMATCH) { reject("Hash berkas tidak sama dengan hash target."); return@work }
@@ -237,14 +239,14 @@ class EngineSection(private val activity: Activity) {
         if (!file.isFile) return
         val app = activity.applicationContext
         var report: EngineReport? = null
-        work("Memasang…", {
+        work("[3/4] Ekstrak…", {
             EngineInstaller.install(app, file, expected, status, store.get(file)?.sourceType ?: "Lokal")
             store.discard(file); PartFile(part).delete(); localPart.delete()
             report = EngineAvailability.probe(app)
         }, always = { ModuleRouter.notifyEngineChanged() }) {
             hash = null; tools.visibility = View.GONE
             if (report?.status == EngineStatus.READY) {
-                state.text = "Terpasang"
+                state.text = "[4/4] Selesai · terpasang"
                 toast("Paket terpasang · mesin aktif", Severity.SUCCESS)
             } else diagnose()
         }

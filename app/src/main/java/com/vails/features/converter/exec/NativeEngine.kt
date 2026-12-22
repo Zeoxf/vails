@@ -94,7 +94,10 @@ class NativeEngine : ConversionEngine {
     }
 
     private fun bundle(ctx: EngineContext) {
+        val manifest = ctx.preset.params["bundle"] == "mdjson"
         val used = HashSet<String>()
+        if (manifest) used += listOf("manifest.md", "manifest.json")
+        val rows = ArrayList<org.json.JSONObject>()
         ZipOutputStream(FileOutputStream(ctx.part).buffered()).use { zip ->
             ctx.inputs.forEachIndexed { i, input ->
                 ctx.control.checkpoint()
@@ -112,9 +115,21 @@ class NativeEngine : ConversionEngine {
                     }
                 }
                 zip.closeEntry()
+                rows += org.json.JSONObject().put("file", name).put("mime", input.mime)
+                    .put("sizeBytes", input.sizeBytes).put("sha256", input.sha256 ?: "")
+            }
+            if (manifest) {
+                // Nama berkas di dalam ZIP tetap asli; isi manifest hanya metadata teknis.
+                fun add(name: String, text: String) {
+                    zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry()
+                }
+                add("manifest.json", org.json.JSONObject().put("schema", 1).put("files", org.json.JSONArray(rows)).toString(2))
+                add("manifest.md", "# Vails Bundle\n\n" + rows.joinToString("\n") {
+                    "- ${it.getString("file")} · ${it.getString("mime")} · ${it.getLong("sizeBytes")} B · ${it.getString("sha256")}"
+                } + "\n")
             }
         }
-        verifyZip(ctx.part, ctx.inputs.size)
+        verifyZip(ctx.part, ctx.inputs.size + if (manifest) 2 else 0)
         ctx.log("ZIP ${ctx.inputs.size} berkas terverifikasi")
     }
 

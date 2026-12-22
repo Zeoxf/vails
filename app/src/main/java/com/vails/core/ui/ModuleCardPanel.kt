@@ -29,7 +29,10 @@ class ModuleCardPanel(
 
     private var module: ModuleId = ModuleId.VIEWER
 
+    var onDiagnose: (ModuleId) -> Unit = {}
+
     init {
+        (btnOpen.parent as android.view.ViewGroup).addView(Ui.button(activity, "Diagnostik") { onDiagnose(module) })
         btnOpen.setOnClickListener { onOpen(module) }
     }
 
@@ -40,7 +43,8 @@ class ModuleCardPanel(
         tvStatus.setTextColor(statusColor)
         tvStatus.text = "${activity.getString(R.string.card_status_label)}: ● ${status.label}"   // IconTextView
         tvMode.text = "${activity.getString(R.string.card_mode_label)}: ${mode.name.lowercase()}"
-        btnOpen.text = activity.getString(R.string.card_open_module, module.displayName)
+        btnOpen.text = if (status == ModuleStatus.NOT_INSTALLED) "Pasang / Impor Paket"
+            else activity.getString(R.string.card_open_module, module.displayName)
     }
 
     private fun descriptionOf(module: ModuleId): Int = when (module) {

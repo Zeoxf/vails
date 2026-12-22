@@ -1,5 +1,12 @@
 package com.vails.core.pkg
 
+import com.vails.core.downloader.CancelToken
+import com.vails.core.downloader.ProgressSink
+import com.vails.core.downloader.exec.HttpTransport
+import com.vails.core.downloader.exec.PartFile
+import com.vails.contract.EngineAvailability
+import android.view.View
+import android.widget.LinearLayout
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -35,6 +42,7 @@ import java.util.concurrent.Executors
 class ImportScreen : Activity() {
 
     private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var header: TextView
     private lateinit var fileLabel: TextView
     private lateinit var idInput: EditText
     private lateinit var versionInput: EditText
@@ -44,6 +52,8 @@ class ImportScreen : Activity() {
     private val staged by lazy { File(filesDir, "packages/.staging/pack.zip") }
     private val store by lazy { StagingMetaStore(this) }
     private var engine: EngineSection? = null
+    private var token: CancelToken? = null
+    private var tab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,38 +62,123 @@ class ImportScreen : Activity() {
         root.addView(Ui.title(this, "Impor Paket (.zip)"))
         root.addView(Ui.body(this, "Isi SHA-256 resmi bila ada; bila kosong, dihitung otomatis. Hash tidak cocok atau path berbahaya (Zip Slip) ditolak."))
 
-        root.addView(Ui.button(this, "Pilih berkas ZIP") { pick() })
+        header = Ui.body(this, "")
+        root.addView(header)
         fileLabel = Ui.body(this, "Belum ada berkas dipilih")
-        root.addView(fileLabel)
-
         idInput = EditText(this).apply { hint = "ID paket (mis. assets-lut-basic)"; setSingleLine() }
         versionInput = EditText(this).apply {
-            hint = "Versi paket (angka, kosong = 1)"
+            hint = "versionCode (angka)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine()
         }
-        shaInput = EditText(this).apply { hint = "SHA-256 (opsional, 64 hex)"; setSingleLine() }
-        root.addView(idInput)
-        root.addView(versionInput)
-        root.addView(shaInput)
+        shaInput = EditText(this).apply { hint = "SHA-256 resmi (opsional)"; setSingleLine() }
+        val local = Ui.button(this, "Pilih File Lokal (.zip/.aar)") { pick() }
+        val urlInput = EditText(this).apply { hint = "https://…/paket.zip"; setSingleLine() }
+        val link = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(urlInput)
+            addView(Ui.button(this@ImportScreen, "Unduh ke staging") { fromLink(urlInput.text.toString().trim()) })
+            addView(Ui.button(this@ImportScreen, "Batal unduhan") { token?.cancel(CancelToken.Reason.CANCEL) })
+        }
+        val registry = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(Ui.body(this@ImportScreen, "Mesin bawaan"))
+            addView(Ui.button(this@ImportScreen, "Unduh & Pasang FFmpeg") { engine?.fromRegistry() })
+            val prefs = getSharedPreferences("pkg_registry", MODE_PRIVATE)
+            val index = EditText(this@ImportScreen).apply { hint = "URL indeks registry (https://…/index.json)"; setSingleLine(); setText(prefs.getString("url", "")) }
+            val items = LinearLayout(this@ImportScreen).apply { orientation = LinearLayout.VERTICAL }
+            addView(index)
+            addView(Ui.button(this@ImportScreen, "Muat daftar paket") {
+                val url = index.text.toString().trim()
+                prefs.edit().putString("url", url).apply()
+                loadRegistry(url, items)
+            })
+            addView(items)
+        }
+        val panes = listOf(local, link, registry)
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val names = listOf("File Lokal", "Link Manual", "Registry")
+        fun select(n: Int) {
+            tab = n
+            panes.forEachIndexed { i, v -> v.visibility = if (i == n) View.VISIBLE else View.GONE }
+            for (i in 0 until tabs.childCount) (tabs.getChildAt(i) as TextView).text = (if (i == n) "● " else "") + names[i]
+        }
+        names.forEachIndexed { i, name -> tabs.addView(Ui.button(this, name) { select(i) }, LinearLayout.LayoutParams(0, -2, 1f)) }
+        select(savedInstanceState?.getInt("tab") ?: 0)
+        val source = card(root, "1 · Sumber Paket", tabs, local, link, registry, fileLabel)
+        val identity = card(root, "2 · Identitas & SHA-256", idInput, versionInput, shaInput,
+            Ui.button(this, "Generate") { generate() },
+            Ui.button(this, "Salin") { copySha() },
+            Ui.button(this, "Cocokkan") { showSummary(); VailsToast.show(this, verdict(), Severity.INFO) })
         shaInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) = showSummary()
         })
 
-        importButton = Ui.button(this, "Verifikasi & Impor") { doImport() }.apply { isEnabled = false }
-        root.addView(importButton)
-        root.addView(Ui.button(this, "Copot paket (ID di atas)") { confirmUninstall() })
+        importButton = Ui.button(this, "Verifikasi & Pasang") { doImport() }.apply { isEnabled = false }
         result = Ui.body(this, "")
         root.addView(result)
         savedInstanceState?.let {
             idInput.setText(it.getString("id")); versionInput.setText(it.getString("version")); shaInput.setText(it.getString("sha"))
         }
-        engine = EngineSection(this).also { it.attach(root) }
-        setContentView(scroll)
-        ThemeManager.bind(this, scroll)
+        val engineBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = Ui.dp(this@ImportScreen, 12)
+            setPadding(p, p, p, p)
+        }
+        root.addView(engineBox)
+        engine = EngineSection(this).also { it.attach(engineBox) }
+        // Dock menempel di bawah, di luar area gulir.
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(importButton)
+        page.addView(Ui.button(this, "Copot") { confirmUninstall() })
+        setContentView(page)
+        ThemeManager.bind(this, page) {
+            source.background = ThemeManager.current.card(14f)
+            identity.background = ThemeManager.current.card(14f)
+            engineBox.background = ThemeManager.current.card(14f)
+        }
         restoreStaged()
+    }
+
+    private fun card(parent: LinearLayout, title: String, vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val p = Ui.dp(this@ImportScreen, 12)
+        setPadding(p, p, p, p)
+        addView(Ui.body(this@ImportScreen, title))
+        views.forEach { addView(it) }
+        parent.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = p })
+    }
+
+    private fun verdict(): String {
+        val actual = store.get(staged)?.sha256 ?: return "Belum ada hash"
+        val typed = shaInput.text.toString().trim()
+        return when {
+            typed.isEmpty() -> "SELF-HASHED"
+            !SecurityUtils.isValidSha256(typed) -> "Hash target belum 64 karakter hex"
+            HashStatus.of(actual, typed) == HashStatus.VERIFIED -> "VERIFIED"
+            else -> "MISMATCH"
+        }
+    }
+
+    private fun generate() {
+        if (!staged.isFile) { VailsToast.show(this, "Pilih berkas dulu", Severity.WARNING); return }
+        background("Menghitung hash…", { store.hash(staged) }) { showSummary() }
+    }
+
+    private fun copySha() {
+        val sha = store.get(staged)?.sha256
+        if (sha == null) { VailsToast.show(this, "Belum ada hash", Severity.WARNING); return }
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+            .setPrimaryClip(android.content.ClipData.newPlainText("SHA-256", sha))
+        VailsToast.show(this, "SHA-256 disalin", Severity.SUCCESS)
+    }
+
+    private fun refreshHeader() {
+        header.text = "ABI: ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?"} · " +
+            "Engine: ${EngineAvailability.check(this).status.label} · Hash: ${verdict()}"
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -91,6 +186,7 @@ class ImportScreen : Activity() {
         outState.putString("id", idInput.text.toString())
         outState.putString("version", versionInput.text.toString())
         outState.putString("sha", shaInput.text.toString())
+        outState.putInt("tab", tab)
     }
 
     /** Berkas staging bertahan antar layar; tidak perlu dipilih ulang. */
@@ -102,6 +198,7 @@ class ImportScreen : Activity() {
     }
 
     override fun onDestroy() {
+        token?.cancel(CancelToken.Reason.SHUTDOWN)
         engine?.close()
         worker.shutdown()
         super.onDestroy()
@@ -126,19 +223,11 @@ class ImportScreen : Activity() {
 
     /** Nama, ukuran, hash, dan hasil pencocokan selalu dari sumber yang sama. */
     private fun showSummary() {
+        refreshHeader()
         val meta = store.get(staged)
         if (meta == null) { fileLabel.text = "Belum ada berkas dipilih"; return }
-        val typed = shaInput.text.toString().trim()
-        val actual = meta.sha256
-        val verdict = when {
-            actual == null -> "Hash dihitung saat verifikasi"
-            typed.isEmpty() -> "Hash dibuat di perangkat (belum dibandingkan)"
-            !SecurityUtils.isValidSha256(typed) -> "Hash target belum 64 karakter hex"
-            HashStatus.of(actual, typed) == HashStatus.VERIFIED -> "COCOK dengan hash target"
-            else -> "TIDAK COCOK dengan hash target"
-        }
         fileLabel.text = "${meta.name} (${staged.length() / 1024} KB)" +
-            (actual?.let { "\nSHA-256: $it" } ?: "") + "\n$verdict"
+            (meta.sha256?.let { "\nSHA-256: $it" } ?: "") + "\n" + verdict()
     }
 
     private fun clearForm() {
@@ -193,7 +282,97 @@ class ImportScreen : Activity() {
             } finally {
                 temp.delete()
             }
-        }) { store.get(staged)?.let { idInput.setText(suggestId(it.name)) } }
+        }) { prefill() }
+    }
+
+    private fun prefill() {
+        val meta = store.get(staged) ?: return
+        idInput.setText(suggestId(meta.name))
+        // Versi 1.2.3 di nama berkas menjadi 10203.
+        Regex("(\\d+)[._](\\d{1,2})[._](\\d{1,2})").find(meta.name)?.destructured?.let { (x, y, z) ->
+            versionInput.setText((x.toLong() * 10000 + y.toLong() * 100 + z.toLong()).toString())
+        }
+        fillFromManifest()
+    }
+
+    /** Indeks: {"packages":[{"id","name","versionCode","url","sha256"}]}. Entri tanpa HTTPS/SHA-256 valid dilewati. */
+    private fun loadRegistry(url: String, list: LinearLayout) {
+        if (!url.startsWith("https://")) { VailsToast.show(this, "Wajib HTTPS", Severity.WARNING); return }
+        val t = CancelToken().also { token = it }
+        background("Memuat registry…", {
+            val file = File(cacheDir, "registry.json.part")
+            PartFile(file).delete()
+            try {
+                val r = HttpTransport().download(url, PartFile(file), t, ProgressSink { _, _ -> }, 512L * 1024, true)
+                if (r !is HttpTransport.Result.Ok) throw IOException("Gagal mengunduh indeks")
+                val array = org.json.JSONObject(file.readText()).getJSONArray("packages")
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }.filter {
+                    it.optString("id").isNotBlank() && it.optString("url").startsWith("https://") &&
+                        SecurityUtils.isValidSha256(it.optString("sha256")) && it.optLong("versionCode") > 0
+                }
+            } finally {
+                PartFile(file).delete()
+            }
+        }) { entries ->
+            list.removeAllViews()
+            if (entries.isEmpty()) list.addView(Ui.body(this, "Tidak ada entri valid"))
+            entries.forEach { e ->
+                list.addView(Ui.button(this, "${e.optString("name").ifBlank { e.optString("id") }} · v${e.optLong("versionCode")}") {
+                    fromLink(e.optString("url"), e)
+                })
+            }
+        }
+    }
+
+    private fun fromLink(url: String, entry: org.json.JSONObject? = null) {
+        if (!url.startsWith("https://")) { VailsToast.show(this, "Wajib HTTPS", Severity.WARNING); return }
+        if (InstallGate.busy.get()) { VailsToast.show(this, "Masih ada proses berjalan", Severity.WARNING); return }
+        shaInput.text.clear()
+        versionInput.text.clear()
+        val t = CancelToken().also { token = it }
+        background("Mengunduh…", {
+            val part = File(staged.path + ".link.part")
+            part.parentFile?.mkdirs()
+            PartFile(part).delete()
+            val sink = ProgressSink { done, total ->
+                runOnUiThread { result.text = "Mengunduh ${done / 1024} KB" + if (total > 0) " (${done * 100 / total}%)" else "" }
+            }
+            try {
+                when (val r = HttpTransport().download(url, PartFile(part), t, sink, MAX_IMPORT_BYTES, true)) {
+                    is HttpTransport.Result.Ok -> Unit
+                    is HttpTransport.Result.Retry -> throw IOException(r.message)
+                    is HttpTransport.Result.Fatal -> throw IOException(r.message)
+                    HttpTransport.Result.Interrupted -> throw IOException("Dibatalkan")
+                }
+                store.discard(staged)
+                if (!part.renameTo(staged)) throw IOException("Gagal menyimpan staging")
+                val name = url.substringBefore('?').substringAfterLast('/').ifBlank { "paket.zip" }
+                store.put(staged, StagingMetaStore.Meta("Link Manual", url, name))
+                store.hash(staged)
+            } finally {
+                PartFile(part).delete()
+            }
+        }) {
+            prefill()
+            entry?.let {
+                idInput.setText(it.optString("id"))
+                versionInput.setText(it.optLong("versionCode").toString())
+                shaInput.setText(it.optString("sha256"))
+            }
+        }
+    }
+
+    /** manifest.json di akar arsip (bila ada) lebih dipercaya daripada nama berkas. */
+    private fun fillFromManifest() {
+        runCatching {
+            java.util.zip.ZipFile(staged).use { zip ->
+                val entry = zip.getEntry("manifest.json") ?: return
+                if (entry.size !in 0L..65536L) return
+                val json = org.json.JSONObject(zip.getInputStream(entry).bufferedReader().readText())
+                json.optString("id").takeIf { it.isNotBlank() }?.let { idInput.setText(it) }
+                json.optLong("versionCode").takeIf { it > 0 }?.let { versionInput.setText(it.toString()) }
+            }
+        }
     }
 
     private fun doImport() {
@@ -274,7 +453,7 @@ class ImportScreen : Activity() {
         }
 
     private fun suggestId(fileName: String): String {
-        val base = fileName.lowercase().removeSuffix(".zip")
+        val base = fileName.lowercase().removeSuffix(".zip").removeSuffix(".aar")
             .replace(Regex("[^a-z0-9._-]"), "-")
             .trimStart('-', '.', '_')
             .take(64)

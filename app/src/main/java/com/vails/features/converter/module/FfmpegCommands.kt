@@ -6,7 +6,7 @@ import com.vails.contract.ConversionPreset
 object FfmpegCommands {
     private val MUXER = mapOf(
         "mp4" to "mp4", "m4a" to "mp4", "mov" to "mov", "mkv" to "matroska", "webm" to "webm",
-        "mp3" to "mp3", "ogg" to "ogg", "opus" to "opus", "wav" to "wav", "flac" to "flac", "aac" to "adts",
+        "mp3" to "mp3", "ogg" to "ogg", "opus" to "opus", "wav" to "wav", "flac" to "flac", "aac" to "adts", "gif" to "gif", "jpg" to "image2",
     )
     private val AUDIO_ONLY = setOf("m4a", "mp3", "ogg", "opus", "wav", "flac", "aac")
 
@@ -39,6 +39,11 @@ object FfmpegCommands {
             }
             p["sampleRate"]?.toIntOrNull()?.let { a += listOf("-ar", it.toString()) }
             p["loudnorm"]?.takeIf { it == "true" }?.let { a += listOf("-af", "loudnorm=I=-16:TP=-1.5:LRA=11") }
+        } else if (ext == "jpg") {
+            // Frame strip: satu frame tiap 2 detik, kisi 3x3 (18 detik pertama sejak titik trim).
+            a += listOf("-an", "-vf", "fps=1/2,scale=320:-2,tile=3x3", "-frames:v", "1", "-update", "1")
+        } else if (ext == "gif") {
+            a += listOf("-an", "-vf", "fps=10,scale='min(480,iw)':-2", "-loop", "0")
         } else {
             val reencode = p.containsKey("crf") || p.containsKey("maxHeight") || p.containsKey("fps") || p.containsKey("videoKbps") || ext == "webm"
             if (!reencode) a += listOf("-c", "copy") // remux murni: cepat dan tanpa kehilangan kualitas

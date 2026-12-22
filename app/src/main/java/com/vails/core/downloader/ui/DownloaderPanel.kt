@@ -378,6 +378,10 @@ class DownloaderPanel(
     }
 
     private fun copyLinks(urls: List<String>) {
+        Redaction.guard(activity) { writeLinks(urls) }
+    }
+
+    private fun writeLinks(urls: List<String>) {
         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Vails", urls.joinToString("\n")))
         toast("${urls.size} tautan disalin")

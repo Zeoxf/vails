@@ -33,7 +33,7 @@ object CapabilityRouter {
     private val PHOTO_OUT = setOf("jpg", "jpeg", "png", "webp")
     private val AUDIO_NATIVE_OUT = setOf("m4a", "aac", "wav")
     private val TEXT_OUT = setOf("md", "txt", "json", "csv")
-    private val FFMPEG_VIDEO_OUT = setOf("mp4", "webm", "mkv", "mov")
+    private val FFMPEG_VIDEO_OUT = setOf("mp4", "webm", "mkv", "mov", "gif", "jpg")
     private val FFMPEG_AUDIO_OUT = setOf("mp3", "aac", "ogg", "opus", "wav", "flac", "m4a")
 
     fun plan(input: ProbeResult, targetExt: String, engines: EngineState): RoutePlan {

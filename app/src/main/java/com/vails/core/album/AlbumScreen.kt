@@ -32,34 +32,63 @@ import java.util.concurrent.Executors
 
 /** Beranda Album: hanya aset milik Vails. */
 class AlbumScreen : Activity() {
+    private lateinit var stage: AlbumStage
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        setContentView(R.layout.activity_album)
+        val root = findViewById<View>(R.id.albumRoot)
+        stage = AlbumStage(this, root).also { it.create(state) }
+        ThemeManager.bind(this, root) { stage.buildAdapter() }
+    }
+
+    override fun onResume() { super.onResume(); stage.reload() }
+    override fun onDestroy() { stage.close(); super.onDestroy() }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); stage.save(out) }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!stage.back()) @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        stage.result(requestCode, resultCode, data)
+    }
+}
+
+/** Isi Album; dipakai AlbumScreen dan stage beranda. */
+class AlbumStage(private val activity: Activity, private val root: View) {
     private val worker = Executors.newSingleThreadExecutor()
     private val selected = LinkedHashSet<String>()
     private var all: List<AlbumItem> = emptyList()
     private var shelf = Shelf.ALL
     private var query = ""
+    private var month: String? = null
+    private val monthViews = LinkedHashMap<String, TextView>()
     private var relinkId: String? = null
     private lateinit var grid: GridView
     private lateinit var adapter: AlbumAdapter
     private val shelfViews = LinkedHashMap<Shelf, TextView>()
 
-    private fun <T : View> find(id: Int): T = findViewById(id)
+    private fun <T : View> find(id: Int): T = root.findViewById(id)
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        setContentView(R.layout.activity_album)
+    fun create(state: Bundle?) {
         relinkId = state?.getString("relink")
         shelf = Shelf.values()[state?.getInt("shelf") ?: 0]
         query = state?.getString("query").orEmpty()
+        month = state?.getString("month")
         state?.getStringArrayList("selected")?.let { selected.addAll(it) }
         grid = find(R.id.albumGrid)
 
         val row = find<LinearLayout>(R.id.albumShelves)
         Shelf.values().forEach { s ->
-            val chip = TextView(this).apply {
+            val chip = TextView(activity).apply {
                 setPadding(Ui.dp(context, 16), Ui.dp(context, 10), Ui.dp(context, 16), Ui.dp(context, 10))
                 setOnClickListener { shelf = s; render(); grid.setSelection(0) }
             }
-            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(this@AlbumScreen, 8) })
+            row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(activity, 8) })
             shelfViews[s] = chip
         }
         find<EditText>(R.id.albumSearch).apply {
@@ -72,7 +101,7 @@ class AlbumScreen : Activity() {
         }
         find<View>(R.id.albumMode).setOnClickListener {
             val modes = ViewMode.values()
-            AlbumRepository.setMode(this, modes[(AlbumRepository.mode(this).ordinal + 1) % modes.size])
+            AlbumRepository.setMode(activity, modes[(AlbumRepository.mode(activity).ordinal + 1) % modes.size])
             buildAdapter()
         }
         grid.setOnItemClickListener { _, card, pos, _ ->
@@ -87,45 +116,44 @@ class AlbumScreen : Activity() {
         find<View>(R.id.actRename).setOnClickListener { rename() }
         find<View>(R.id.actPin).setOnClickListener {
             val pin = picked().any { !it.pinned }
-            AlbumRepository.setPinned(this, selected, pin)
+            AlbumRepository.setPinned(activity, selected, pin)
             finishSelection()
         }
-        find<View>(R.id.actExport).setOnClickListener { Redaction.guard(this) { export(picked()) } }
+        find<View>(R.id.actExport).setOnClickListener { Redaction.guard(activity) { export(picked()) } }
         find<View>(R.id.actConvert).setOnClickListener {
             val ids = picked().filter { !it.missing }.map { it.asset.id }
-            if (ids.isEmpty()) VailsToast.show(this, "Pilih item yang masih ada untuk dikonversi")
-            else Ui.report(this, ModuleRouter(this, RouterPrefs.load(this)).convertAssets(ids))
+            if (ids.isEmpty()) VailsToast.show(activity, "Pilih item yang masih ada untuk dikonversi")
+            else Ui.report(activity, ModuleRouter(activity, RouterPrefs.load(activity)).convertAssets(ids))
         }
         find<View>(R.id.actDelete).setOnClickListener { confirmDelete() }
         find<View>(R.id.actCancel).setOnClickListener { selected.clear(); render(true) }
 
         buildAdapter()
-        ThemeManager.bind(this, find(R.id.albumRoot)) { buildAdapter() }
     }
 
-    override fun onResume() { super.onResume(); reload() }
-    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+    fun close() { worker.shutdown() }
 
-    override fun onSaveInstanceState(out: Bundle) {
-        super.onSaveInstanceState(out)
+    fun save(out: Bundle) {
         out.putString("relink", relinkId)
         out.putInt("shelf", shelf.ordinal)
         out.putString("query", query)
+        out.putString("month", month)
         out.putStringArrayList("selected", ArrayList(selected))
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (selected.isNotEmpty()) { selected.clear(); render(true) }
-        else @Suppress("DEPRECATION") super.onBackPressed()
+    /** true bila tombol kembali dipakai untuk membatalkan pilihan. */
+    fun back(): Boolean {
+        if (selected.isEmpty()) return false
+        selected.clear(); render(true)
+        return true
     }
 
-    private fun reload() {
-        val redacted = Redaction.active(this)
+    fun reload() {
+        val redacted = Redaction.active(activity)
         worker.execute {
-            val next = AlbumRepository.load(applicationContext, redacted)
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+            val next = AlbumRepository.load(activity.applicationContext, redacted)
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@activity.runOnUiThread
                 all = next
                 selected.retainAll(next.map { it.asset.id }.toSet())
                 render()
@@ -133,12 +161,12 @@ class AlbumScreen : Activity() {
         }
     }
 
-    private fun buildAdapter() {
-        val mode = AlbumRepository.mode(this)
+    fun buildAdapter() {
+        val mode = AlbumRepository.mode(activity)
         val position = grid.firstVisiblePosition
-        adapter = AlbumAdapter(this, mode, selected)
+        adapter = AlbumAdapter(activity, mode, selected)
         grid.numColumns = when (mode) { ViewMode.GRID2 -> 2; ViewMode.GRID3 -> 3; else -> 1 }
-        val gap = if (mode == ViewMode.LIST || mode == ViewMode.TABLE) 0 else Ui.dp(this, 8)
+        val gap = if (mode == ViewMode.LIST || mode == ViewMode.TABLE) 0 else Ui.dp(activity, 8)
         grid.horizontalSpacing = gap
         grid.verticalSpacing = gap
         grid.adapter = adapter
@@ -164,14 +192,15 @@ class AlbumScreen : Activity() {
                 v.background = if (on) android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(c.primary, c.accent),
-                ).apply { cornerRadius = Ui.dp(this@AlbumScreen, 20).toFloat() } else t.chip()
+                ).apply { cornerRadius = Ui.dp(activity, 20).toFloat() } else t.chip()
                 if (on) v.setTextColor(c.onPrimary)
                 else if (s == Shelf.NOTED) v.setTextColor(0xFFFBBF24.toInt())
                 else v.setTextColor(t.chipTextColors())
             }
         }
-        val redacted = Redaction.active(this)
-        val shown = all.filter { it.on(shelf) && it.matches(query, redacted) }
+        renderMonths()
+        val redacted = Redaction.active(activity)
+        val shown = all.filter { (month == null || monthOf(it) == month) && it.on(shelf) && it.matches(query, redacted) }
             .sortedByDescending { it.pinned }
         adapter.submit(shown)
         if (redraw) adapter.notifyDataSetChanged()
@@ -192,6 +221,40 @@ class AlbumScreen : Activity() {
         find<View>(R.id.albumSelectionBar).visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    private fun monthOf(item: AlbumItem): String? = item.asset.capturedAt.takeIf { it > 0 }
+        ?.let { java.text.SimpleDateFormat("MMM yyyy", java.util.Locale("id", "ID")).format(java.util.Date(it)) }
+
+    /** Album otomatis per bulan. Chip hanya dibuat ulang bila daftar bulannya berubah (anti-blink). */
+    private fun renderMonths() {
+        val groups = all.sortedByDescending { it.asset.capturedAt }.mapNotNull { monthOf(it) }.groupingBy { it }.eachCount()
+        if (month != null && month !in groups) month = null
+        val row = find<LinearLayout>(R.id.albumShelves)
+        if (groups.keys.toList() != monthViews.keys.toList()) {
+            monthViews.values.forEach { row.removeView(it) }
+            monthViews.clear()
+            groups.keys.forEach { key ->
+                val chip = TextView(activity).apply {
+                    setPadding(Ui.dp(context, 16), Ui.dp(context, 10), Ui.dp(context, 16), Ui.dp(context, 10))
+                    setOnClickListener { month = if (month == key) null else key; render(); grid.setSelection(0) }
+                }
+                row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(activity, 8) })
+                monthViews[key] = chip
+            }
+        }
+        val t = ThemeManager.current
+        monthViews.forEach { (key, v) ->
+            val on = key == month
+            v.text = (if (on) "✓ " else "") + "$key ${groups[key]}"
+            val tag = on to t
+            if (v.tag != tag) {
+                v.tag = tag
+                v.background = t.chip()
+                v.isSelected = on
+                v.setTextColor(t.chipTextColors())
+            }
+        }
+    }
+
     private fun openInStage(item: AlbumItem, card: View) {
         val at = IntArray(2).also { card.getLocationOnScreen(it) }
         val ids = adapter.items.filterNot { it.missing }.map { it.asset.id }
@@ -201,11 +264,11 @@ class AlbumScreen : Activity() {
         val bitmap = (thumb?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
         com.vails.core.viewer.StageTransition.offer(
             if (thumb != null && thumb.isShown && bitmap != null) {
-                val options = android.app.ActivityOptions.makeSceneTransitionAnimation(this, thumb, thumb.transitionName)
+                val options = android.app.ActivityOptions.makeSceneTransitionAnimation(activity, thumb, thumb.transitionName)
                 com.vails.core.viewer.StageTransition.Pending(item.asset.id, bitmap, options.toBundle())
             } else null,
         )
-        Ui.report(this, ModuleRouter(this, RouterPrefs.load(this)).openAsset(item.asset.id))
+        Ui.report(activity, ModuleRouter(activity, RouterPrefs.load(activity)).openAsset(item.asset.id))
     }
 
     private fun toggle(item: AlbumItem) {
@@ -218,29 +281,29 @@ class AlbumScreen : Activity() {
     private fun finishSelection() { selected.clear(); render(true); reload() }
 
     private fun rename() {
-        val item = picked().singleOrNull() ?: return VailsToast.show(this, "Pilih tepat satu item untuk ganti nama")
-        VailsInputSheet(this, "Ganti nama").field("Nama", item.asset.title).show { values ->
-            val store = DownloadEngine.get(applicationContext).store
-            AssetFiles.rename(this, store, item.asset.id, values[0].trim()).also { if (it == null) finishSelection() }
+        val item = picked().singleOrNull() ?: return VailsToast.show(activity, "Pilih tepat satu item untuk ganti nama")
+        VailsInputSheet(activity, "Ganti nama").field("Nama", item.asset.title).show { values ->
+            val store = DownloadEngine.get(activity.applicationContext).store
+            AssetFiles.rename(activity, store, item.asset.id, values[0].trim()).also { if (it == null) finishSelection() }
         }
     }
 
     private fun export(items: List<AlbumItem>) {
-        val redact = if (Redaction.active(this)) RedactionOptions() else null
-        VailsToast.show(this, "Mengekspor ${items.size} item…")
+        val redact = if (Redaction.active(activity)) RedactionOptions() else null
+        VailsToast.show(activity, "Mengekspor ${items.size} item…")
         worker.execute {
             val ok = items.count { item ->
                 try {
                     val a = item.asset
-                    ExportBundle.build(applicationContext, a, Library.notes.forAsset(a.id), Library.index.record(a.id), redact)
+                    ExportBundle.build(activity.applicationContext, a, Library.notes.forAsset(a.id), Library.index.record(a.id), redact)
                     true
                 } catch (e: Exception) {
                     false
                 }
             }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                VailsToast.show(this, "$ok dari ${items.size} bundle tersimpan di folder Export")
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@activity.runOnUiThread
+                VailsToast.show(activity, "$ok dari ${items.size} bundle tersimpan di folder Export")
                 finishSelection()
             }
         }
@@ -248,14 +311,14 @@ class AlbumScreen : Activity() {
 
     private fun confirmDelete() {
         val ids = selected.toList()
-        VailsDialog.Builder(this)
+        VailsDialog.Builder(activity)
             .setTitle("Hapus ${ids.size} item?")
             .setMessage("Dipindahkan ke Sampah. Berkas dan catatan belum dihapus permanen.")
             .setNegativeButton("Batal", null)
             .setPositiveButton("Hapus") { _, _ ->
                 ids.forEach { Library.trash.add(it) }
                 finishSelection()
-                VailsToast.undo(this, "${ids.size} item dihapus", {}) {
+                VailsToast.undo(activity, "${ids.size} item dihapus", {}) {
                     ids.forEach { Library.trash.restore(it) }
                     reload()
                 }
@@ -264,13 +327,13 @@ class AlbumScreen : Activity() {
     }
 
     private fun missingSheet(item: AlbumItem) {
-        VailsSheet(this, "Berkas hilang").apply {
+        VailsSheet(activity, "Berkas hilang").apply {
             text(item.asset.title)
             button("Tautkan ulang…") {
                 relinkId = item.asset.id
                 val type = when (item.asset.kind) { AssetKind.VIDEO -> "video/*"; AssetKind.PHOTO -> "image/*"; AssetKind.AUDIO -> "audio/*" }
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type)
-                startActivityForResult(pick, REQ_RELINK)
+                activity.startActivityForResult(pick, REQ_RELINK)
             }
             button("Bersihkan dari Album") {
                 Library.index.remove(item.asset.id)
@@ -280,16 +343,14 @@ class AlbumScreen : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
+    fun result(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri: Uri = data?.data ?: return
         if (requestCode != REQ_RELINK || resultCode != RESULT_OK) return
         val record = relinkId?.let { Library.index.record(it) } ?: return
         try {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: SecurityException) {
-            return VailsToast.show(this, "Izin berkas tidak bisa disimpan; pilih lokasi lain")
+            return VailsToast.show(activity, "Izin berkas tidak bisa disimpan; pilih lokasi lain")
         }
         Library.index.put(record.copy(asset = record.asset.copy(uri = uri.toString())))
         reload()
