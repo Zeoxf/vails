@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.8 (versionCode 62)
+- Modul Editor: Simple; Timeline dan Studio dibuka oleh paket `EDITOR_PRESET`.
+- Render video memakai mesin FFmpeg (mode monolith). Mode split belum didukung.
+
 ### 1.4.1 (versionCode 58)
 
 - Paket: rollback memulihkan tema/provider versi lama; paket tema tidak bisa menimpa ID tema yang sudah ada.
