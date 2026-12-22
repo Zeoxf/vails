@@ -73,6 +73,9 @@ class MainActivity : Activity() {
     private var converter: com.vails.contract.EmbeddedStage? = null
     private var converterView: View? = null
     private var converterState: Bundle? = null
+    private var editor: com.vails.contract.EmbeddedStage? = null
+    private var editorView: View? = null
+    private var editorState: Bundle? = null
     private lateinit var moduleCard: ModuleCardPanel
     private var downloadSummary = DownloadSummary.of(emptyList())
     private val worker = Executors.newSingleThreadExecutor()
@@ -91,6 +94,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         albumState = savedInstanceState?.getBundle("album")
         converterState = savedInstanceState?.getBundle("converter")
+        editorState = savedInstanceState?.getBundle("editor")
         askNotificationPermissionOnce()
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
@@ -142,14 +146,26 @@ class MainActivity : Activity() {
         setUpLeftDrawer()
         setUpRightDrawer(mode)
         showModule(activeModule)
+        openRequested(intent)
 
         // Tema: terapkan sekarang + re-render otomatis tiap tema berubah (tag vt:* + bagian dinamis).
-        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t); albumView?.let { t.apply(it); album?.buildAdapter() }; converter?.applyTheme() }
+        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t); albumView?.let { t.apply(it); album?.buildAdapter() }; converter?.applyTheme(); editor?.applyTheme() }
 
         // Pulihkan drawer yang sedang terbuka (mis. setelah rotasi).
         savedInstanceState?.getString(STATE_DRAWER)
             ?.let { name -> runCatching { Side.valueOf(name) }.getOrNull() }
             ?.let { drawer.openDrawer(it, animate = false) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequested(intent)
+    }
+
+    private fun openRequested(i: Intent?) {
+        if (i?.getStringExtra(com.vails.contract.EditorInbox.EXTRA_SHOW) != ModuleId.EDITOR.id) return
+        i.removeExtra(com.vails.contract.EditorInbox.EXTRA_SHOW)
+        showModule(ModuleId.EDITOR)
     }
 
     override fun onResume() {
@@ -171,6 +187,7 @@ class MainActivity : Activity() {
         worker.shutdown()
         album?.close()
         converter?.close()
+        editor?.close()
         super.onDestroy()
     }
 
@@ -180,6 +197,7 @@ class MainActivity : Activity() {
         outState.putString(STATE_MODULE, activeModule.id)
         val saved = album?.let { a -> Bundle().also { a.save(it) } } ?: albumState
         outState.putBundle("album", saved)
+        outState.putBundle("editor", editor?.let { e -> Bundle().also { e.save(it) } } ?: editorState)
         outState.putBundle("converter", converter?.let { c -> Bundle().also { c.save(it) } } ?: converterState)
     }
 
@@ -263,6 +281,7 @@ class MainActivity : Activity() {
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
         showAlbum(module == ModuleId.VIEWER)
         showConverter(module == ModuleId.CONVERTER && router.statusOf(module) == ModuleStatus.AVAILABLE)
+        showEditor(module == ModuleId.EDITOR)
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
         refreshSummary()
@@ -284,6 +303,23 @@ class MainActivity : Activity() {
             findViewById<View>(R.id.homeScroll).visibility = View.GONE
             converter?.start()
         } else converter?.stop()
+    }
+
+    private fun showEditor(show: Boolean) {
+        if (show && editor == null) {
+            val frame = FrameLayout(this)
+            router.createStage(ModuleId.EDITOR, this, frame)?.let {
+                placeStage(frame)
+                it.create(null, editorState)
+                editor = it
+                editorView = frame
+            }
+        }
+        editorView?.visibility = if (show) View.VISIBLE else View.GONE
+        if (show && editor != null) {
+            findViewById<View>(R.id.homeScroll).visibility = View.GONE
+            editor?.start()
+        } else editor?.stop()
     }
 
     /** Gagal dibuat = kartu modul tetap tampil sebagai fallback. */
@@ -477,7 +513,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_THEME_IMPORT) album?.result(requestCode, resultCode, data)
-        if (requestCode != REQ_THEME_IMPORT) converter?.result(requestCode, resultCode, data)
+        if (requestCode != REQ_THEME_IMPORT) run { converter?.result(requestCode, resultCode, data); editor?.result(requestCode, resultCode, data) }
         if (requestCode != REQ_THEME_IMPORT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         com.vails.core.ui.VailsToast.show(this, "Memeriksa theme pack…")

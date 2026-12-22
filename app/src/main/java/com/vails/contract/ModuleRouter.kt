@@ -251,6 +251,9 @@ class ModuleRouter(
         @Volatile
         var defaultAssetResolver: AssetResolver? = null
 
+        @Volatile
+        var defaultAssetSink: AssetSink? = null
+
         private val engineListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
         fun addEngineListener(l: () -> Unit) { engineListeners.add(l) }
         fun removeEngineListener(l: () -> Unit) { engineListeners.remove(l) }

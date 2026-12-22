@@ -25,6 +25,7 @@ object Library {
         bookmarks = JsonBookmarkStore(File(dir, "bookmarks.json"))
         trash = TrashStore(File(dir, "trash.json"))
         ModuleRouter.defaultAssetResolver = index
+        ModuleRouter.defaultAssetSink = com.vails.contract.AssetSink { index.put(AssetRecord(it)) }
         com.vails.contract.ConverterHostRegistry.host = ConverterHostImpl(File(dir, "converter_dedup.json"))
     }
 
