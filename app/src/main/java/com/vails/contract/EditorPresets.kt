@@ -19,7 +19,8 @@ object EditorPresets {
         val root = JSONObject(file.readText())
         require(root.optInt("schemaVersion") == 1) { "schemaVersion harus 1" }
         val list = root.getJSONArray("presets")
-        require(list.length() in (if (root.has("tiers")) 0 else 1)..20) { "jumlah preset harus 1..20" }
+        exportProfiles(dir)
+        require(list.length() in (if (root.has("tiers") || root.has("exportProfiles")) 0 else 1)..20) { "jumlah preset harus 1..20" }
         return List(list.length()) { i ->
             val o = list.getJSONObject(i)
             fun number(key: String, default: Double, min: Double, max: Double): Float {
@@ -41,6 +42,32 @@ object EditorPresets {
             )
         }
     }
+
+    /**
+     * Bidang opsional "exportProfiles": [{"id","label","format":"jpg|png","maxSide","quality","videoMbps","videoHeight"}].
+     * @throws Exception bila ada yang tidak valid.
+     */
+    fun exportProfiles(dir: File): List<ExportProfile> {
+        val a = JSONObject(File(dir, "editor-presets.json").readText()).optJSONArray("exportProfiles") ?: return emptyList()
+        require(a.length() <= 8) { "maksimal 8 profil ekspor" }
+        return List(a.length()) { i ->
+            val o = a.getJSONObject(i)
+            val id = o.getString("id")
+            require(Regex("^[A-Za-z0-9_-]{1,32}$").matches(id)) { "id profil tidak valid" }
+            val format = o.optString("format", "jpg")
+            require(format == "jpg" || format == "png") { "format harus jpg atau png" }
+            fun whole(key: String, default: Int, range: IntRange, zero: Boolean = false) =
+                o.optInt(key, default).also { require(it in range || zero && it == 0) { "$key di luar rentang" } }
+            ExportProfile(
+                "${dir.name}/$id", o.getString("label").take(32), if (format == "png") "image/png" else "image/jpeg", format,
+                whole("maxSide", 0, 256..4096, true), whole("quality", 90, 40..100),
+                "${whole("videoMbps", 5, 1..20)}M", whole("videoHeight", 0, 240..2160, true),
+            )
+        }
+    }
+
+    fun loadExportProfiles(packsDir: File): List<ExportProfile> =
+        packs(packsDir).flatMap { runCatching { parse(it); exportProfiles(it) }.getOrDefault(emptyList()) }
 
     /** Tier yang dibuka paket-paket terpasang (bidang opsional "tiers"). */
     fun tiers(packsDir: File): List<String> = packs(packsDir).flatMap { dir ->

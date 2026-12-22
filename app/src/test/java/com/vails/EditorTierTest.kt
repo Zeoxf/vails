@@ -102,6 +102,42 @@ class EditorTierTest {
         assertTrue(VideoRender.exposureSegments(many, 40_000).size <= 120)
     }
 
+    @Test fun appendedClipsAreConcatenated() {
+        val state = EditState(clips = listOf(Clip("content://b", 3000, 500, 2000)), track2 = "m")
+        assertTrue(state.needsRender)
+        val args = VideoRender.args(state, "a", "out", null, "music", null, true, 1000,
+            clips = listOf(VideoRender.ClipInput("b", 500, 2000, false)), size = 641 to 480)
+        val graph = args[args.indexOf("-filter_complex") + 1]
+        assertTrue(graph.contains("concat=n=2:v=1:a=1") && graph.contains("anullsrc") && graph.contains("scale=640:480"))
+        assertTrue(graph.contains("[ca][m]amix"))
+        assertTrue(graph.contains("[2:a]volume")) // musik setelah dua video
+    }
+
+    @Test fun contrastAndSaturationKeysAnimate() {
+        val state = EditState().withKeys(KeyParam.CONTRAST, listOf(Keyframe(2000, 1.4f), Keyframe(0, .8f)))
+        assertEquals(1.1f, state.valueAt(KeyParam.CONTRAST, 1000), .001f)
+        assertTrue(state.needsRender)
+        val graph = VideoRender.videoFilter(state, null, 0, 2000)
+        assertTrue(graph.split("colorchannelmixer=").size > 3 && graph.contains("enable="))
+    }
+
+    @Test fun clipsAndNewKeysSurviveSave() {
+        val state = EditState(contrastKeys = listOf(Keyframe(1, 1.2f)), saturationKeys = listOf(Keyframe(2, .5f, true)),
+            clips = listOf(Clip("content://b", 900, 10, 800)))
+        val project = EditorProject("content://a", EditorTier.TIMELINE, state)
+        assertEquals(project, EditorProject.decode(project.encode()))
+    }
+
+    @Test fun packExportProfilesAreValidated() {
+        val dir = temp()
+        val file = File(dir, "editor-presets.json")
+        file.writeText("""{"schemaVersion":1,"presets":[],"exportProfiles":[{"id":"reel","label":"Reel","videoHeight":1920,"videoMbps":8}]}""")
+        assertTrue(EditorPresets.parse(dir).isEmpty())
+        assertEquals("8M", EditorPresets.exportProfiles(dir).single().videoBitrate)
+        file.writeText("""{"schemaVersion":1,"presets":[],"exportProfiles":[{"id":"x","label":"x","videoMbps":500}]}""")
+        assertThrows(IllegalArgumentException::class.java) { EditorPresets.parse(dir) }
+    }
+
     @Test fun renderGraphOrder() {
         assertEquals(2, RenderGraph.build(EditState(), 0).size)
         val nodes = RenderGraph.build(EditState(lut = "l", overlay = "o", vignette = true), 7)

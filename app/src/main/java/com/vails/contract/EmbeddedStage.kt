@@ -25,3 +25,8 @@ fun interface ViewStyler {
 interface StageProvider {
     fun createStage(activity: Activity, container: ViewGroup): EmbeddedStage
 }
+
+/** Stage dengan bar atas sendiri: core menyembunyikan header beranda dan mengisi [onMenu]. */
+interface FullScreenStage : EmbeddedStage {
+    var onMenu: (() -> Unit)?
+}

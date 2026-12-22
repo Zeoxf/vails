@@ -55,7 +55,8 @@ object StudioPanel {
         }
         if (caps.has(EditorFeature.EXPORT_PROFILE)) {
             ui.text("Profil ekspor")
-            ui.chips(ExportProfiles.ALL.map { p -> Chip(p.label, session.profile == p) { session.profile = p; host.rebuild() } })
+            val profiles = ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(ui.context))
+            ui.chips(profiles.map { p -> Chip(p.label, session.profile == p) { session.profile = p; host.rebuild() } })
             if (session.isTimed) ui.chips(Chip("Render video (${session.profile.videoBitrate})") { session.renderVideo() })
         }
     }

@@ -14,12 +14,16 @@ import com.vails.contract.*
 import java.io.File
 
 /** Host tipis: status strip, preview, pemilih tier, dan tombol ekspor. Ganti tier tidak membuang proyek. */
-class EditorStage(private val activity: Activity, private val container: ViewGroup) : EmbeddedStage, EditorHost {
+class EditorStage(private val activity: Activity, private val container: ViewGroup) : FullScreenStage, EditorHost {
+    override var onMenu: (() -> Unit)? = null
     override val context: Context get() = activity
     override val session = EditorSession(activity, ::say)
     override var simpleTab = 0
     override var slot = 1
     override var selectedKey: Long? = null
+    override var keyParam = KeyParam.EXPOSURE
+    override var selectedClip = 0
+    override val filters = FilterStrip(activity) { edit(session.engine.state.copy(filter = it)) }
 
     private var requested = emptyList<String>()
     private var caps = EditorCapabilities.resolve()
@@ -36,17 +40,37 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     }
     private val image = ImageView(activity).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
     private val video = VideoView(activity)
-    private val header = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val exportButton = TextView(activity).apply {
-        tag = "vt:btn.primary"
+    private val handles = CanvasHandles(activity)
+    private val hint = TextView(activity).apply {
+        text = "Buka Media untuk mulai"
+        tag = "vt:text.muted"
         gravity = Gravity.CENTER
-        setOnClickListener { session.export() }
     }
+    private val canvasBox = FrameLayout(activity)
+    private val dock = EditorDock(
+        activity,
+        onOpen = { pick(Pick.MEDIA) },
+        onUndo = { session.engine.undo(); rebuild() },
+        onRedo = { session.engine.redo(); rebuild() },
+        // Reset = satu langkah edit biasa, jadi bisa di-Undo tanpa dialog konfirmasi.
+        onReset = { edit(EditState()) },
+        onTool = ::selectTool,
+        onTier = ::switchTier,
+    )
+    private val panel get() = dock.panel
+    private val topBar = EditorTopBar(activity, { onMenu?.invoke() }, ::switchTier, { session.export() })
+    private val previewBar = PreviewBar(activity, ::toggle, ::scrub, ::rebuild)
+    private fun syncBar(timeMs: Long = session.timeMs) =
+        previewBar.show(timeMs, if (session.isTimed) session.lengthMs else 0L, playing)
     private val stopAtEnd = object : Runnable {
         override fun run() {
-            if (!video.isPlaying) return
-            if (video.currentPosition >= session.endMs) pause() else video.postDelayed(this, 100)
+            if (!playing) return
+            if (video.isPlaying) {
+                val at = video.currentPosition.toLong()
+                if (at >= session.endMs) return pause()
+                syncBar(at)
+            }
+            video.postDelayed(this, 100)
         }
     }
     private val projectFile get() = File(activity.filesDir, if (slot == 1) "editor/project.json" else "editor/project$slot.json")
@@ -59,20 +83,25 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(12))
         }
+        layout.addView(topBar, LinearLayout.LayoutParams(-1, ui.dp(52)))
+        status.setPadding(ui.dp(4), ui.dp(3), ui.dp(4), ui.dp(3))
         layout.addView(status)
-        layout.addView(header)
-        layout.addView(FrameLayout(activity).apply {
-            // Gambar di atas video: saat diam menampilkan frame berfilter.
-            addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-            addView(image, FrameLayout.LayoutParams(-1, -1))
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
-        layout.addView(ScrollView(activity).apply { addView(panel) }, LinearLayout.LayoutParams(-1, 0, 1.2f))
-        layout.addView(exportButton, LinearLayout.LayoutParams(-1, ui.dp(52)))
+        // Gambar di atas video: saat diam menampilkan frame berfilter.
+        canvasBox.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        canvasBox.addView(image, FrameLayout.LayoutParams(-1, -1))
+        canvasBox.addView(handles, FrameLayout.LayoutParams(-1, -1))
+        canvasBox.addView(hint, FrameLayout.LayoutParams(-1, -1))
+        // Kanvas mengambil semua sisa tinggi; dock dibatasi oleh fitDock().
+        layout.addView(canvasBox, LinearLayout.LayoutParams(-1, 0, 1f))
+        layout.addView(previewBar, LinearLayout.LayoutParams(-1, ui.dp(36)))
+        layout.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        canvasBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> canvasBox.post { fitDock() } }
         video.setOnCompletionListener { pause() }
         container.addView(layout)
         root = layout
         state?.getString("tiers")?.takeIf { it.isNotEmpty() }?.let { requested = it.split(","); refreshCapabilities() }
         val warning = state?.getString("project")?.let { restore(it) }
+        simpleTab = state?.getInt("tool") ?: 0
         rebuild()
         warning?.takeIf { it.isNotEmpty() }?.let(::say)
     }
@@ -80,47 +109,51 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private fun refreshCapabilities() {
         caps = EditorCapabilities.resolve(requested, EditorPresets.tiers(VailsFiles.packsDir(activity)))
         tier = EditorCapabilities.fallback(tier, caps.tiers)
-        if (!caps.has(EditorFeature.EXPORT_PROFILE)) session.profile = ExportProfiles.DEFAULT
+        if (!caps.has(EditorFeature.EXPORT_PROFILE) || session.profile !in availableProfiles()) session.profile = ExportProfiles.DEFAULT
     }
 
+    private fun availableProfiles() = ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(activity))
+
     override fun rebuild() {
-        header.removeAllViews()
         panel.removeAllViews()
-        val engine = session.engine
-        val top = EditorUi(activity, header)
-        top.chips(EditorTier.values().map { t ->
-            val open = t in caps.tiers
-            Chip(if (open) t.label else "${t.label} · terkunci", t == tier) {
-                if (open) { tier = t; rebuild() }
-                else {
-                    say("${t.label} dibuka oleh paket preset editor")
-                    ModuleRouter(activity).openPackageManager()
-                }
-            }
-        })
-        top.chips(
-            Chip("Buka media") { pick(Pick.MEDIA) },
-            Chip("Undo") { engine.undo(); rebuild() },
-            Chip("Redo") { engine.redo(); rebuild() },
-        )
         val ui = EditorUi(activity, panel)
         when (tier) {
             EditorTier.SIMPLE -> SimplePanel.build(ui, this)
-            EditorTier.TIMELINE -> TimelinePanel.build(ui, this)
+            EditorTier.TIMELINE -> TimelinePanel.build(ui, this, caps)
             EditorTier.STUDIO -> StudioPanel.build(ui, this, caps)
         }
-        exportButton.text = when {
-            !session.isTimed -> "Ekspor foto · ${session.profile.label}"
-            session.exportRenders -> "Ekspor video (render)"
-            else -> "Ekspor potongan"
+        topBar.select(tier, caps.tiers)
+        val engine = session.engine
+        dock.update(tier, caps.tiers, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
+        canvasBox.post { fitDock() }
+        topBar.export.contentDescription = when (session.exportPlan) {
+            ExportPlan.PHOTO -> "Ekspor foto · ${session.profile.label}"
+            ExportPlan.RENDER_VIDEO -> "Ekspor video (render)"
+            ExportPlan.MIX_AUDIO -> "Ekspor campuran (WAV)"
+            ExportPlan.TRIM -> "Ekspor potongan"
         }
         applyTheme()
         redraw()
-        say(when {
-            session.source == null -> "buka media untuk mulai"
-            session.isTimed -> "video/audio ${TimeFormat.clock(session.durationMs)}"
-            else -> "foto · ${engine.state.exposureKeys.size} keyframe"
-        })
+        say("Siap")
+    }
+
+    private fun fitDock() {
+        root?.let { dock.fit(canvasBox.height, tier != EditorTier.SIMPLE, it.height) }
+    }
+
+    /** Tab alat selalu kembali ke Simple; proyek dan riwayat tidak disentuh. */
+    private fun selectTool(tool: Int) {
+        simpleTab = tool
+        tier = EditorTier.SIMPLE
+        rebuild()
+    }
+
+    private fun switchTier(next: EditorTier) {
+        if (next in caps.tiers) { tier = next; rebuild() }
+        else {
+            say("${next.label} dibuka oleh paket preset editor")
+            ModuleRouter(activity).openPackageManager()
+        }
     }
 
     private fun redraw(draft: EditState = session.engine.state) {
@@ -133,7 +166,12 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         image.setImageBitmap(still)
         image.setBackgroundColor(if (session.isTimed) android.graphics.Color.BLACK else 0)
         image.visibility = if (session.isTimed && (playing || still == null)) View.GONE else View.VISIBLE
+        handles.show(still?.width ?: 0, still?.height ?: 0)
+        handles.visibility = image.visibility
+        hint.visibility = if (source == null) View.VISIBLE else View.GONE
+        filters.source(session.bitmap ?: session.frame)
         if (session.isTimed && still == null) showFrame(session.timeMs)
+        syncBar()
     }
 
     private fun showFrame(ms: Long) = session.requestFrame(ms) { if (session.frame != null) redraw() }
@@ -153,15 +191,28 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             video.pause()
             video.seekTo(ms.toInt())
             showFrame(ms)
+            syncBar()
         } else redraw()
     }
 
-    override fun play() {
+    override fun play() = playFrom(session.engine.state.inMs)
+
+    /** Tombol bar melanjutkan posisi; di luar rentang trim mulai dari awal rentang. */
+    private fun toggle() {
+        if (playing) return pause()
+        val start = session.engine.state.inMs
+        playFrom(if (session.timeMs >= start && session.timeMs < session.endMs - 100) session.timeMs else start)
+    }
+
+    private fun playFrom(ms: Long) {
+        if (!session.isTimed) return
         video.removeCallbacks(stopAtEnd)
-        video.seekTo(session.engine.state.inMs.toInt())
+        video.seekTo(ms.toInt())
         playing = true
         image.visibility = View.GONE
+        handles.visibility = View.GONE
         video.start()
+        syncBar(ms)
         video.post(stopAtEnd)
     }
 
@@ -174,7 +225,11 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         showFrame(session.timeMs)
     }
 
-    override fun say(text: String) { status.text = "${tier.label} · $text" }
+    override fun say(text: String) {
+        val s = session.engine.state
+        val keys = KeyParam.values().sumOf { s.keys(it).size }
+        status.text = EditorStatus.line(text, session.durationMs, keys, activity.filesDir.usableSpace)
+    }
 
     override fun pick(request: Int) {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -182,6 +237,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             Pick.MEDIA -> i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*", "audio/*"))
             Pick.OVERLAY -> i.setType("image/*")
             Pick.TRACK2 -> i.setType("audio/*")
+            Pick.CLIP -> i.setType("video/*")
             else -> i.setType("*/*")
         }
         runCatching { activity.startActivityForResult(i, request) }.onFailure { say("pemilih berkas tidak tersedia") }
@@ -189,7 +245,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     override fun result(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri = data?.data ?: return
-        if (requestCode !in Pick.MEDIA..Pick.TRACK2 || resultCode != Activity.RESULT_OK) return
+        if (requestCode !in Pick.MEDIA..Pick.CLIP || resultCode != Activity.RESULT_OK) return
         runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val s = session.engine.state
         val text = uri.toString()
@@ -197,6 +253,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             Pick.LUT -> if (session.renderer.lut(text) != null) edit(s.copy(lut = text)) else say("LUT .cube tidak valid")
             Pick.OVERLAY -> if (session.renderer.overlay(text) != null) edit(s.copy(overlay = text)) else say("overlay tidak bisa dibuka")
             Pick.TRACK2 -> edit(s.copy(track2 = text))
+            Pick.CLIP -> session.addClip(uri).let { error -> if (error != null) say(error) else { selectedClip = s.clips.size; rebuild() } }
             else -> open(uri)
         }
     }
@@ -208,10 +265,16 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     /** @return "" bila sukses, selain itu peringatan. Proyek rusak tidak mengubah proyek aktif. */
     private fun restore(text: String): String {
         val project = runCatching { EditorProject.decode(text) }.getOrNull() ?: return "proyek tidak bisa dimuat"
-        session.engine.reset(project.state)
+        val loaded = session.engine.restore(project.state) {
+            project.uri.isEmpty() || session.load(Uri.parse(project.uri))
+        }
+        if (!loaded) return "media sumber tidak terbaca; proyek aktif tidak diubah"
         tier = EditorCapabilities.fallback(project.tier, caps.tiers)
         selectedKey = null
-        return if (project.uri.isNotEmpty() && !session.load(Uri.parse(project.uri))) "media sumber tidak terbaca" else ""
+        // Profil dari paket yang sudah dicopot, atau tanpa Studio, kembali ke standar.
+        session.profile = availableProfiles().firstOrNull { it.id == project.profile && caps.has(EditorFeature.EXPORT_PROFILE) }
+            ?: ExportProfiles.DEFAULT
+        return ""
     }
 
     override fun saveProject() {
@@ -228,6 +291,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     override fun save(out: Bundle) {
         out.putString("project", session.snapshot(tier).encode())
         out.putString("tiers", requested.joinToString(","))
+        out.putInt("tool", simpleTab)
     }
 
     override fun start() {

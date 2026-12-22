@@ -309,13 +309,19 @@ class MainActivity : Activity() {
         if (show && editor == null) {
             val frame = FrameLayout(this)
             router.createStage(ModuleId.EDITOR, this, frame)?.let {
-                placeStage(frame)
+                if (it is com.vails.contract.FullScreenStage) {
+                    it.onMenu = { drawer.openDrawer(Side.LEFT) }
+                    findViewById<FrameLayout>(R.id.contentRoot).addView(frame, 1, FrameLayout.LayoutParams(-1, -1))
+                } else placeStage(frame)
                 it.create(null, editorState)
                 editor = it
                 editorView = frame
             }
         }
         editorView?.visibility = if (show) View.VISIBLE else View.GONE
+        // Header awan hanya disembunyikan bila stage Editor membawa bar atasnya sendiri.
+        findViewById<View>(R.id.homeOverlay).visibility =
+            if (show && editor is com.vails.contract.FullScreenStage) View.GONE else View.VISIBLE
         if (show && editor != null) {
             findViewById<View>(R.id.homeScroll).visibility = View.GONE
             editor?.start()

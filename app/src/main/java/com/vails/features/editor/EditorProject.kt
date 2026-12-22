@@ -6,16 +6,17 @@ import org.json.JSONObject
 import java.io.File
 
 /** Proyek tersimpan. Kunci JSON sama dengan 1.4.8 sehingga proyek lama tetap terbaca. */
-data class EditorProject(val uri: String, val tier: EditorTier, val state: EditState) {
+data class EditorProject(val uri: String, val tier: EditorTier, val state: EditState, val profile: String = "standard") {
 
     fun encode(): String = state.let { s ->
-        JSONObject().put("uri", uri).put("tier", tier.name)
+        JSONObject().put("uri", uri).put("tier", tier.name).put("profile", profile)
             .put("exposure", s.exposure.toDouble()).put("contrast", s.contrast.toDouble()).put("saturation", s.saturation.toDouble())
             .put("filter", s.filter).put("vignette", s.vignette).put("crop", s.crop).put("grade", s.grade).put("lut", s.lut)
             .put("in", s.inMs).put("out", s.outMs).put("rotation", s.rotation)
             .put("overlay", s.overlay).put("blend", s.blend).put("opacity", s.opacity.toDouble()).put("mask", s.mask)
             .put("track2", s.track2).put("t2vol", s.track2Volume.toDouble()).put("t2off", s.track2OffsetMs)
-            .put("keys", JSONArray(s.exposureKeys.map { JSONArray().put(it.timeMs).put(it.value.toDouble()).put(it.ease) }))
+            .put("keys", keysJson(s.exposureKeys)).put("ckeys", keysJson(s.contrastKeys)).put("skeys", keysJson(s.saturationKeys))
+            .put("clips", JSONArray(s.clips.map { JSONArray().put(it.uri).put(it.durationMs).put(it.inMs).put(it.outMs) }))
             .toString()
     }
 
@@ -27,23 +28,30 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
         check(tmp.renameTo(file)) { "rename gagal" }
     }
 
+    private fun keysJson(keys: List<Keyframe>) = JSONArray(keys.map { JSONArray().put(it.timeMs).put(it.value.toDouble()).put(it.ease) })
+
     companion object {
         /** @throws org.json.JSONException bila berkas rusak. */
         fun decode(text: String): EditorProject {
             val j = JSONObject(text)
-            val k = j.getJSONArray("keys")
+            fun keys(a: JSONArray?) = List(a?.length() ?: 0) { i ->
+                a!!.getJSONArray(i).let { Keyframe(it.getLong(0), it.getDouble(1).toFloat(), it.getBoolean(2)) }
+            }
+            val clips = j.optJSONArray("clips")
             val state = EditState(
                 j.getDouble("exposure").toFloat(), j.getDouble("contrast").toFloat(), j.getDouble("saturation").toFloat(),
                 j.getString("filter"), j.getBoolean("vignette"),
                 j.optString("crop", "none").let { if (it == "true") "1:1" else it }, j.getString("grade"),
-                List(k.length()) { i -> k.getJSONArray(i).let { Keyframe(it.getLong(0), it.getDouble(1).toFloat(), it.getBoolean(2)) } },
+                keys(j.getJSONArray("keys")),
                 j.optString("lut"), j.optLong("in"), j.optLong("out"),
                 j.optString("overlay"), j.optString("blend", "normal"), j.optDouble("opacity", .5).toFloat(),
                 j.optInt("rotation"), j.optString("mask", "none"),
                 j.optString("track2"), j.optDouble("t2vol", .5).toFloat(), j.optLong("t2off"),
+                keys(j.optJSONArray("ckeys")), keys(j.optJSONArray("skeys")),
+                List(clips?.length() ?: 0) { i -> clips!!.getJSONArray(i).let { Clip(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3)) } },
             )
             val tier = EditorTier.values().firstOrNull { it.name == j.optString("tier") } ?: EditorTier.SIMPLE
-            return EditorProject(j.optString("uri"), tier, state)
+            return EditorProject(j.optString("uri"), tier, state, j.optString("profile", "standard"))
         }
     }
 }

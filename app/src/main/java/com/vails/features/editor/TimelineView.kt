@@ -45,10 +45,15 @@ class TimelineView(
         val to = if (session.isTimed) session.endMs else length
         if (session.source != null) bar(canvas, 1, from, to, Color.rgb(70, 140, 220))
         if (session.isTimed) bar(canvas, 2, from, to, Color.rgb(70, 170, 130))
+        var start = to
+        st.clips.forEachIndexed { i, c ->
+            bar(canvas, 1, start, start + c.lengthMs, if (i % 2 == 0) Color.rgb(110, 175, 240) else Color.rgb(50, 110, 180))
+            start += c.lengthMs
+        }
         if (st.track2.isNotEmpty()) bar(canvas, 2, st.track2OffsetMs, length, Color.argb(190, 220, 150, 60))
         if (st.overlay.isNotEmpty()) bar(canvas, 3, 0, length, Color.rgb(160, 110, 210))
         paint.color = Color.WHITE
-        st.exposureKeys.forEach { key ->
+        (st.exposureKeys + st.contrastKeys + st.saturationKeys).forEach { key ->
             val cx = x(key.timeMs); val cy = lane * 1.5f; val r = 6 * d
             canvas.drawPath(Path().apply { moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close() }, paint)
         }

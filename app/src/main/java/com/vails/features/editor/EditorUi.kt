@@ -16,6 +16,9 @@ interface EditorHost {
     var simpleTab: Int
     var slot: Int
     var selectedKey: Long?
+    var keyParam: KeyParam
+    var selectedClip: Int
+    val filters: FilterStrip
     fun edit(next: EditState)
     fun preview(draft: EditState)
     fun rebuild()
@@ -28,7 +31,7 @@ interface EditorHost {
     fun say(text: String)
 }
 
-object Pick { const val MEDIA = 7301; const val LUT = 7302; const val OVERLAY = 7303; const val TRACK2 = 7304 }
+object Pick { const val MEDIA = 7301; const val LUT = 7302; const val OVERLAY = 7303; const val TRACK2 = 7304; const val CLIP = 7305 }
 
 class Chip(val label: String, val selected: Boolean = false, val action: () -> Unit)
 
@@ -67,6 +70,43 @@ class EditorUi(val context: Context, private val panel: LinearLayout) {
 
     fun chips(vararg items: Chip) = chips(items.toList())
 
+    fun add(v: View) = panel.addView(v, LinearLayout.LayoutParams(-1, -2))
+
+    /** Slider satu baris (nama, geser, nilai); perilaku preview/commit sama dengan [slider]. */
+    fun compactSlider(label: String, min: Float, max: Float, value: Float, format: (Float) -> String,
+                      preview: (Float) -> Unit = {}, commit: (Float) -> Unit) {
+        val steps = 1000
+        fun at(p: Int) = min + (max - min) * p / steps
+        fun caption(value: String) = TextView(context).apply {
+            text = value
+            textSize = 12f
+            maxLines = 1
+            tag = "vt:text.muted"
+        }
+        val number = caption(format(value)).apply { gravity = Gravity.END }
+        val seek = SeekBar(context).apply {
+            this.max = steps
+            contentDescription = label
+            progress = if (max > min) ((value - min) / (max - min) * steps).toInt().coerceIn(0, steps) else 0
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) {
+                    if (!user) return
+                    number.text = format(at(p))
+                    preview(at(p))
+                }
+                override fun onStartTrackingTouch(b: SeekBar) {}
+                override fun onStopTrackingTouch(b: SeekBar) = commit(at(b.progress))
+            })
+        }
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(caption(label), LinearLayout.LayoutParams(dp(64), -2))
+            addView(seek, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(number, LinearLayout.LayoutParams(dp(56), -2))
+        }
+        panel.addView(row, LinearLayout.LayoutParams(-1, dp(40)))
+    }
+
     fun view(v: View, heightDp: Int) = panel.addView(v, LinearLayout.LayoutParams(-1, dp(heightDp)))
 
     /** [preview] saat digeser, [commit] saat dilepas: satu gerakan = satu langkah undo. */
@@ -96,8 +136,8 @@ class EditorUi(val context: Context, private val panel: LinearLayout) {
         if (!session.isTimed) return
         val length = session.durationMs.toFloat()
         val clock = { v: Float -> TimeFormat.clock(v.toLong()) }
-        slider("Awal", 0f, length, session.engine.state.inMs.toFloat(), clock) { host.edit(session.engine.state.copy(inMs = it.toLong())) }
-        slider("Akhir", 0f, length, session.endMs.toFloat(), clock) { host.edit(session.engine.state.copy(outMs = it.toLong())) }
+        compactSlider("Awal", 0f, length, session.engine.state.inMs.toFloat(), clock) { host.edit(session.engine.state.withIn(it.toLong(), session.durationMs)) }
+        compactSlider("Akhir", 0f, length, session.endMs.toFloat(), clock) { host.edit(session.engine.state.withOut(it.toLong(), session.durationMs)) }
         chips(Chip("Putar rentang") { host.play() }, Chip("Jeda") { host.pause() })
     }
 }

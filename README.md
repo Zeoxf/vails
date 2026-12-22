@@ -14,6 +14,24 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.15 (versionCode 68)
+- Editor: dock bawah baru (Buka Media, Undo, Redo, Reset; tab Filter, Adjust, Efek, Trim, plus Timeline/Studio bila terbuka).
+- Editor: thumbnail filter, slider satu baris (Terang, Kontras, Saturasi, Awal, Akhir), kanvas lebih besar dengan penanda sudut.
+- Editor: jam preview `00:00 / 00:00`; tab alat ikut tersimpan saat layar dibuat ulang.
+- Belum dikompilasi dengan Gradle, tes belum dijalankan, belum diuji di perangkat.
+
+### 1.4.12 (versionCode 65)
+- Editor Studio: Blend/Mask kini ikut ter-render di video (overlay sebingkai) dan tampil di preview; tanpa Blend/Mask tetap sisipan pojok.
+- Perbaikan: Multiply pada foto tidak lagi menggelapkan/melubangi area yang di-mask.
+- Profil ekspor ikut tersimpan di proyek dan bertahan saat layar dibuat ulang.
+- Belum: Campur → WAV belum menyertakan klip sambungan; render video belum mendukung mode Split.
+- Belum dikompilasi dengan Gradle dan belum diuji di perangkat.
+
+### 1.4.11 (versionCode 64)
+- Editor Timeline: sambung hingga 6 klip video (trim & urutan per klip), keyframe kontras dan saturasi.
+- Paket `EDITOR_PRESET` bisa membawa `exportProfiles`.
+- "Campur → WAV" di Timeline hanya muncul bila Studio terbuka.
+
 ### 1.4.10 (versionCode 63)
 - Editor: UI dipisah per tier (Simple/Timeline/Studio) di atas satu engine; profil ekspor, meter audio, track timeline.
 - Editor: ekspor video yang diedit kini di-render, bukan hanya dipotong; preview diam menampilkan warna/crop.

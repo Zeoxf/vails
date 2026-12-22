@@ -6,6 +6,14 @@ import java.util.UUID
 
 data class Keyframe(val timeMs: Long, val value: Float, val ease: Boolean = false)
 
+/** Klip video sambungan setelah media utama. */
+data class Clip(val uri: String, val durationMs: Long, val inMs: Long = 0, val outMs: Long = durationMs) {
+    val lengthMs get() = (outMs - inMs).coerceAtLeast(0)
+}
+
+/** Parameter yang bisa dianimasikan; [base] = nilai netral (tengah kurva). */
+enum class KeyParam(val label: String, val base: Float) { EXPOSURE("Exposure", 0f), CONTRAST("Kontras", 1f), SATURATION("Saturasi", 1f) }
+
 data class EditState(
     val exposure: Float = 0f,
     val contrast: Float = 1f,
@@ -26,11 +34,28 @@ data class EditState(
     val track2: String = "",
     val track2Volume: Float = .5f,
     val track2OffsetMs: Long = 0,
+    val contrastKeys: List<Keyframe> = emptyList(),
+    val saturationKeys: List<Keyframe> = emptyList(),
+    val clips: List<Clip> = emptyList(),
 ) {
+    fun keys(p: KeyParam) = when (p) { KeyParam.EXPOSURE -> exposureKeys; KeyParam.CONTRAST -> contrastKeys; KeyParam.SATURATION -> saturationKeys }
+
+    fun withKeys(p: KeyParam, list: List<Keyframe>) = list.sortedBy { it.timeMs }.let {
+        when (p) { KeyParam.EXPOSURE -> copy(exposureKeys = it); KeyParam.CONTRAST -> copy(contrastKeys = it); KeyParam.SATURATION -> copy(saturationKeys = it) }
+    }
+
+    fun valueAt(p: KeyParam, t: Long) = interpolate(keys(p), t, when (p) {
+        KeyParam.EXPOSURE -> exposure; KeyParam.CONTRAST -> contrast; KeyParam.SATURATION -> saturation
+    })
+
     /** Ada perubahan yang hanya bisa diwujudkan dengan re-encode video. */
     val needsRender get() = exposure != 0f || contrast != 1f || saturation != 1f || filter != "none" || vignette ||
         crop != "none" || grade != "none" || lut.isNotEmpty() || overlay.isNotEmpty() || rotation != 0 ||
-        exposureKeys.isNotEmpty() || track2.isNotEmpty()
+        exposureKeys.isNotEmpty() || track2.isNotEmpty() ||
+        contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() || clips.isNotEmpty()
+
+    /** Blend/Mask dipakai: overlay menutupi seluruh bingkai; selain itu video memakai sisipan pojok. */
+    val overlayFullFrame get() = overlay.isNotEmpty() && (blend != "normal" || mask != "none")
 
     /** Ukuran crop tengah untuk rasio "l:t"; "none" = utuh. */
     fun cropSize(w: Int, h: Int): Pair<Int, Int> {
@@ -39,11 +64,30 @@ data class EditState(
         return if (w.toLong() * p[1] > h.toLong() * p[0]) maxOf(1, h * p[0] / p[1]) to h else w to maxOf(1, w * p[1] / p[0])
     }
 
+    /** Trim tidak pernah terbalik; rentang minimal 100 ms. */
+    fun withIn(ms: Long, durationMs: Long): EditState {
+        val end = if (outMs > 0) outMs else durationMs
+        return copy(inMs = ms.coerceIn(0L, maxOf(0L, end - 100)))
+    }
+
+    fun withOut(ms: Long, durationMs: Long) =
+        copy(outMs = ms.coerceIn(minOf(inMs + 100, durationMs), durationMs))
+
+    /** Jalur tombol ekspor utama; editan tidak boleh hilang diam-diam. */
+    fun exportPlan(timed: Boolean, hasVideo: Boolean, customProfile: Boolean) = when {
+        !timed -> ExportPlan.PHOTO
+        hasVideo && (needsRender || customProfile) -> ExportPlan.RENDER_VIDEO
+        !hasVideo && track2.isNotEmpty() -> ExportPlan.MIX_AUDIO
+        else -> ExportPlan.TRIM
+    }
+
+    fun exposureAt(t: Long) = interpolate(exposureKeys, t, exposure)
+
     /** Interpolasi keyframe; ease = smoothstep menuju keyframe berikutnya. */
-    fun exposureAt(t: Long): Float {
-        val a = exposureKeys.lastOrNull { it.timeMs <= t }
-        val b = exposureKeys.firstOrNull { it.timeMs > t }
-        if (a == null) return b?.value ?: exposure
+    private fun interpolate(keys: List<Keyframe>, t: Long, fallback: Float): Float {
+        val a = keys.lastOrNull { it.timeMs <= t }
+        val b = keys.firstOrNull { it.timeMs > t }
+        if (a == null) return b?.value ?: fallback
         if (b == null) return a.value
         var f = (t - a.timeMs).toFloat() / (b.timeMs - a.timeMs)
         if (a.ease) f = f * f * (3 - 2 * f)
@@ -52,7 +96,8 @@ data class EditState(
 
     /** Matriks warna 4x5 (format android.graphics.ColorMatrix). */
     fun matrix(t: Long = 0): FloatArray {
-        val s = if (filter == "mono") 0f else saturation
+        val contrast = valueAt(KeyParam.CONTRAST, t)
+        val s = if (filter == "mono") 0f else valueAt(KeyParam.SATURATION, t)
         val (r, b) = when (grade) { "warm" -> 1.1f to 0.9f; "cool" -> 0.9f to 1.1f; else -> 1f to 1f }
         val gain = floatArrayOf(r, 1f, b)
         val lum = floatArrayOf(0.213f, 0.715f, 0.072f)
@@ -79,6 +124,8 @@ data class EditState(
         return m
     }
 }
+
+enum class ExportPlan { PHOTO, RENDER_VIDEO, MIX_AUDIO, TRIM }
 
 /** Logika bersama semua tier: state, undo/redo, commit. Tidak bergantung pada View. */
 class EditorEngine(initial: EditState = EditState()) {
@@ -115,6 +162,13 @@ class EditorEngine(initial: EditState = EditState()) {
     }
 
     fun reset(s: EditState = EditState()) { undo.clear(); redo.clear(); state = s }
+
+    /** Muat proyek secara atomik: media gagal dibaca = state dan riwayat tidak berubah. */
+    fun restore(next: EditState, load: () -> Boolean): Boolean {
+        if (!load()) return false
+        reset(next)
+        return true
+    }
 
     // removeLastOrNull() stdlib bentrok dengan API 35; pakai indeks.
     private fun ArrayList<EditState>.removeLastOrNull2() = if (isEmpty()) null else removeAt(size - 1)

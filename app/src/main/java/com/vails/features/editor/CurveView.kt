@@ -12,6 +12,7 @@ class CurveView(
     private val keys: () -> List<Keyframe>,
     private val lengthMs: Long,
     private val commit: (List<Keyframe>) -> Unit,
+    private val center: Float = 0f,
 ) : View(context) {
     var selected: Long? = null
     var onSelect: (Long?) -> Unit = {}
@@ -19,7 +20,7 @@ class CurveView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 140, 220); strokeWidth = 4f }
 
     private fun x(t: Long) = t.toFloat() / lengthMs * width
-    private fun y(v: Float) = (.5f - v) * height
+    private fun y(v: Float) = (.5f - (v - center)) * height
 
     override fun onDraw(canvas: Canvas) {
         val list = draft ?: keys()
@@ -36,7 +37,7 @@ class CurveView(
         if (width == 0 || height == 0) return false
         parent.requestDisallowInterceptTouchEvent(true)
         val time = (e.x / width * lengthMs).toLong().coerceIn(0, lengthMs)
-        val value = (.5f - e.y / height).coerceIn(-.5f, .5f)
+        val value = center + (.5f - e.y / height).coerceIn(-.5f, .5f)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val near = keys().minByOrNull { abs(x(it.timeMs) - e.x) }?.takeIf { abs(x(it.timeMs) - e.x) < 40 }

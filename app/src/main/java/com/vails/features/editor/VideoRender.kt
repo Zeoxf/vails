@@ -1,6 +1,7 @@
 package com.vails.features.editor
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.vails.contract.*
@@ -8,21 +9,24 @@ import org.json.JSONArray
 import java.io.File
 import java.util.Locale
 
-/** Render video: warna, LUT, crop, putar, overlay (pojok kanan bawah) dan musik. */
+/** Render video: warna, LUT, crop, putar, overlay (sisipan pojok, atau sebingkai bila Blend/Mask) dan musik. */
 object VideoRender {
     private fun n(v: Number) = String.format(Locale.US, "%.3f", v.toDouble())
 
     private const val MAX_SEGMENTS = 120
 
-    /** Kurva exposure sebagai potongan konstan (waktu relatif terhadap awal trim): [mulai, akhir, nilai]. */
-    fun exposureSegments(state: EditState, lengthMs: Long): List<Triple<Long, Long, Float>> {
+    /** Berkas klip sambungan yang sudah disalin lokal. */
+    data class ClipInput(val path: String, val inMs: Long, val outMs: Long, val hasAudio: Boolean)
+
+    /** Nilai [sample] sebagai potongan konstan (waktu keluaran): [mulai, akhir, nilai]. */
+    private fun <T> segments(lengthMs: Long, sample: (Long, Float) -> T): List<Triple<Long, Long, T>> {
         var quantum = .01f
         while (true) {
-            val out = ArrayList<Triple<Long, Long, Float>>()
+            val out = ArrayList<Triple<Long, Long, T>>()
             var t = 0L
             while (t < lengthMs) {
                 val end = minOf(t + 100, lengthMs)
-                val v = Math.round(state.exposureAt(state.inMs + (t + end) / 2) / quantum) * quantum
+                val v = sample((t + end) / 2, quantum)
                 val last = out.lastOrNull()
                 if (last != null && last.third == v) out[out.size - 1] = Triple(last.first, end, v) else out.add(Triple(t, end, v))
                 t = end
@@ -30,6 +34,16 @@ object VideoRender {
             if (out.size <= MAX_SEGMENTS) return out
             quantum *= 2
         }
+    }
+
+    private fun quantize(v: Float, q: Float) = Math.round(v / q) * q
+
+    fun exposureSegments(state: EditState, lengthMs: Long) =
+        segments(lengthMs) { t, q -> quantize(state.exposureAt(state.inMs + t), q) }
+
+    private fun mixer(m: FloatArray): String {
+        val names = listOf("r", "g", "b")
+        return "colorchannelmixer=" + (0..8).joinToString(":") { names[it / 3] + names[it % 3] + "=" + n(m[it / 3 * 5 + it % 3].coerceIn(-2f, 2f)) }
     }
 
     private fun offsets(m: FloatArray) =
@@ -48,16 +62,30 @@ object VideoRender {
         val ratio = state.crop.split(":").mapNotNull { it.toIntOrNull() }
         if (ratio.size == 2) out.add("crop='min(iw,ih*${ratio[0]}/${ratio[1]})':'min(ih,iw*${ratio[1]}/${ratio[0]})'")
         out.add("format=rgb24")
-        val names = listOf("r", "g", "b")
-        out.add("colorchannelmixer=" + (0..8).joinToString(":") { names[it / 3] + names[it % 3] + "=" + n(m[it / 3 * 5 + it % 3].coerceIn(-2f, 2f)) })
-        if (state.exposureKeys.isEmpty() || lengthMs <= 0) out.add(offsets(m))
-        else {
-            // Satu lutrgb per potongan, diaktifkan lewat timeline FFmpeg.
-            val parts = exposureSegments(state, lengthMs)
-            parts.forEachIndexed { i, (from, to, value) ->
-                val flat = base.copy(exposureKeys = emptyList(), exposure = value)
-                val until = if (i == parts.lastIndex) "" else "*lt(t,${n(to / 1000.0)})"
-                out.add(offsets(flat.matrix()) + ":enable='gte(t,${n(from / 1000.0)})$until'")
+        fun window(i: Int, size: Int, from: Long, to: Long) =
+            ":enable='gte(t,${n(from / 1000.0)})" + (if (i == size - 1) "" else "*lt(t,${n(to / 1000.0)})") + "'"
+        val colorKeys = state.contrastKeys.isNotEmpty() || state.saturationKeys.isNotEmpty()
+        if (lengthMs > 0 && colorKeys) {
+            // Kontras/saturasi mengubah matriks, jadi mixer ikut dipotong per waktu.
+            val parts = segments(lengthMs) { t, q ->
+                KeyParam.values().map { quantize(state.valueAt(it, state.inMs + t), q) }
+            }
+            parts.forEachIndexed { i, (from, to, v) ->
+                val flat = base.copy(exposureKeys = emptyList(), contrastKeys = emptyList(), saturationKeys = emptyList(),
+                    exposure = v[0], contrast = v[1], saturation = v[2]).matrix()
+                out.add(mixer(flat) + window(i, parts.size, from, to))
+                out.add(offsets(flat) + window(i, parts.size, from, to))
+            }
+        } else {
+            out.add(mixer(m))
+            if (state.exposureKeys.isEmpty() || lengthMs <= 0) out.add(offsets(m))
+            else {
+                // Satu lutrgb per potongan, diaktifkan lewat timeline FFmpeg.
+                val parts = exposureSegments(state, lengthMs)
+                parts.forEachIndexed { i, (from, to, value) ->
+                    val flat = base.copy(exposureKeys = emptyList(), exposure = value)
+                    out.add(offsets(flat.matrix()) + window(i, parts.size, from, to))
+                }
             }
         }
         if (state.filter == "invert") out.add("negate")
@@ -68,30 +96,90 @@ object VideoRender {
         return out.joinToString(",")
     }
 
+    /** Perkiraan ukuran bingkai hasil; dipakai agar mask lingkaran tidak gepeng. */
+    fun frameSize(state: EditState, size: Pair<Int, Int>, maxHeight: Int): Pair<Int, Int> {
+        val turned = state.rotation % 180 != 0
+        var (w, h) = state.cropSize(if (turned) size.second else size.first, if (turned) size.first else size.second)
+        if (maxHeight in 1 until h) {
+            w = (w.toLong() * maxHeight / h).toInt()
+            h = maxHeight
+        }
+        return maxOf(2, w / 2 * 2) to maxOf(2, h / 2 * 2)
+    }
+
     fun args(state: EditState, input: String, output: String, overlay: String?, music: String?,
              lut: String?, hasAudio: Boolean, durationMs: Long,
-             profile: ExportProfile = ExportProfiles.DEFAULT): List<String> {
+             profile: ExportProfile = ExportProfiles.DEFAULT,
+             clips: List<ClipInput> = emptyList(), size: Pair<Int, Int> = 1280 to 720): List<String> {
         val end = if (state.outMs > 0) state.outMs else durationMs
         require(end > state.inMs) { "rentang trim kosong" }
         val a = mutableListOf("-y", "-ss", n(state.inMs / 1000.0), "-t", n((end - state.inMs) / 1000.0), "-i", input)
-        var graph = "[0:v]" + videoFilter(state, lut, profile.videoHeight, end - state.inMs)
         var next = 1
-        graph += if (overlay != null) {
+        var join = ""
+        var videoIn = "[0:v]"
+        var baseAudio = if (hasAudio) "[0:a]" else null
+        var total = end - state.inMs
+        if (clips.isNotEmpty()) {
+            // Samakan ukuran, fps, dan format audio agar concat menerima semua klip.
+            val (w, h) = size.first / 2 * 2 to size.second / 2 * 2
+            val segments = listOf(ClipInput(input, state.inMs, end, hasAudio)) + clips
+            val pads = StringBuilder()
+            segments.forEachIndexed { i, c ->
+                if (i > 0) a.addAll(listOf("-ss", n(c.inMs / 1000.0), "-t", n((c.outMs - c.inMs) / 1000.0), "-i", c.path))
+                join += "[$i:v]scale=$w:$h:force_original_aspect_ratio=decrease,pad=$w:$h:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v$i];"
+                join += if (c.hasAudio) "[$i:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a$i];"
+                else "anullsrc=r=44100:cl=stereo,atrim=duration=${n((c.outMs - c.inMs) / 1000.0)},aformat=sample_fmts=fltp[a$i];"
+                pads.append("[v$i][a$i]")
+            }
+            join += "${pads}concat=n=${segments.size}:v=1:a=1[cv][ca];"
+            videoIn = "[cv]"
+            baseAudio = "[ca]"
+            next = segments.size
+            total += clips.sumOf { it.outMs - it.inMs }
+        }
+        var graph = join + videoIn + videoFilter(state, lut, profile.videoHeight, total)
+        graph += if (overlay != null && state.overlayFullFrame) {
+            a.addAll(listOf("-i", overlay))
+            // scale2ref menjamin ukuran lapisan persis sama dengan dasar (syarat filter blend).
+            "[base];[${next++}:v][base]scale2ref=w=iw:h=ih[top][ref];" + when (state.blend) {
+                "multiply", "screen" -> "[ref]format=gbrp[bg];[top]format=gbrp[fg];[bg][fg]blend=all_mode=${state.blend}[v]"
+                else -> "[ref][top]overlay=0:0[v]"
+            }
+        } else if (overlay != null) {
             a.addAll(listOf("-i", overlay))
             "[base];[${next++}:v]scale=360:-2,format=rgba,colorchannelmixer=aa=${n(state.opacity)}[top];[base][top]overlay=W-w-16:H-h-16[v]"
         } else "[v]"
-        var audio = if (hasAudio) "0:a" else null
+        // Keluaran filter dipetakan dengan label; stream masukan tanpa kurung.
+        var audio = if (clips.isNotEmpty()) "[ca]" else if (hasAudio) "0:a" else null
         if (music != null) {
             a.addAll(listOf("-i", music))
             val delay = (state.track2OffsetMs - state.inMs).coerceAtLeast(0)
             val chain = ";[$next:a]volume=${n(state.track2Volume)},adelay=delays=$delay:all=1"
-            graph += if (hasAudio) "$chain[m];[0:a][m]amix=inputs=2:duration=first[a]" else "$chain,apad[a]"
+            graph += if (baseAudio != null) "$chain[m];$baseAudio[m]amix=inputs=2:duration=first[a]" else "$chain,apad[a]"
             audio = "[a]"
         }
         a.addAll(listOf("-filter_complex", graph, "-map", "[v]"))
         audio?.let { a.addAll(listOf("-map", it, "-c:a", "aac", "-b:a", "128k")) }
         a.addAll(listOf("-c:v", "h264_mediacodec", "-b:v", profile.videoBitrate, "-pix_fmt", "yuv420p", "-shortest", "-movflags", "+faststart", output))
         return a
+    }
+
+    private class Info(val video: Boolean, val audio: Boolean, val size: Pair<Int, Int>)
+
+    private fun probe(context: Context, uri: Uri): Info {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(context, uri)
+            fun int(key: Int) = r.extractMetadata(key)?.toIntOrNull() ?: 0
+            val w = int(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            val h = int(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            val turned = int(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
+            Info(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null,
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null,
+                if (w <= 0 || h <= 0) 1280 to 720 else if (turned) h to w else w to h)
+        } finally {
+            r.release()
+        }
     }
 
     /** Sinkron; panggil di luar main thread. */
@@ -102,18 +190,22 @@ object VideoRender {
             fun local(source: String, name: String) = if (source.isEmpty()) null else File(dir, name).also { file ->
                 context.contentResolver.openInputStream(Uri.parse(source))!!.use { i -> file.outputStream().use { i.copyTo(it) } }
             }.absolutePath
-            val retriever = MediaMetadataRetriever()
-            val (video, audio) = try {
-                retriever.setDataSource(context, uri)
-                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null) to
-                    (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null)
-            } finally {
-                retriever.release()
+            val main = probe(context, uri)
+            require(main.video) { "media ini bukan video" }
+            val clips = state.clips.mapIndexed { i, c ->
+                val info = probe(context, Uri.parse(c.uri))
+                ClipInput(local(c.uri, "clip$i")!!, c.inMs, c.outMs, info.audio)
             }
-            require(video) { "media ini bukan video" }
             val out = File(dir, "out.mp4")
-            val args = args(state, local(uri.toString(), "in")!!, out.absolutePath, local(state.overlay, "top"),
-                local(state.track2, "music"), local(state.lut, "look.cube"), audio, durationMs, profile)
+            // Mode sebingkai: opasitas & mask dibakar ke PNG oleh kode yang sama dengan preview foto.
+            val top = if (!state.overlayFullFrame) local(state.overlay, "top") else {
+                val source = checkNotNull(PhotoRenderer(context).overlay(state.overlay)) { "overlay tidak bisa dibuka" }
+                val (w, h) = frameSize(state, main.size, profile.videoHeight)
+                val layer = OverlayLayer.build(source, w, h, state.blend, state.mask, state.opacity)
+                File(dir, "top.png").also { f -> f.outputStream().use { check(layer.compress(Bitmap.CompressFormat.PNG, 100, it)) } }.absolutePath
+            }
+            val args = args(state, local(uri.toString(), "in")!!, out.absolutePath, top,
+                local(state.track2, "music"), local(state.lut, "look.cube"), main.audio, durationMs, profile, clips, main.size)
             val result = ModuleRouter(context).route(ModuleId.CONVERTER,
                 ModulePayload(ModuleActions.EDITOR_RENDER, params = mapOf("args" to JSONArray(args).toString())))
             if (result !is ModuleResult.Success) error((result as? ModuleResult.Failure)?.reason ?: "Modul Converter tidak tersedia")

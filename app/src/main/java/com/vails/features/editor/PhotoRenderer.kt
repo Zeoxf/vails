@@ -58,28 +58,14 @@ class PhotoRenderer(private val context: Context) {
     }
 
     private fun drawOverlay(out: Bitmap, top: Bitmap, node: RenderNode.Overlay) {
-        val c = Canvas(out)
-        val w = out.width.toFloat(); val h = out.height.toFloat()
-        val area = RectF(0f, 0f, w, h)
-        val layer = c.saveLayer(area, Paint().apply {
-            alpha = (node.opacity * 255).toInt()
+        val layer = OverlayLayer.build(top, out.width, out.height, node.blend, node.mask, node.opacity)
+        Canvas(out).drawBitmap(layer, 0f, 0f, Paint().apply {
             xfermode = when (node.blend) {
                 "multiply" -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)
                 "screen" -> PorterDuffXfermode(PorterDuff.Mode.SCREEN)
                 else -> null
             }
         })
-        c.drawBitmap(top, null, area, Paint(Paint.FILTER_BITMAP_FLAG))
-        val mask = when (node.mask) {
-            "circle" -> RadialGradient(w / 2f, h / 2f, minOf(w, h) / 2f, intArrayOf(-1, -1, 0), floatArrayOf(0f, .7f, 1f), Shader.TileMode.CLAMP)
-            "left" -> LinearGradient(0f, 0f, w, 0f, -1, 0, Shader.TileMode.CLAMP)
-            "top" -> LinearGradient(0f, 0f, 0f, h, -1, 0, Shader.TileMode.CLAMP)
-            else -> null
-        }
-        if (mask != null) c.drawRect(area, Paint().apply {
-            shader = mask
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        })
-        c.restoreToCount(layer)
+        layer.recycle()
     }
 }

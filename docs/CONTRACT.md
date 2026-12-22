@@ -52,3 +52,6 @@ Resolusi id → aset memakai `ModuleRouter.defaultAssetResolver` (dipasang `Libr
 
 Lapisan `features/editor/`: `EditorEngine` (state, undo/redo, ekspor atomik) · `RenderGraph`/`PhotoRenderer` (preview = ekspor foto) ·
 `EditorSession` (media & pekerjaan latar) · `EditorStage` (host) · `SimplePanel`, `TimelinePanel`, `StudioPanel`.
+
+Profil ekspor dari paket (opsional, maks. 8):
+`"exportProfiles":[{"id":"reel","label":"Reel","format":"jpg","maxSide":1920,"quality":90,"videoMbps":8,"videoHeight":1920}]`

@@ -36,10 +36,36 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     val isTimed get() = durationMs > 0
     val endMs get() = engine.state.outMs.takeIf { it > 0 } ?: durationMs
     /** Panjang ruler; foto memakai 10 detik semu untuk keyframe. */
-    val lengthMs get() = if (durationMs > 0) durationMs else 10_000L
+    val lengthMs get() = if (durationMs > 0) durationMs + engine.state.clips.sumOf { it.lengthMs } else 10_000L
 
     /** Muat media tanpa menyentuh riwayat edit. @return false bila tidak terbaca. */
     fun load(uri: Uri): Boolean = (loadPhoto(uri) || loadTimed(uri)).also { if (it) { meter = null; frame = null } }
+
+    /** @return pesan penolakan, atau null bila klip tersambung. */
+    fun addClip(uri: Uri): String? {
+        val st = engine.state
+        if (!hasVideo) return "buka video utama dulu"
+        if (st.clips.size >= 6) return "maksimal 6 klip sambungan"
+        val ms = runCatching {
+            check(retrieve(uri) { it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) } != null)
+            MediaTrimmer.durationMs(context, uri)
+        }.getOrDefault(0L)
+        if (ms <= 0) return "klip bukan video yang bisa dibaca"
+        engine.apply(st.copy(clips = st.clips + Clip(uri.toString(), ms)))
+        return null
+    }
+
+    /** Posisi ruler → berkas & waktu di dalamnya (media utama, lalu klip sambungan). */
+    private fun locate(main: Uri, ms: Long): Pair<Uri, Long> {
+        val clips = engine.state.clips
+        var rest = ms - endMs
+        if (clips.isEmpty() || rest < 0) return main to ms
+        for (c in clips) {
+            if (rest < c.lengthMs) return Uri.parse(c.uri) to c.inMs + rest
+            rest -= c.lengthMs
+        }
+        return clips.last().let { Uri.parse(it.uri) to it.outMs }
+    }
 
     fun open(uri: Uri): Boolean = load(uri).also { if (it) { engine.reset(); timeMs = 0 } }
 
@@ -71,9 +97,10 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         wantedFrame = ms
         if (decoding) return
         decoding = true
+        val (file, at) = locate(uri, ms)
         Thread {
             val decoded = runCatching {
-                retrieve(uri) { it.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST) }
+                retrieve(file) { it.getFrameAtTime(at * 1000, MediaMetadataRetriever.OPTION_CLOSEST) }
             }.getOrNull()
             main.post {
                 decoding = false
@@ -84,14 +111,14 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         }.start()
     }
 
-    /** Preview frame video tidak menggambar overlay: posisinya di hasil render berbeda dari foto. */
+    /** Di video, overlay sisipan pojok tidak digambar di preview; mode Blend/Mask (sebingkai) digambar. */
     fun preview(draft: EditState = engine.state): Bitmap? = (bitmap ?: frame)?.let { b ->
         val k = minOf(1f, 720f / maxOf(b.width, b.height))
         val small = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
-        renderer.render(small, if (bitmap == null) draft.copy(overlay = "") else draft, timeMs)
+        renderer.render(small, if (bitmap == null && !draft.overlayFullFrame) draft.copy(overlay = "") else draft, timeMs)
     }
 
-    fun snapshot(tier: EditorTier) = EditorProject(source?.toString() ?: "", tier, engine.state)
+    fun snapshot(tier: EditorTier) = EditorProject(source?.toString() ?: "", tier, engine.state, profile.id)
 
     /** Satu pekerjaan berat sekaligus, di luar main thread. */
     private fun <T> job(running: String, failed: String, work: () -> T, done: (T) -> Unit) {
@@ -109,13 +136,16 @@ class EditorSession(private val context: Context, private val say: (String) -> U
 
     private fun sink(): AssetSink? = ModuleRouter.defaultAssetSink.also { if (it == null) say("pustaka belum siap") }
 
-    /** Video yang diedit atau berprofil khusus harus di-render; selain itu cukup dipotong. */
-    val exportRenders get() = hasVideo && (engine.state.needsRender || profile != ExportProfiles.DEFAULT)
+    val exportPlan get() = engine.state.exportPlan(isTimed, hasVideo, profile != ExportProfiles.DEFAULT)
 
     /** Tombol ekspor utama: tidak pernah membuang editan video secara diam-diam. */
     fun export() {
         val uri = source ?: return say("belum ada media")
-        if (exportRenders) return renderVideo()
+        when (exportPlan) {
+            ExportPlan.RENDER_VIDEO -> return renderVideo()
+            ExportPlan.MIX_AUDIO -> return master(0)
+            else -> Unit
+        }
         val sink = sink() ?: return
         val st = engine.state
         val cache = context.cacheDir

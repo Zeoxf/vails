@@ -1,40 +1,47 @@
 package com.vails.features.editor
 
+import com.vails.contract.EditorFeature
+import com.vails.contract.EditorProfile
 import com.vails.contract.TimeFormat
 
 /** Timeline: ruler/track, inspector keyframe & kurva, track audio, slot proyek. */
 object TimelinePanel {
-    fun build(ui: EditorUi, host: EditorHost) {
+    fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile) {
         val session = host.session
         val s = session.engine.state
         val timeline = TimelineView(ui.context, session, { host.scrub(it) }, { host.rebuild() })
         ui.view(timeline, 144)
 
         val now = session.timeMs
-        val selected = s.exposureKeys.firstOrNull { it.timeMs == host.selectedKey }
-        ui.text("Inspector · scrubber ${TimeFormat.clock(now)} · " +
-            (selected?.let { "titik ${TimeFormat.clock(it.timeMs)} = %+.2f (%s)".format(it.value, if (it.ease) "ease" else "linear") }
+        val param = host.keyParam
+        val list = s.keys(param)
+        val selected = list.firstOrNull { it.timeMs == host.selectedKey }
+        ui.chips(KeyParam.values().map { p -> Chip(p.label, p == param) { host.keyParam = p; host.selectedKey = null; host.rebuild() } })
+        ui.text("Inspector ${param.label} · scrubber ${TimeFormat.clock(now)} · " +
+            (selected?.let { "titik ${TimeFormat.clock(it.timeMs)} = %.2f (%s)".format(it.value, if (it.ease) "ease" else "linear") }
                 ?: "belum ada titik dipilih"), muted = false)
-        fun keys(next: List<Keyframe>) = host.edit(s.copy(exposureKeys = next.sortedBy { it.timeMs }))
-        ui.slider("Keyframe exposure di scrubber", -.5f, .5f, s.exposureAt(now), { "%+.2f".format(it) }) { v ->
+        fun keys(next: List<Keyframe>) = host.edit(s.withKeys(param, next))
+        ui.slider("${param.label} di scrubber", param.base - .5f, param.base + .5f, s.valueAt(param, now), { "%.2f".format(it) }) { v ->
             host.selectedKey = now
-            val ease = s.exposureKeys.firstOrNull { it.timeMs == now }?.ease ?: false
-            keys(s.exposureKeys.filter { it.timeMs != now } + Keyframe(now, v, ease))
+            val ease = list.firstOrNull { it.timeMs == now }?.ease ?: false
+            keys(list.filter { it.timeMs != now } + Keyframe(now, v, ease))
         }
-        val curve = CurveView(ui.context, { session.engine.state.exposureKeys }, session.lengthMs) { keys(it) }
+        val curve = CurveView(ui.context, { session.engine.state.keys(param) }, session.lengthMs, { keys(it) }, param.base)
         curve.selected = host.selectedKey
         curve.onSelect = { host.selectedKey = it }
         ui.view(curve, 140)
         fun setEase(ease: Boolean) {
             val t = selected?.timeMs ?: return host.say("ketuk titik pada kurva dulu")
-            keys(s.exposureKeys.map { if (it.timeMs == t) it.copy(ease = ease) else it })
+            keys(list.map { if (it.timeMs == t) it.copy(ease = ease) else it })
         }
         ui.chips(
             Chip("Linear", selected?.ease == false) { setEase(false) },
             Chip("Ease", selected?.ease == true) { setEase(true) },
-            Chip("Hapus titik") { selected?.let { k -> keys(s.exposureKeys - k) } },
+            Chip("Hapus titik") { selected?.let { k -> keys(list - k) } },
             Chip("Hapus semua") { keys(emptyList()) },
         )
+
+        if (session.hasVideo) clips(ui, host)
 
         ui.text("Layer & audio")
         ui.chips(
@@ -48,12 +55,38 @@ object TimelinePanel {
                 Chip("Lepas audio") { host.edit(s.copy(track2 = "")) },
             )
             ui.slider("Volume track 2", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
-            ui.chips(Chip("Campur → WAV") { session.master(0) }, Chip("Render video") { session.renderVideo() })
+            val wav = if (caps.has(EditorFeature.AUDIO_MASTER)) listOf(Chip("Campur → WAV") { session.master(0) }) else emptyList()
+            ui.chips(wav + Chip("Render video") { session.renderVideo() })
             ui.trim(host)
         }
 
         ui.text("Proyek")
         ui.chips((1..3).map { n -> Chip("Slot $n", n == host.slot) { host.slot = n; host.rebuild() } })
         ui.chips(Chip("Simpan proyek") { host.saveProject() }, Chip("Muat proyek") { host.loadProject() })
+    }
+
+    private fun clips(ui: EditorUi, host: EditorHost) {
+        val s = host.session.engine.state
+        val list = s.clips
+        val index = host.selectedClip.coerceIn(0, maxOf(0, list.size - 1))
+        ui.text("Klip sambungan (setelah video utama)")
+        ui.chips(list.mapIndexed { i, c ->
+            Chip("Klip ${i + 2} · ${TimeFormat.clock(c.lengthMs)}", i == index) { host.selectedClip = i; host.rebuild() }
+        } + Chip("+ Tambah klip") { host.pick(Pick.CLIP) })
+        val clip = list.getOrNull(index) ?: return
+        fun replace(next: Clip) = host.edit(s.copy(clips = list.toMutableList().also { it[index] = next }))
+        val length = clip.durationMs.toFloat()
+        val clock = { v: Float -> TimeFormat.clock(v.toLong()) }
+        ui.slider("Awal klip", 0f, length, clip.inMs.toFloat(), clock) { replace(clip.copy(inMs = it.toLong().coerceAtMost(clip.outMs - 100).coerceAtLeast(0))) }
+        ui.slider("Akhir klip", 0f, length, clip.outMs.toFloat(), clock) { replace(clip.copy(outMs = it.toLong().coerceAtLeast(clip.inMs + 100))) }
+        ui.chips(
+            Chip("Majukan") {
+                if (index > 0) {
+                    host.selectedClip = index - 1
+                    host.edit(s.copy(clips = list.toMutableList().also { it.add(index - 1, it.removeAt(index)) }))
+                }
+            },
+            Chip("Hapus klip") { host.edit(s.copy(clips = list.filterIndexed { i, _ -> i != index })) },
+        )
     }
 }
