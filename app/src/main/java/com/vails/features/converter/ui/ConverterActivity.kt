@@ -450,7 +450,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
         controls.removeAllViews()
-        if (!busy) controls.addView(action("Konversi Sekarang", true) { start() })
+        if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() })
         else {
             val paused = runner?.control?.isPaused == true
             controls.addView(action(if (paused) "Lanjut" else "Jeda", false) { runner?.control?.let { if (it.isPaused) it.resume() else it.pause() }; refresh() })
@@ -608,7 +608,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             }
     }
 
-    private fun start() {
+    private fun convert() {
         if (items.isEmpty()) { VailsToast.show(activity, "Pilih berkas dulu", Severity.WARNING); return }
         val p = if (mode == ConversionMode.STUDIO) studio ?: run { studioSheet(); return } else withResize(withNormalize(withQuality(preset)))
         val targets = if (mode == ConversionMode.BATCH && selected.isNotEmpty()) items.filter { it.id in selected } else items.toList()
@@ -678,7 +678,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         items.clear(); selected.clear()
         uris.forEach { addItem(it, null) }
         preset = ConversionPreset.BUNDLE_ZIP; mode = ConversionMode.QUICK
-        ui.postDelayed({ start() }, 300)
+        ui.postDelayed({ convert() }, 300)
     }
 
     private fun share(good: List<ConversionResult.Success>) {

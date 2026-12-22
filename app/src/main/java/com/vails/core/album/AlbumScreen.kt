@@ -153,7 +153,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         worker.execute {
             val next = AlbumRepository.load(activity.applicationContext, redacted)
             activity.runOnUiThread {
-                if (activity.isDestroyed) return@activity.runOnUiThread
+                if (activity.isDestroyed) return@runOnUiThread
                 all = next
                 selected.retainAll(next.map { it.asset.id }.toSet())
                 render()
@@ -302,7 +302,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
                 }
             }
             activity.runOnUiThread {
-                if (activity.isDestroyed) return@activity.runOnUiThread
+                if (activity.isDestroyed) return@runOnUiThread
                 VailsToast.show(activity, "$ok dari ${items.size} bundle tersimpan di folder Export")
                 finishSelection()
             }
@@ -345,7 +345,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
 
     fun result(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri: Uri = data?.data ?: return
-        if (requestCode != REQ_RELINK || resultCode != RESULT_OK) return
+        if (requestCode != REQ_RELINK || resultCode != Activity.RESULT_OK) return
         val record = relinkId?.let { Library.index.record(it) } ?: return
         try {
             activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
