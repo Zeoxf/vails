@@ -36,6 +36,7 @@ import android.widget.TextView
 import com.vails.contract.ConversionInput
 import com.vails.contract.ConversionMode
 import com.vails.contract.ConversionPreset
+import com.vails.features.converter.PresetPacks
 import com.vails.contract.ConversionRequest
 import com.vails.contract.ConversionResult
 import com.vails.contract.ConverterParams
@@ -202,7 +203,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val ids = params?.getString(ConverterParams.ASSET_IDS)?.split(',').orEmpty()
         clipIn = params?.getString(ConverterParams.CLIP_IN_MS)?.toLongOrNull()
         clipOut = params?.getString(ConverterParams.CLIP_OUT_MS)?.toLongOrNull()
-        params?.getString(ConverterParams.PRESET_ID)?.let { id -> ConversionPreset.QUICK.firstOrNull { it.id == id }?.let { preset = it } }
+        params?.getString(ConverterParams.PRESET_ID)?.let { id -> (ConversionPreset.QUICK + PresetPacks.load(VailsFiles.packsDir(activity))).firstOrNull { it.id == id }?.let { preset = it } }
         val uris = ArrayList<Uri>()
         i.data?.let { uris += it }
         i.clipData?.let { c -> for (n in 0 until c.itemCount) c.getItemAt(n).uri?.let { uris += it } }
@@ -349,7 +350,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             else -> emptyList()
         }
         val manifest = t("bundle_md_json", "Bundle MD+JSON", "zip", "bundle" to "mdjson")
-        return media + ConversionPreset.BUNDLE_ZIP + manifest
+        val fromPacks = PresetPacks.load(VailsFiles.packsDir(activity)).filter { it.group == g }
+        return media + fromPacks + ConversionPreset.BUNDLE_ZIP + manifest
     }
 
     private fun needsFfmpeg(probe: ProbeResult, p: ConversionPreset) =

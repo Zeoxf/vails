@@ -11,8 +11,8 @@ android {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 34
-        versionCode = 57
-        versionName = "1.4.0"
+        versionCode = 58
+        versionName = "1.4.1"
     }
 
     buildTypes {
@@ -36,4 +36,7 @@ dependencies {
     implementation("com.arthenica:smart-exception-java:0.2.1")
     // Hanya untuk FileProvider. Tidak ada dependensi berat (FFmpegKit dll.) di tahap ini.
     implementation("androidx.core:core-ktx:1.13.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // org.json di android.jar hanya stub untuk unit test
 }

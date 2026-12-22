@@ -1,5 +1,6 @@
 package com.vails.core.downloader.engine
 
+import com.vails.contract.PackageSpec
 import com.vails.contract.SecurityUtils
 import com.vails.core.downloader.DownloadEntry
 import com.vails.core.downloader.DownloadLimits
@@ -56,7 +57,7 @@ class ManifestPackageStrategy(
                     expectedSha256 = pkg.sha256,
                     suggestedName = pkg.fileName ?: "${pkg.id}-${pkg.versionCode}.zip",
                     mimeHint = "application/zip",
-                    packageMeta = PackageMeta(pkg.id, pkg.versionCode),
+                    packageMeta = PackageMeta(pkg.id, pkg.versionCode, pkg.spec),
                 )
             )
             is HttpTransport.Result.Retry -> FetchOutcome.Retry(result.message, result.retryAfterMs)
@@ -65,7 +66,7 @@ class ManifestPackageStrategy(
         }
     }
 
-    data class Pkg(val id: String, val versionCode: Long, val url: String, val sha256: String, val fileName: String?)
+    data class Pkg(val id: String, val versionCode: Long, val url: String, val sha256: String, val fileName: String?, val spec: PackageSpec)
 
     sealed class Parsed {
         data class Ok(val pkg: Pkg) : Parsed()
@@ -100,12 +101,17 @@ class ManifestPackageStrategy(
             if (!PACKAGE_ID.matches(id)) return Parsed.Bad("id paket tidak valid")
             val vc = chosen.optLong("versionCode", 0L)
             if (vc < 1) return Parsed.Bad("versionCode harus >= 1")
-            val url = chosen.optString("url").trim()
+            val url = PackageSpec.download(chosen, "url")
             UrlRules.validate(url)?.let { return Parsed.Bad("url paket: $it") }
-            val sha = chosen.optString("sha256").trim()
+            val sha = PackageSpec.download(chosen, "sha256")
             if (!SecurityUtils.isValidSha256(sha)) return Parsed.Bad("sha256 paket wajib (64 hex)")
             val fileName = UrlRules.sanitizeName(chosen.optString("fileName", "").ifEmpty { null })
-            return Parsed.Ok(Pkg(id, vc, url, sha.lowercase(), fileName))
+            val spec = try {
+                PackageSpec.from(chosen)
+            } catch (e: IllegalArgumentException) {
+                return Parsed.Bad(e.message ?: "metadata paket tidak valid")
+            }
+            return Parsed.Ok(Pkg(id, vc, url, sha.lowercase(), fileName, spec))
         }
     }
 }

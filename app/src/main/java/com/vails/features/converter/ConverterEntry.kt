@@ -15,10 +15,12 @@ import android.os.Bundle
 import com.vails.contract.ModuleActions
 import com.vails.contract.ModuleEntry
 import com.vails.contract.ModuleId
+import com.vails.contract.ModuleParams
 import com.vails.contract.ModulePayload
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleStatus
 import com.vails.features.converter.ui.ConverterActivity
+import java.io.File
 
 /** Dimuat ModuleRouter lewat nama kelas (konstruktor tanpa argumen). */
 class ConverterEntry : ModuleEntry, StageProvider {
@@ -28,11 +30,24 @@ class ConverterEntry : ModuleEntry, StageProvider {
         return ConverterStage(activity, content)
     }
 
+    internal companion object {
+        /** Validasi preset paket; tanpa Context agar bisa diuji di JVM. */
+        fun importPreset(payload: ModulePayload): ModuleResult {
+            val dir = payload.params[ModuleParams.PACK_DIR] ?: return ModuleResult.Failure("packDir kosong")
+            return try {
+                ModuleResult.Success("${PresetPacks.parse(File(dir), "check").size} preset")
+            } catch (e: Exception) {
+                ModuleResult.Failure("presets.json tidak valid: ${e.message}")
+            }
+        }
+    }
+
     override val moduleId: ModuleId = ModuleId.CONVERTER
     override val status: ModuleStatus = ModuleStatus.AVAILABLE
-    override val capabilities: Set<String> = setOf(ModuleActions.OPEN, ModuleActions.CONVERT)
+    override val capabilities: Set<String> = setOf(ModuleActions.OPEN, ModuleActions.CONVERT, ModuleActions.IMPORT_PRESET)
 
     override fun execute(context: Context, payload: ModulePayload): ModuleResult {
+        if (payload.action == ModuleActions.IMPORT_PRESET) return importPreset(payload)
         val intent = Intent(context, ConverterActivity::class.java)
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (payload.inputUris.isNotEmpty()) {

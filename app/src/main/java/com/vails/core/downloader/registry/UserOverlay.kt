@@ -1,8 +1,10 @@
 package com.vails.core.downloader.registry
 
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /** Perubahan lokal atas satu provider (milik registry/bawaan). null = tidak diubah. */
 data class UserOverride(val endpoint: String? = null, val enabled: Boolean? = null, val apiKey: String? = null) {
@@ -35,16 +37,23 @@ class MemoryUserOverlayStore(private var value: UserOverlay = UserOverlay()) : U
 
 class FileUserOverlayStore(private val file: File) : UserOverlayStore {
     @Synchronized
-    override fun load(): UserOverlay = try {
-        if (!file.isFile) UserOverlay() else decode(JSONObject(file.readText()))
-    } catch (e: Exception) {
-        UserOverlay() // berkas rusak → mulai kosong (tidak crash)
-    }
+    override fun load(): UserOverlay = read().value
 
     @Synchronized
     override fun save(overlay: UserOverlay) {
-        FileRegistryCache.atomicWrite(file, encode(overlay).toString().toByteArray(Charsets.UTF_8))
+        if (!read().writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
+        write(overlay)
     }
+
+    private fun write(overlay: UserOverlay) =
+        FileRegistryCache.atomicWrite(file, encode(overlay).toString().toByteArray(Charsets.UTF_8))
+
+    private fun read(): SafeJsonFile.Loaded<UserOverlay> =
+        SafeJsonFile.load(file, { UserOverlay() }, ::write) { text ->
+            val o = JSONObject(text)
+            val v = decode(o)
+            SafeJsonFile.Parsed(v, v.added.size == (o.optJSONArray("added")?.length() ?: 0))
+        }
 
     private fun decode(o: JSONObject): UserOverlay {
         fun strings(key: String): List<String> =
@@ -172,6 +181,29 @@ class UserRegistryEditor(private val store: UserOverlayStore) {
         val o = store.load()
         store.save(o.copy(added = o.added + x, order = listOf(x.id) + o.order))
         return null
+    }
+
+    /**
+     * Pasang provider dari PROVIDER_BUNDLE: SELALU nonaktif dan di urutan alami (pengguna yang mengaktifkan).
+     * [previous] = id dari versi paket sebelumnya. null = berhasil.
+     */
+    @Synchronized
+    fun installBundle(list: List<ProviderDescriptor>, previous: Set<String>): String? {
+        val o = store.load()
+        val others = o.added.filterNot { it.id in previous }
+        list.firstOrNull { d -> others.any { it.id == d.id } }?.let { return "id provider \"${it.id}\" sudah dipakai" }
+        val added = list.map { it.copy(source = ProviderSource.USER, enabled = false, apiKey = "") }
+        // Pilihan aktif/nonaktif pengguna dipertahankan hanya bila endpoint tidak berubah.
+        val unchanged = added.filter { n -> o.added.any { it.id == n.id && it.endpoint == n.endpoint } }.map { it.id }.toSet()
+        val stale = (previous + added.map { it.id }) - unchanged
+        store.save(o.copy(added = others + added, overrides = o.overrides - stale, removed = o.removed - added.map { it.id }.toSet()))
+        return null
+    }
+
+    @Synchronized
+    fun removeBundle(ids: Set<String>) {
+        val o = store.load()
+        store.save(o.copy(added = o.added.filterNot { it.id in ids }, overrides = o.overrides - ids, order = o.order.filterNot { it in ids }))
     }
 
     @Synchronized

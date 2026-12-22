@@ -1,6 +1,7 @@
 package com.vails.core.pkg
 
 import com.vails.core.downloader.CancelToken
+import com.vails.core.downloader.DownloadEngine
 import com.vails.core.downloader.ProgressSink
 import com.vails.core.downloader.exec.HttpTransport
 import com.vails.core.downloader.exec.PartFile
@@ -20,11 +21,9 @@ import android.widget.EditText
 import android.widget.TextView
 import com.vails.contract.EngineFiles
 import com.vails.contract.ImportResult
-import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.ModuleRouter
-import com.vails.contract.PackageImporter
+import com.vails.contract.PackageSpec
 import com.vails.contract.SecurityUtils
-import com.vails.contract.VailsFiles
 import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Severity
 import com.vails.core.ui.Ui
@@ -309,8 +308,9 @@ class ImportScreen : Activity() {
                 if (r !is HttpTransport.Result.Ok) throw IOException("Gagal mengunduh indeks")
                 val array = org.json.JSONObject(file.readText()).getJSONArray("packages")
                 (0 until array.length()).mapNotNull { array.optJSONObject(it) }.filter {
-                    it.optString("id").isNotBlank() && it.optString("url").startsWith("https://") &&
-                        SecurityUtils.isValidSha256(it.optString("sha256")) && it.optLong("versionCode") > 0
+                    it.optString("id").isNotBlank() && PackageSpec.download(it, "url").startsWith("https://") &&
+                        SecurityUtils.isValidSha256(PackageSpec.download(it, "sha256")) && it.optLong("versionCode") > 0 &&
+                        runCatching { PackageSpec.from(it) }.isSuccess
                 }
             } finally {
                 PartFile(file).delete()
@@ -320,7 +320,7 @@ class ImportScreen : Activity() {
             if (entries.isEmpty()) list.addView(Ui.body(this, "Tidak ada entri valid"))
             entries.forEach { e ->
                 list.addView(Ui.button(this, "${e.optString("name").ifBlank { e.optString("id") }} · v${e.optLong("versionCode")}") {
-                    fromLink(e.optString("url"), e)
+                    fromLink(PackageSpec.download(e, "url"), e)
                 })
             }
         }
@@ -359,7 +359,8 @@ class ImportScreen : Activity() {
             entry?.let {
                 idInput.setText(it.optString("id"))
                 versionInput.setText(it.optLong("versionCode").toString())
-                shaInput.setText(it.optString("sha256"))
+                shaInput.setText(PackageSpec.download(it, "sha256"))
+                store.get(staged)?.let { m -> store.put(staged, m.copy(spec = PackageSpec.from(it).toJson().toString())) }
             }
         }
     }
@@ -406,10 +407,7 @@ class ImportScreen : Activity() {
         }
     }
 
-    private fun importer() = PackageImporter(
-        VailsFiles.packsDir(this),
-        JsonInstalledRegistry(File(filesDir, "installed_packages.json")),
-    )
+    private fun importer() = PackageImporters.create(this) { DownloadEngine.get(this).registryEditor }
 
     private fun importNow(sha: String, status: HashStatus) {
         val id = idInput.text.toString().trim()
@@ -420,7 +418,8 @@ class ImportScreen : Activity() {
         }
         if (!staged.isFile) return
         background("Memasang…", {
-            val r = importer().importZip(staged, id, version, sha)
+            val spec = store.get(staged)?.spec?.let { PackageSpec.from(org.json.JSONObject(it)) } ?: PackageSpec()
+            val r = importer().importZip(staged, id, version, sha, spec, selfHashed = status != HashStatus.VERIFIED)
             // Gagal = staging disimpan agar bisa dicoba lagi tanpa impor ulang.
             if (r is ImportResult.Success) store.discard(staged)
             r

@@ -5,6 +5,7 @@ import com.vails.contract.SecurityUtils
 import com.vails.contract.VailsThemeDefaults
 import com.vails.contract.VailsThemeSpec
 import java.io.File
+import java.io.IOException
 
 /** Satu tema yang tersedia. [dir] = folder pack (null untuk tema bawaan dari assets). */
 class ThemeEntry(
@@ -19,14 +20,24 @@ class ThemeEntry(
  * Tema bawaan "vails-midnight" SELALU ada: bila asset hilang/rusak, dibuat dari [VailsThemeDefaults].
  * Tema terpasang yang rusak dilewati (tidak pernah membuat aplikasi gagal start).
  */
-class ThemeRegistry(private val context: Context) {
+class ThemeRegistry internal constructor(
+    private val root: () -> File,
+    private val assetIds: () -> List<String>,
+    private val assetText: (String) -> String,
+) {
+    constructor(context: Context) : this(
+        { File(context.filesDir, "themes") },
+        { context.assets.list(ASSET_DIR)?.toList().orEmpty() },
+        { id -> context.assets.open("$ASSET_DIR/$id/${ThemePaths.THEME_FILE}").bufferedReader().use { it.readText() } },
+    )
+
 
     sealed class InstallResult {
         data class Ok(val entry: ThemeEntry) : InstallResult()
         data class Error(val reason: String) : InstallResult()
     }
 
-    val themesDir: File get() = File(context.filesDir, "themes")
+    val themesDir: File get() = root()
 
     fun scan(): List<ThemeEntry> {
         val builtin = builtinEntries()
@@ -70,8 +81,20 @@ class ThemeRegistry(private val context: Context) {
         return try {
             val dest = File(themesDir, spec.id)
             if (!SecurityUtils.isInside(themesDir, dest)) return InstallResult.Error("ID tema tidak aman")
-            if (dest.exists()) dest.deleteRecursively()
-            srcRoot.copyRecursively(dest, overwrite = true)
+            // Salin ke folder sementara dulu agar tema lama utuh bila penyalinan gagal.
+            val next = File(themesDir, ".next-${spec.id}").apply { deleteRecursively() }
+            val old = File(themesDir, ".old-${spec.id}").apply { deleteRecursively() }
+            try {
+                srcRoot.copyRecursively(next, overwrite = true)
+                if (dest.exists() && !dest.renameTo(old)) throw IOException("tema lama tidak bisa dipindahkan")
+                if (!next.renameTo(dest)) {
+                    old.renameTo(dest)
+                    throw IOException("tema baru tidak bisa dipindahkan")
+                }
+            } finally {
+                next.deleteRecursively()
+                old.deleteRecursively()
+            }
             InstallResult.Ok(ThemeEntry(spec, dest, false, warnings))
         } catch (e: Exception) {
             InstallResult.Error("Gagal memasang pack: ${e.message}")
@@ -92,10 +115,10 @@ class ThemeRegistry(private val context: Context) {
 
     private fun builtinEntries(): List<ThemeEntry> {
         val list = ArrayList<ThemeEntry>()
-        val ids = try { context.assets.list(ASSET_DIR)?.toList().orEmpty() } catch (e: Exception) { emptyList() }
+        val ids = try { assetIds() } catch (e: Exception) { emptyList() }
         for (id in ids.sorted()) {
             val text = try {
-                context.assets.open("$ASSET_DIR/$id/${ThemePaths.THEME_FILE}").bufferedReader().use { it.readText() }
+                assetText(id)
             } catch (e: Exception) {
                 continue
             }

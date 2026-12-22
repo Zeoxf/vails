@@ -4,9 +4,11 @@ import com.vails.contract.MediaAsset
 import com.vails.contract.MediaJson
 import com.vails.contract.MediaNote
 import com.vails.contract.MediaUrlKey
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Penyimpanan catatan: satu berkas JSON {"version":1,"notes":[...],"pins":[noteId,...]} dengan tulis atomik.
@@ -14,7 +16,11 @@ import java.io.File
  */
 class JsonNoteStore(private val file: File) {
 
-    private class State(val notes: LinkedHashMap<String, MediaNote>, val pins: LinkedHashSet<String>)
+    private class State(
+        val notes: LinkedHashMap<String, MediaNote>,
+        val pins: LinkedHashSet<String>,
+        var writable: Boolean = true,
+    )
 
     @Synchronized
     fun all(): List<MediaNote> = read().notes.values.sortedByDescending { it.updatedAt }
@@ -129,38 +135,31 @@ class JsonNoteStore(private val file: File) {
     // ---- IO ------------------------------------------------------------------------------
 
     private fun read(): State {
-        val notes = LinkedHashMap<String, MediaNote>()
-        val pins = LinkedHashSet<String>()
-        try {
-            if (file.exists()) {
-                val root = JSONObject(file.readText())
-                root.optJSONArray("notes")?.let { arr ->
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { MediaJson.noteFrom(it) }?.let { notes[it.noteId] = it }
-                    }
-                }
-                root.optJSONArray("pins")?.let { arr ->
-                    for (i in 0 until arr.length()) arr.optString(i).takeIf { it in notes }?.let { pins.add(it) }
-                }
+        val loaded = SafeJsonFile.load(file, { State(LinkedHashMap(), LinkedHashSet()) }, ::write) { text ->
+            val root = JSONObject(text)
+            val arr = root.getJSONArray("notes")
+            val notes = LinkedHashMap<String, MediaNote>()
+            val pins = LinkedHashSet<String>()
+            var complete = true
+            for (i in 0 until arr.length()) {
+                val note = try { arr.optJSONObject(i)?.let { MediaJson.noteFrom(it) } } catch (e: Exception) { null }
+                if (note == null) complete = false else notes[note.noteId] = note
             }
-        } catch (e: Exception) {
-            // Berkas rusak: mulai kosong (berkas lama tertimpa saat write berikutnya).
+            root.optJSONArray("pins")?.let { a ->
+                for (i in 0 until a.length()) a.optString(i).takeIf { it in notes }?.let { pins.add(it) }
+            }
+            SafeJsonFile.Parsed(State(notes, pins), complete)
         }
-        return State(notes, pins)
+        return loaded.value.also { it.writable = loaded.writable }
     }
 
     private fun write(s: State) {
+        if (!s.writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
         val root = JSONObject()
         root.put("version", 1)
         root.put("notes", JSONArray().also { a -> s.notes.values.forEach { a.put(MediaJson.toJson(it)) } })
         root.put("pins", JSONArray(s.pins.toList()))
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(root.toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(root.toString())
-            tmp.delete()
-        }
+        SafeJsonFile.writeAtomic(file, root.toString())
     }
 
     companion object {

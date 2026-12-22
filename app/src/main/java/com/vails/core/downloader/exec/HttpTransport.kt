@@ -3,6 +3,7 @@ package com.vails.core.downloader.exec
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.ProgressSink
 import com.vails.core.downloader.UrlRules
+import com.vails.core.downloader.registry.HostPolicy
 import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -25,6 +26,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
  */
 class HttpTransport(
     private val open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+    private val resolver: HostPolicy.Resolver = HostPolicy.SYSTEM,
     private val connectTimeoutMs: Int = 15_000,
     private val readTimeoutMs: Int = 30_000,
     private val progressIntervalMs: Long = 300L,
@@ -236,6 +238,7 @@ class HttpTransport(
         token: CancelToken,
     ): HttpResponse {
         UrlRules.validate(url)?.let { return HttpResponse.Fatal("URL tidak diizinkan: $it") }
+        hostError(url)?.let { return HttpResponse.Fatal("URL tidak diizinkan: $it") }
         var conn: HttpURLConnection? = null
         try {
             conn = open(URL(url))
@@ -290,8 +293,15 @@ class HttpTransport(
     private fun openFollowing(start: String, offset: Long, validator: String?, extraHeaders: Map<String, String> = emptyMap()): Opened {
         var current = start
         var hops = 0
+        var headers = extraHeaders
+        var origin: String? = null
         while (true) {
             UrlRules.validate(current)?.let { throw Abort(false, "URL tidak diizinkan: $it") }
+            hostError(current)?.let { throw Abort(false, "URL tidak diizinkan: $it") }
+            val here = originOf(current)
+            // Sekali pindah host, header kredensial dibuang permanen (allowlist, bukan denylist).
+            if (origin != null && origin != here) headers = headers.filterKeys { it.lowercase() in SAFE_CROSS_HOST }
+            origin = here
             val conn = open(URL(current))
             conn.instanceFollowRedirects = false
             conn.connectTimeout = connectTimeoutMs
@@ -299,7 +309,7 @@ class HttpTransport(
             conn.requestMethod = "GET"
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept-Encoding", "identity")
-            extraHeaders.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
             if (offset > 0) {
                 conn.setRequestProperty("Range", "bytes=$offset-")
                 if (validator != null) conn.setRequestProperty("If-Range", validator)
@@ -320,6 +330,14 @@ class HttpTransport(
             return Opened(conn, code, current)
         }
     }
+
+    /** Anti-SSRF: host literal lalu hasil DNS. */
+    private fun hostError(url: String): String? {
+        val host = try { URL(url).host } catch (e: java.net.MalformedURLException) { return "Format URL tidak valid" }
+        return HostPolicy.literalHostError(host) ?: HostPolicy.dnsError(host, resolver)
+    }
+
+    private fun originOf(url: String): String = URL(url).let { "${it.host.lowercase()}:${if (it.port < 0) it.defaultPort else it.port}" }
 
     private fun failureFor(code: Int, conn: HttpURLConnection): Abort {
         val retryAfter = conn.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
@@ -350,6 +368,7 @@ class HttpTransport(
         const val MAX_REDIRECTS = 5
         private const val MAX_RETRY_AFTER_MS = 5 * 60 * 1000L
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+        private val SAFE_CROSS_HOST = setOf("user-agent", "accept", "accept-language", "accept-encoding", "referer")
         private val RANGE = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$", RegexOption.IGNORE_CASE)
         private val DISP_STAR = Regex("filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)", RegexOption.IGNORE_CASE)
         private val DISP_PLAIN = Regex("filename\\s*=\\s*\"?([^\";]+)\"?", RegexOption.IGNORE_CASE)

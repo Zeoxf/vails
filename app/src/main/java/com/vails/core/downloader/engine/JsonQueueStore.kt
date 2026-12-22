@@ -1,5 +1,6 @@
 package com.vails.core.downloader.engine
 
+import com.vails.contract.SafeJsonFile
 import com.vails.contract.SecurityUtils
 import com.vails.core.downloader.DownloadDraft
 import com.vails.core.downloader.DownloadEntry
@@ -11,7 +12,6 @@ import com.vails.core.downloader.UrlRules
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -161,24 +161,26 @@ class JsonQueueStore(
 
     // ------------------------------------------------------------------ berkas
 
-    private fun items(): MutableList<DownloadEntry> = cache ?: load().also { cache = it }
+    private var writable = true
+
+    private fun items(): MutableList<DownloadEntry> = cache ?: load().also { if (writable) cache = it }
 
     private fun load(): MutableList<DownloadEntry> {
-        if (!file.exists()) return mutableListOf()
-        val result = mutableListOf<DownloadEntry>()
-        try {
-            val arr = JSONArray(file.readText())
+        val loaded = SafeJsonFile.load(file, { mutableListOf<DownloadEntry>() }, { writable = true; save(it) }) { text ->
+            val arr = JSONArray(text)
+            val result = mutableListOf<DownloadEntry>()
+            var complete = true
             for (i in 0 until arr.length()) {
                 try {
                     result.add(parse(arr.getJSONObject(i)))
                 } catch (e: Exception) {
-                    // lewati entri rusak
+                    complete = false
                 }
             }
-        } catch (e: Exception) {
-            return mutableListOf() // berkas rusak -> mulai kosong
+            SafeJsonFile.Parsed(result, complete)
         }
-        return result
+        writable = loaded.writable
+        return loaded.value
     }
 
     private fun parse(o: JSONObject): DownloadEntry {
@@ -240,21 +242,10 @@ class JsonQueueStore(
 
     @Throws(IOException::class)
     private fun save(items: List<DownloadEntry>) {
+        if (!writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
         val arr = JSONArray()
         items.forEach { arr.put(toJson(it)) }
-        val bytes = arr.toString().toByteArray(Charsets.UTF_8)
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(bytes)
-            out.flush()
-            out.fd.sync()
-        }
-        if (!tmp.renameTo(file)) {
-            // Beberapa filesystem menolak rename menimpa; hapus lalu rename (tmp tetap utuh bila gagal).
-            file.delete()
-            if (!tmp.renameTo(file)) throw IOException("Gagal menyimpan antrean")
-        }
+        SafeJsonFile.writeAtomic(file, arr.toString())
     }
 
     companion object {

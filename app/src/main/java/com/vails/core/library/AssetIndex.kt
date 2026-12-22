@@ -4,9 +4,11 @@ import com.vails.contract.AssetResolver
 import com.vails.contract.MediaAsset
 import com.vails.contract.MediaJson
 import com.vails.contract.MediaUrlKey
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 enum class ChecksumStatus { UNKNOWN, VERIFIED, MISMATCH, NOT_APPLICABLE;
     companion object { fun fromName(n: String?) = values().firstOrNull { it.name == n } ?: UNKNOWN }
@@ -92,30 +94,34 @@ class JsonAssetIndex(private val file: File) : AssetResolver {
         return out.sortedWith(compareByDescending<DuplicateMatch> { it.strong }.thenByDescending { it.reasons.size })
     }
 
+    /** false = berkas tidak bisa dibaca/dikarantina; [write] menolak menimpanya. */
+    private var writable = true
+
     private fun read(): LinkedHashMap<String, AssetRecord> {
-        val m = LinkedHashMap<String, AssetRecord>()
-        try {
-            if (file.exists()) {
-                val arr = JSONObject(file.readText()).optJSONArray("assets") ?: return m
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val asset = MediaJson.assetFrom(o.optJSONObject("asset") ?: continue) ?: continue
-                    m[asset.id] = AssetRecord(
-                        asset = asset,
-                        creator = o.optString("creator", "").takeIf { it.isNotBlank() },
-                        checksumStatus = ChecksumStatus.fromName(o.optString("checksumStatus")),
-                        noteCount = o.optInt("noteCount", 0),
-                        urlKey = o.optString("urlKey", "").takeIf { it.isNotBlank() },
-                    )
-                }
+        val loaded = SafeJsonFile.load(file, { LinkedHashMap<String, AssetRecord>() }, { writable = true; write(it) }) { text ->
+            val arr = JSONObject(text).getJSONArray("assets")
+            val m = LinkedHashMap<String, AssetRecord>()
+            var complete = true
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i)
+                val asset = try { o?.optJSONObject("asset")?.let { MediaJson.assetFrom(it) } } catch (e: Exception) { null }
+                if (o == null || asset == null) { complete = false; continue }
+                m[asset.id] = AssetRecord(
+                    asset = asset,
+                    creator = o.optString("creator", "").takeIf { it.isNotBlank() },
+                    checksumStatus = ChecksumStatus.fromName(o.optString("checksumStatus")),
+                    noteCount = o.optInt("noteCount", 0),
+                    urlKey = o.optString("urlKey", "").takeIf { it.isNotBlank() },
+                )
             }
-        } catch (e: Exception) {
-            // Berkas rusak: indeks kosong; aset di MediaStore tetap aman.
+            SafeJsonFile.Parsed(m, complete)
         }
-        return m
+        writable = loaded.writable
+        return loaded.value
     }
 
     private fun write(m: Map<String, AssetRecord>) {
+        if (!writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
         val arr = JSONArray()
         m.values.forEach { r ->
             arr.put(JSONObject().apply {
@@ -126,13 +132,6 @@ class JsonAssetIndex(private val file: File) : AssetResolver {
                 r.urlKey?.let { put("urlKey", it) }
             })
         }
-        val root = JSONObject().put("version", 1).put("assets", arr)
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(root.toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(root.toString())
-            tmp.delete()
-        }
+        SafeJsonFile.writeAtomic(file, JSONObject().put("version", 1).put("assets", arr).toString())
     }
 }

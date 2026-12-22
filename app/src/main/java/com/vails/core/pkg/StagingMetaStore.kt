@@ -35,6 +35,8 @@ class StagingMetaStore(context: Context) {
         /** Hash target dari manifest/pengguna; null = tidak ada. */
         val target: String? = null,
         val sha256: String? = null,
+        /** JSON PackageSpec dari registry; null = tidak ada. */
+        val spec: String? = null,
     )
 
     private fun all(): JSONObject = try { JSONObject(store.readText()) } catch (e: Exception) { JSONObject() }
@@ -54,7 +56,7 @@ class StagingMetaStore(context: Context) {
         fun text(key: String) = o.optString(key).takeIf { it.isNotEmpty() }
         return Meta(
             o.optString("sourceType", "Lokal"), o.optString("sourceUrl"), o.optString("name", file.name),
-            text("target"), if (same) text("sha256") else null,
+            text("target"), if (same) text("sha256") else null, text("spec"),
         )
     }
 
@@ -64,6 +66,7 @@ class StagingMetaStore(context: Context) {
             .put("sourceType", m.sourceType).put("sourceUrl", m.sourceUrl).put("name", m.name)
         m.target?.let { o.put("target", it) }
         m.sha256?.let { o.put("sha256", it) }
+        m.spec?.let { o.put("spec", it) }
         save(all().put(file.absolutePath, o))
     }
 

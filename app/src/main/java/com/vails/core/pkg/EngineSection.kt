@@ -231,9 +231,8 @@ class EngineSection(private val activity: Activity) {
         val actual = hash ?: return rehash(autoInstall = true)
         val status = status(actual)
         if (status == HashStatus.VERIFIED) { install(status); return }
-        VailsModalHost.confirm(activity, "SELF-HASHED: tanpa hash resmi",
-            "Berkas ini berisi kode native yang akan berjalan di dalam Vails dan asalnya tidak bisa diverifikasi. Lanjutkan hanya bila Anda percaya sumbernya.\n\n$actual",
-            "Tetap Pasang") { install(status) }
+        VailsAlertSheet(activity, "SELF-HASHED diblokir",
+            "Berkas ini berisi kode native dan tidak punya hash resmi. Isi SHA-256 resmi lewat \"Bandingkan Hash\".\n\n$actual").show()
     }
 
     private fun install(status: HashStatus) {

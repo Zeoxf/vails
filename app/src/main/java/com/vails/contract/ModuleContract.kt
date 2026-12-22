@@ -8,6 +8,8 @@ object ModuleActions {
     const val OPEN = "open"
     const val CONVERT = "convert"
     const val EDIT = "edit"
+    /** Validasi preset dari paket CONVERTER_PRESET (params: [ModuleParams.PACK_DIR]). */
+    const val IMPORT_PRESET = "import_preset"
 
     // 1.1.8 — aksi aset lintas modul (lihat ModuleRouter.openAsset dkk.)
     const val OPEN_ASSET = "open_asset"
@@ -19,6 +21,7 @@ object ModuleActions {
 /** Kunci params baku untuk aksi aset. Nilai selalu String. */
 object ModuleParams {
     const val ASSET_ID = "assetId"
+    const val PACK_DIR = "packDir"
     const val POSITION_MS = "positionMs"
     const val SOURCE_URL = "sourceUrl"
     const val TARGET = "target"

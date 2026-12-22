@@ -1,7 +1,5 @@
-package com.vails.core.downloader.exec
+package com.vails.contract
 
-import com.vails.contract.SecurityUtils
-import com.vails.contract.ZipSlipException
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipException

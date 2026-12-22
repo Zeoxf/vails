@@ -1,11 +1,9 @@
 package com.vails.core.downloader
 
+import com.vails.core.pkg.PackageImporters
 import android.content.Context
 import com.vails.core.downloader.exec.SpeedCap
-import com.vails.contract.JsonInstalledRegistry
-import com.vails.contract.PackageImporter
 import com.vails.contract.TermuxBridgeFactory
-import com.vails.contract.VailsFiles
 import com.vails.core.diag.DiagLog
 import com.vails.core.downloader.engine.DownloadScheduler
 import com.vails.core.downloader.engine.JsonQueueStore
@@ -105,7 +103,7 @@ class DownloadEngine private constructor(context: Context) {
             )
         )
         val installer = ContractPackageInstaller(
-            PackageImporter(VailsFiles.packsDir(app), JsonInstalledRegistry(File(app.filesDir, "installed_packages.json")))
+            PackageImporters.create(app) { registryEditor }
         )
         val finalizer = DownloadFinalizer(
             committer = AndroidOutputCommitter(app),

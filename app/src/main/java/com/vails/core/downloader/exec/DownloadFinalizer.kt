@@ -1,5 +1,6 @@
 package com.vails.core.downloader.exec
 
+import com.vails.contract.ZipGuard
 import com.vails.contract.SecurityUtils
 import com.vails.core.downloader.DownloadEntry
 import com.vails.core.downloader.DownloadMime

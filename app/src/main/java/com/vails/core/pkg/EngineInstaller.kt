@@ -1,12 +1,12 @@
 package com.vails.core.pkg
 
 import android.content.Context
+import com.vails.contract.ZipGuard
 import com.vails.contract.EngineAvailability
 import com.vails.contract.EngineFiles
 import com.vails.contract.EngineStore
 import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.SecurityUtils
-import com.vails.core.downloader.exec.ZipGuard
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -55,7 +55,13 @@ object EngineInstaller {
         }
     }
 
+    fun requireVerified(status: HashStatus) {
+        if (status != HashStatus.VERIFIED) throw IOException("${status.label} ditolak untuk mesin native; perlu SHA-256 resmi")
+    }
+
     fun install(context: Context, zip: File, sha256: String, status: HashStatus, sourceType: String) {
+        // ENGINE_MODULE = kode native: wajib hash resmi/pembanding, SELF-HASHED diblokir.
+        requireVerified(status)
         if (SecurityUtils.sha256Hex(zip) != sha256) throw IOException("Berkas staging berubah")
         val root = EngineStore.root(context).apply { mkdirs() }
         val tmp = File(root, ".tmp")

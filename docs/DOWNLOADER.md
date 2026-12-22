@@ -54,6 +54,9 @@ Kunci API disimpan di SharedPreferences privat aplikasi (tidak ikut zip/rilis) d
 
 Format manifest (strategi `manifest-package`): `{"schemaVersion":1,"packages":[{"id":"pkg-a","versionCode":1,"url":"https://…/a.zip","sha256":"<64 hex>","fileName":"a.zip"}]}`
 
+`url`/`sha256` boleh ditulis di `download.{url,sha256,sizeBytes}` (diutamakan) atau di akar entri. Opsional: `packageType` (`THEME_PACK`, `PROVIDER_BUNDLE`, `CONVERTER_PRESET`; `ENGINE_MODULE` dipasang lewat Paket yang Didukung), `minAppVersionCode`, `abi`/`abis`.
+`PROVIDER_BUNDLE` = `providers.json` (format registry; dipasang nonaktif). `CONVERTER_PRESET` = `presets.json` `{"schemaVersion":1,"presets":[{"id","label","group":"VIDEO|AUDIO|PHOTO","targetExt","params":{}}]}`.
+
 ## Eksekusi & keamanan
 1. Tulis ke `cacheDir/<id>.part` (id divalidasi, `safeResolve`). Hanya https; tiap redirect divalidasi (tanpa downgrade), maks 5.
 2. `DownloadFinalizer`: SHA-256 (input pengguna dan/atau manifest; dua nilai berbeda ditolak) → `ZipGuard` (Zip Slip, zip bomb, batas entri/ukuran, tanpa ekstraksi) → commit.

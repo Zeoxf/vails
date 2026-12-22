@@ -17,7 +17,7 @@ interface PackageInstaller {
 
 class ContractPackageInstaller(private val importer: PackageImporter) : PackageInstaller {
     override fun install(zip: File, meta: PackageMeta, sha256: String): InstallOutcome =
-        when (val r = importer.importZip(zip, meta.id, meta.versionCode, sha256)) {
+        when (val r = importer.importZip(zip, meta.id, meta.versionCode, sha256, meta.spec)) {
             is ImportResult.Success -> InstallOutcome.Ok("Paket terpasang: ${r.packageId} (${r.fileCount} berkas)")
             is ImportResult.Rejected -> InstallOutcome.Rejected(r.reason)
         }

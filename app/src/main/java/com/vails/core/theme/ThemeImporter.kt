@@ -84,6 +84,42 @@ object ThemeImporter {
             // 2) ekstraksi aman (Zip Slip, batas total)
             SecurityUtils.extractZipSafely(zip, tmp, MAX_ENTRIES, MAX_EXTRACT_BYTES)
 
+            return installExtracted(registry, tmp)
+        } catch (e: SecurityException) {
+            return ThemeRegistry.InstallResult.Error("Pack ditolak (path berbahaya): ${e.message}")
+        } catch (e: IOException) {
+            return ThemeRegistry.InstallResult.Error("Pack rusak/terlalu besar: ${e.message}")
+        } catch (e: Exception) {
+            return ThemeRegistry.InstallResult.Error("Pack tidak valid: ${e.message}")
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    /** Pasang pack yang sudah terekstrak (mis. packs/<id>) dengan aturan yang sama seperti impor ZIP. */
+    fun installDir(
+        registry: ThemeRegistry,
+        dir: File,
+        canReplace: (String) -> Boolean = { true },
+    ): ThemeRegistry.InstallResult {
+        val files = dir.walkTopDown().filter { it.isFile }.take(MAX_ENTRIES + 1).toList()
+        if (files.size > MAX_ENTRIES) return ThemeRegistry.InstallResult.Error("Terlalu banyak entri (> $MAX_ENTRIES)")
+        files.firstOrNull { ThemePaths.extensionOf(it.name) !in ThemePaths.ALLOWED_EXT }?.let {
+            return ThemeRegistry.InstallResult.Error("Tipe berkas tidak diizinkan di theme pack: ${it.name}")
+        }
+        if (files.sumOf { it.length() } > MAX_EXTRACT_BYTES) return ThemeRegistry.InstallResult.Error("Pack terlalu besar")
+        return try {
+            installExtracted(registry, dir, canReplace)
+        } catch (e: Exception) {
+            ThemeRegistry.InstallResult.Error("Pack tidak valid: ${e.message}")
+        }
+    }
+
+    private fun installExtracted(
+        registry: ThemeRegistry,
+        tmp: File,
+        canReplace: (String) -> Boolean = { true },
+    ): ThemeRegistry.InstallResult {
             // 3) cari root pack
             val root = when {
                 File(tmp, ThemePaths.THEME_FILE).isFile -> tmp
@@ -122,15 +158,9 @@ object ThemeImporter {
                     }
                 }
             }
+            if (File(registry.themesDir, ok.spec.id).exists() && !canReplace(ok.spec.id)) {
+                return ThemeRegistry.InstallResult.Error("ID tema \"${ok.spec.id}\" sudah dipakai")
+            }
             return registry.installFromDir(root, ok.spec, warnings)
-        } catch (e: SecurityException) {
-            return ThemeRegistry.InstallResult.Error("Pack ditolak (path berbahaya): ${e.message}")
-        } catch (e: IOException) {
-            return ThemeRegistry.InstallResult.Error("Pack rusak/terlalu besar: ${e.message}")
-        } catch (e: Exception) {
-            return ThemeRegistry.InstallResult.Error("Pack tidak valid: ${e.message}")
-        } finally {
-            tmp.deleteRecursively()
-        }
     }
 }

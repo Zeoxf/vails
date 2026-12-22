@@ -1,5 +1,6 @@
 package com.vails.core.downloader
 
+import com.vails.contract.PackageSpec
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -39,7 +40,7 @@ enum class DownloadTarget(val label: String) {
 }
 
 /** Metadata paket dari manifest (strategi ManifestPackage) untuk dipasang lewat PackageImporter. */
-data class PackageMeta(val id: String, val versionCode: Long)
+data class PackageMeta(val id: String, val versionCode: Long, val spec: PackageSpec = PackageSpec())
 
 /**
  * Metadata berkas .part yang sudah lengkap, diserahkan strategi -> penjadwal -> Finalizer.
