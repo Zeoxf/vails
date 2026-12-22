@@ -14,7 +14,7 @@ class CurveView(
     private val commit: (List<Keyframe>) -> Unit,
 ) : View(context) {
     var selected: Long? = null
-        private set
+    var onSelect: (Long?) -> Unit = {}
     private var draft: List<Keyframe>? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(70, 140, 220); strokeWidth = 4f }
 
@@ -48,7 +48,7 @@ class CurveView(
                 draft = move(list, from, time, value)
                 selected = time
             }
-            MotionEvent.ACTION_UP -> { val done = draft; draft = null; done?.let(commit) }
+            MotionEvent.ACTION_UP -> { val done = draft; draft = null; onSelect(selected); done?.let(commit) }
             MotionEvent.ACTION_CANCEL -> draft = null
         }
         invalidate()

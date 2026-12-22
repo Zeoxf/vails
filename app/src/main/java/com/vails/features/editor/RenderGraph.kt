@@ -1,0 +1,21 @@
+package com.vails.features.editor
+
+/** Satu langkah render foto. Urutan daftar = urutan eksekusi. */
+sealed class RenderNode {
+    data class Transform(val rotation: Int, val crop: String) : RenderNode()
+    data class Color(val timeMs: Long) : RenderNode()
+    data class Lut(val uri: String) : RenderNode()
+    data class Overlay(val uri: String, val opacity: Float, val blend: String, val mask: String) : RenderNode()
+    object Vignette : RenderNode()
+}
+
+/** Dipakai bersama oleh preview dan ekspor, sehingga hasilnya tidak mungkin berbeda urutan. */
+object RenderGraph {
+    fun build(s: EditState, timeMs: Long): List<RenderNode> = listOfNotNull(
+        RenderNode.Transform(s.rotation, s.crop),
+        RenderNode.Color(timeMs),
+        s.lut.takeIf { it.isNotEmpty() }?.let { RenderNode.Lut(it) },
+        s.overlay.takeIf { it.isNotEmpty() }?.let { RenderNode.Overlay(it, s.opacity, s.blend, s.mask) },
+        RenderNode.Vignette.takeIf { s.vignette },
+    )
+}

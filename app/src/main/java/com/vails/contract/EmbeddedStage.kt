@@ -16,6 +16,11 @@ interface EmbeddedStage {
     fun close()
 }
 
+/** Diisi core agar stage fitur bisa memakai tema (tag vt:*) tanpa mengimpor kelas core. */
+fun interface ViewStyler {
+    fun style(root: android.view.View)
+}
+
 /** Diimplementasikan ModuleEntry yang punya stage. */
 interface StageProvider {
     fun createStage(activity: Activity, container: ViewGroup): EmbeddedStage

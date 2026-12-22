@@ -27,6 +27,11 @@ data class EditState(
     val track2Volume: Float = .5f,
     val track2OffsetMs: Long = 0,
 ) {
+    /** Ada perubahan yang hanya bisa diwujudkan dengan re-encode video. */
+    val needsRender get() = exposure != 0f || contrast != 1f || saturation != 1f || filter != "none" || vignette ||
+        crop != "none" || grade != "none" || lut.isNotEmpty() || overlay.isNotEmpty() || rotation != 0 ||
+        exposureKeys.isNotEmpty() || track2.isNotEmpty()
+
     /** Ukuran crop tengah untuk rasio "l:t"; "none" = utuh. */
     fun cropSize(w: Int, h: Int): Pair<Int, Int> {
         val p = crop.split(":").mapNotNull { it.toIntOrNull() }
@@ -92,6 +97,23 @@ class EditorEngine(initial: EditState = EditState()) {
 
     fun undo() { undo.removeLastOrNull2()?.let { redo.add(state); state = it } }
     fun redo() { redo.removeLastOrNull2()?.let { undo.add(state); state = it } }
+    val canUndo get() = undo.isNotEmpty()
+    val canRedo get() = redo.isNotEmpty()
+
+    /**
+     * Ekspor atomik: [write] mengisi berkas sementara di [cache], lalu [commit].
+     * Gagal di tahap mana pun = tidak ada hasil, tidak ada entri indeks, berkas sementara dihapus.
+     */
+    fun export(cache: File, dir: File, name: String, mime: String, sink: AssetSink, write: (File) -> Unit): MediaAsset {
+        val stage = File.createTempFile("editor-", ".tmp", cache)
+        try {
+            write(stage)
+            return commit(stage, dir, name, mime, sink)
+        } finally {
+            stage.delete()
+        }
+    }
+
     fun reset(s: EditState = EditState()) { undo.clear(); redo.clear(); state = s }
 
     // removeLastOrNull() stdlib bentrok dengan API 35; pakai indeks.

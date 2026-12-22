@@ -14,6 +14,11 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.10 (versionCode 63)
+- Editor: UI dipisah per tier (Simple/Timeline/Studio) di atas satu engine; profil ekspor, meter audio, track timeline.
+- Editor: ekspor video yang diedit kini di-render, bukan hanya dipotong; preview diam menampilkan warna/crop.
+- Editor: keyframe exposure beranimasi di hasil render.
+
 ### 1.4.8 (versionCode 62)
 - Modul Editor: Simple; Timeline dan Studio dibuka oleh paket `EDITOR_PRESET`.
 - Render video memakai mesin FFmpeg (mode monolith). Mode split belum didukung.

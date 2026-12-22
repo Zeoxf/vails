@@ -13,6 +13,8 @@ class VailsApp : Application() {
         VailsFiles.ensureDirs(this)
         // Tema aktif (default bawaan bila belum ada pilihan / pack rusak).
         ThemeManager.init(this)
+        com.vails.contract.ModuleRouter.defaultViewStyler =
+            com.vails.contract.ViewStyler { ThemeManager.current.apply(it) }
         // Indeks pustaka + catatan; jadi resolver aset bersama untuk ModuleRouter.
         Library.init(this)
         registerActivityLifecycleCallbacks(com.vails.core.ui.VailsToast)

@@ -36,3 +36,19 @@ Resolusi id → aset memakai `ModuleRouter.defaultAssetResolver` (dipasang `Libr
 2. `Settings.bridgeEnabled` → simpan di SharedPreferences "vails" kunci `bridge_enabled` (dibaca `CapabilityPrefs`).
 3. `ApiResolverChain` → isi `FetchedFile`/provider dengan `creator` & `caption` bila tersedia, lalu teruskan ke `LibraryBridge` (field `AssetRecord.creator`, `MediaAsset.caption`).
 4. Naikkan `versionCode` di `app/build.gradle.kts` & `release/manifest.json` bersamaan (sekarang 12 → mis. 13).
+
+## Editor
+
+| Tier | `EditorFeature` | Cara terbuka |
+|---|---|---|
+| `SIMPLE` | FILTER, ADJUST, EFFECT, CROP_TRIM | selalu |
+| `TIMELINE` | MULTITRACK, LAYER, KEYFRAME, CURVE, PROJECT | paket / param |
+| `STUDIO` | GRADING, AUDIO_MASTER, BLEND_MASK, EXPORT_PROFILE, PRESET_PACK | paket / param |
+
+- `EditorCapabilities.resolve(sumber...)` = gabungan aditif; nama asing diabaikan; `fallback()` kembali ke `SIMPLE`.
+- Paket `EDITOR_PRESET` membuka tier lewat `"tiers": ["TIMELINE","STUDIO"]` di `editor-presets.json`.
+- Pemanggil: `route(ModuleId.EDITOR, ModulePayload(ModuleActions.EDIT, listOf(uri), mapOf(EditorCapabilities.PARAM_TIERS to "TIMELINE")))`.
+- Core mengisi `ModuleRouter.defaultAssetSink` (commit ke `AssetIndex`) dan `ModuleRouter.defaultViewStyler` (tema tag `vt:*`).
+
+Lapisan `features/editor/`: `EditorEngine` (state, undo/redo, ekspor atomik) · `RenderGraph`/`PhotoRenderer` (preview = ekspor foto) ·
+`EditorSession` (media & pekerjaan latar) · `EditorStage` (host) · `SimplePanel`, `TimelinePanel`, `StudioPanel`.

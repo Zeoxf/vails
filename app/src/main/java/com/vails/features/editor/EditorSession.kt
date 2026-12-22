@@ -1,0 +1,187 @@
+package com.vails.features.editor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import com.vails.contract.*
+
+/** Media aktif + pekerjaan ekspor di atas [EditorEngine]. Tidak membuat View; semua tier memakainya. */
+class EditorSession(private val context: Context, private val say: (String) -> Unit) {
+    val engine = EditorEngine()
+    val renderer = PhotoRenderer(context)
+    var source: Uri? = null
+        private set
+    var bitmap: Bitmap? = null
+        private set
+    var durationMs = 0L
+        private set
+    var meter: LevelMeter? = null
+        private set
+    var hasVideo = false
+        private set
+    /** Frame diam untuk preview video berfilter. */
+    var frame: Bitmap? = null
+        private set
+    private var wantedFrame = 0L
+    private var decoding = false
+    var timeMs = 0L
+    var profile = ExportProfiles.DEFAULT
+    private var busy = false
+    private val main = Handler(Looper.getMainLooper())
+
+    val isTimed get() = durationMs > 0
+    val endMs get() = engine.state.outMs.takeIf { it > 0 } ?: durationMs
+    /** Panjang ruler; foto memakai 10 detik semu untuk keyframe. */
+    val lengthMs get() = if (durationMs > 0) durationMs else 10_000L
+
+    /** Muat media tanpa menyentuh riwayat edit. @return false bila tidak terbaca. */
+    fun load(uri: Uri): Boolean = (loadPhoto(uri) || loadTimed(uri)).also { if (it) { meter = null; frame = null } }
+
+    fun open(uri: Uri): Boolean = load(uri).also { if (it) { engine.reset(); timeMs = 0 } }
+
+    private fun loadTimed(uri: Uri) = runCatching {
+        val ms = MediaTrimmer.durationMs(context, uri)
+        check(ms > 0)
+        durationMs = ms; bitmap = null; source = uri
+        hasVideo = runCatching { retrieve(uri) { it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) != null } }.getOrDefault(false)
+    }.isSuccess
+
+    private fun loadPhoto(uri: Uri) = runCatching {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+        o.inSampleSize = 1
+        while (maxOf(o.outWidth, o.outHeight) / o.inSampleSize > 2048) o.inSampleSize *= 2
+        o.inJustDecodeBounds = false
+        bitmap = context.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }!!
+        source = uri; durationMs = 0; hasVideo = false
+    }.isSuccess
+
+    private fun <T> retrieve(uri: Uri, block: (MediaMetadataRetriever) -> T): T {
+        val r = MediaMetadataRetriever()
+        return try { r.setDataSource(context, uri); block(r) } finally { r.release() }
+    }
+
+    /** Dekode di latar; permintaan beruntun digabung, hanya posisi terakhir yang dikejar. */
+    fun requestFrame(ms: Long, done: () -> Unit) {
+        val uri = source?.takeIf { hasVideo } ?: return
+        wantedFrame = ms
+        if (decoding) return
+        decoding = true
+        Thread {
+            val decoded = runCatching {
+                retrieve(uri) { it.getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST) }
+            }.getOrNull()
+            main.post {
+                decoding = false
+                val stale = source != uri
+                if (!stale) { frame = decoded; done() }
+                if (stale || wantedFrame != ms) requestFrame(wantedFrame, done)
+            }
+        }.start()
+    }
+
+    /** Preview frame video tidak menggambar overlay: posisinya di hasil render berbeda dari foto. */
+    fun preview(draft: EditState = engine.state): Bitmap? = (bitmap ?: frame)?.let { b ->
+        val k = minOf(1f, 720f / maxOf(b.width, b.height))
+        val small = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
+        renderer.render(small, if (bitmap == null) draft.copy(overlay = "") else draft, timeMs)
+    }
+
+    fun snapshot(tier: EditorTier) = EditorProject(source?.toString() ?: "", tier, engine.state)
+
+    /** Satu pekerjaan berat sekaligus, di luar main thread. */
+    private fun <T> job(running: String, failed: String, work: () -> T, done: (T) -> Unit) {
+        if (busy) return say("masih memproses…")
+        busy = true
+        say(running)
+        Thread {
+            val result = runCatching(work)
+            main.post {
+                busy = false
+                result.onSuccess(done).onFailure { say(failed) }
+            }
+        }.start()
+    }
+
+    private fun sink(): AssetSink? = ModuleRouter.defaultAssetSink.also { if (it == null) say("pustaka belum siap") }
+
+    /** Video yang diedit atau berprofil khusus harus di-render; selain itu cukup dipotong. */
+    val exportRenders get() = hasVideo && (engine.state.needsRender || profile != ExportProfiles.DEFAULT)
+
+    /** Tombol ekspor utama: tidak pernah membuang editan video secara diam-diam. */
+    fun export() {
+        val uri = source ?: return say("belum ada media")
+        if (exportRenders) return renderVideo()
+        val sink = sink() ?: return
+        val st = engine.state
+        val cache = context.cacheDir
+        val dir = VailsFiles.convertedDir(context)
+        if (isTimed) {
+            val end = endMs
+            if (end <= st.inMs) return say("titik akhir harus setelah awal")
+            job("memotong…", "trim gagal (codec tidak didukung?), sumber utuh", {
+                // Nama & MIME bergantung pada isi, yang baru diketahui setelah trim.
+                val probe = java.io.File.createTempFile("trim-", ".tmp", cache)
+                try {
+                    val video = MediaTrimmer.trim(context, uri, st.inMs, end, probe)
+                    engine.commit(probe, dir, if (video) "trim.mp4" else "trim.m4a", if (video) "video/mp4" else "audio/mp4", sink)
+                } finally {
+                    probe.delete()
+                }
+            }) { say("tersimpan: ${it.title}") }
+        } else {
+            val src = bitmap ?: return say("belum ada foto")
+            val p = profile
+            val at = timeMs
+            job("mengekspor…", "ekspor gagal, sumber tetap utuh", {
+                engine.export(cache, dir, "edit.${p.ext}", p.mime, sink) { stage ->
+                    var out = renderer.render(src, st, at)
+                    val (w, h) = p.fit(out.width, out.height)
+                    if (w != out.width || h != out.height) out = Bitmap.createScaledBitmap(out, w, h, true)
+                    val format = if (p.ext == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                    stage.outputStream().use { check(out.compress(format, p.quality, it)) }
+                }
+            }) { say("tersimpan: ${it.title}") }
+        }
+    }
+
+    fun master(fadeMs: Long) {
+        val uri = source?.takeIf { isTimed } ?: return say("buka audio/video dulu")
+        val sink = sink() ?: return
+        val st = engine.state
+        val to = endMs
+        if (to <= st.inMs) return say("titik akhir harus setelah awal")
+        job("memproses audio…", "mastering gagal, sumber tetap utuh", {
+            engine.export(context.cacheDir, VailsFiles.convertedDir(context), "master.wav", "audio/wav", sink) { stage ->
+                AudioMaster.export(context, uri, st.inMs, to, fadeMs, stage,
+                    st.track2.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) }, st.track2OffsetMs, st.track2Volume)
+            }
+        }) { say("tersimpan: ${it.title}") }
+    }
+
+    fun renderVideo() {
+        val uri = source?.takeIf { isTimed } ?: return say("buka video dulu")
+        val sink = sink() ?: return
+        val st = engine.state
+        val p = profile
+        val length = durationMs
+        job("merender video…", "render gagal (FFmpeg/Converter siap?). Sumber utuh; kembalikan efek ke Asli untuk memotong saja", {
+            VideoRender.render(context, uri, st, length, engine, sink, p)
+        }) { say("tersimpan: ${it.title}") }
+    }
+
+    fun analyze(onDone: () -> Unit) {
+        val uri = source?.takeIf { isTimed } ?: return say("buka audio/video dulu")
+        val length = durationMs
+        job("menganalisis audio…", "audio tidak bisa dianalisis", { AudioAnalyzer.analyze(context, uri, length) }) {
+            if (source != uri) return@job
+            meter = it
+            onDone()
+            say("puncak %.1f dBFS · RMS %.1f dBFS".format(it.peakDb, it.rmsDb))
+        }
+    }
+}

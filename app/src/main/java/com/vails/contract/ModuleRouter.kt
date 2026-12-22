@@ -254,6 +254,9 @@ class ModuleRouter(
         @Volatile
         var defaultAssetSink: AssetSink? = null
 
+        @Volatile
+        var defaultViewStyler: ViewStyler? = null
+
         private val engineListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
         fun addEngineListener(l: () -> Unit) { engineListeners.add(l) }
         fun removeEngineListener(l: () -> Unit) { engineListeners.remove(l) }
