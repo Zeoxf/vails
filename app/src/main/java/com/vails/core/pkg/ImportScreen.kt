@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -19,7 +21,7 @@ import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Severity
 import com.vails.core.ui.Ui
 import com.vails.core.ui.VailsAlertSheet
-import com.vails.core.ui.VailsConfirmSheet
+import com.vails.core.ui.VailsModalHost
 import com.vails.core.ui.VailsToast
 import java.io.File
 import java.io.FileOutputStream
@@ -56,8 +58,7 @@ class ImportScreen : Activity() {
 
         idInput = EditText(this).apply { hint = "ID paket (mis. assets-lut-basic)"; setSingleLine() }
         versionInput = EditText(this).apply {
-            hint = "versionCode (angka ≥ 1)"
-            setText("1")
+            hint = "Versi paket (angka, kosong = 1)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine()
         }
@@ -65,6 +66,11 @@ class ImportScreen : Activity() {
         root.addView(idInput)
         root.addView(versionInput)
         root.addView(shaInput)
+        shaInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = showSummary()
+        })
 
         importButton = Ui.button(this, "Verifikasi & Impor") { doImport() }.apply { isEnabled = false }
         root.addView(importButton)
@@ -91,7 +97,7 @@ class ImportScreen : Activity() {
     private fun restoreStaged() {
         val meta = store.get(staged)
         importButton.isEnabled = meta != null
-        fileLabel.text = meta?.let { "${it.name} (${staged.length() / 1024} KB)" } ?: "Belum ada berkas dipilih"
+        showSummary()
         if (meta != null && idInput.text.isNullOrBlank()) idInput.setText(suggestId(meta.name))
     }
 
@@ -118,6 +124,29 @@ class ImportScreen : Activity() {
         if (requestCode == REQ_PICK && resultCode == RESULT_OK) data?.data?.let { stage(it) }
     }
 
+    /** Nama, ukuran, hash, dan hasil pencocokan selalu dari sumber yang sama. */
+    private fun showSummary() {
+        val meta = store.get(staged)
+        if (meta == null) { fileLabel.text = "Belum ada berkas dipilih"; return }
+        val typed = shaInput.text.toString().trim()
+        val actual = meta.sha256
+        val verdict = when {
+            actual == null -> "Hash dihitung saat verifikasi"
+            typed.isEmpty() -> "Hash dibuat di perangkat (belum dibandingkan)"
+            !SecurityUtils.isValidSha256(typed) -> "Hash target belum 64 karakter hex"
+            HashStatus.of(actual, typed) == HashStatus.VERIFIED -> "COCOK dengan hash target"
+            else -> "TIDAK COCOK dengan hash target"
+        }
+        fileLabel.text = "${meta.name} (${staged.length() / 1024} KB)" +
+            (actual?.let { "\nSHA-256: $it" } ?: "") + "\n$verdict"
+    }
+
+    private fun clearForm() {
+        idInput.text.clear()
+        versionInput.text.clear()
+        shaInput.text.clear()
+    }
+
     /** Satu pekerjaan paket pada satu waktu. */
     private fun <T> background(label: String, job: () -> T, done: (T) -> Unit) {
         if (!InstallGate.busy.compareAndSet(false, true)) {
@@ -138,6 +167,8 @@ class ImportScreen : Activity() {
     }
 
     private fun stage(uri: Uri) {
+        shaInput.text.clear()
+        versionInput.text.clear()
         background("Menyalin berkas…", {
             val temp = File(staged.path + ".part")
             temp.parentFile?.mkdirs()
@@ -158,6 +189,7 @@ class ImportScreen : Activity() {
                 store.discard(staged)
                 if (!temp.renameTo(staged)) throw IOException("Gagal menyimpan staging")
                 store.put(staged, StagingMetaStore.Meta("File Lokal", uri.toString(), displayName(uri) ?: "paket.zip"))
+                store.hash(staged)
             } finally {
                 temp.delete()
             }
@@ -175,6 +207,7 @@ class ImportScreen : Activity() {
             val status = HashStatus.of(actual, typed)
             if (status == HashStatus.MISMATCH) {
                 store.discard(staged)
+                clearForm()
                 restoreStaged()
                 result.text = "MISMATCH: berkas ditolak dan dihapus"
                 VailsAlertSheet(this, "MISMATCH", "SHA-256 tidak cocok. Berkas staging sudah dihapus.").show()
@@ -185,9 +218,9 @@ class ImportScreen : Activity() {
             } else if (status == HashStatus.VERIFIED) {
                 importNow(actual, status)
             } else {
-                VailsConfirmSheet(this, "SELF_HASHED: tanpa hash resmi", "Hash dibuat di perangkat ini:\n$actual", "Tetap Pasang") {
+                VailsModalHost.confirm(this, "SELF_HASHED: tanpa hash resmi", "Hash dibuat di perangkat ini:\n$actual", "Tetap Pasang") {
                     importNow(actual, status)
-                }.show()
+                }
             }
         }
     }
@@ -199,7 +232,7 @@ class ImportScreen : Activity() {
 
     private fun importNow(sha: String, status: HashStatus) {
         val id = idInput.text.toString().trim()
-        val version = versionInput.text.toString().trim().toLongOrNull()
+        val version = versionInput.text.toString().trim().ifEmpty { "1" }.toLongOrNull()
         if (version == null) {
             result.text = "versionCode harus berupa angka"
             return
@@ -211,6 +244,10 @@ class ImportScreen : Activity() {
             if (r is ImportResult.Success) store.discard(staged)
             r
         }) { r ->
+            if (r is ImportResult.Success) {
+                clearForm()
+                VailsToast.show(this, "Paket terpasang", Severity.SUCCESS)
+            } else VailsToast.show(this, "Paket ditolak", Severity.DANGER)
             restoreStaged()
             result.text = when (r) {
                 is ImportResult.Success -> "Berhasil (${status.name}): ${r.packageId}, ${r.fileCount} berkas"
@@ -221,12 +258,14 @@ class ImportScreen : Activity() {
 
     private fun confirmUninstall() {
         val id = idInput.text.toString().trim()
-        if (id.isEmpty()) { result.text = "Isi ID paket yang akan dicopot"; return }
-        VailsConfirmSheet(this, "Copot paket $id?", "Folder dan catatan paket dihapus.", "Copot") {
+        if (id.isEmpty()) { VailsToast.show(this, "Isi ID paket yang akan dicopot", Severity.WARNING); return }
+        VailsModalHost.confirm(this, "Copot paket $id?", "Folder dan catatan paket dihapus.", "Copot") {
             background("Mencopot…", { importer().uninstall(id) }) { ok ->
+                if (ok) idInput.text.clear()
                 result.text = if (ok) "Dicopot: $id" else "Paket tidak ditemukan / gagal dicopot"
+                VailsToast.show(this, result.text.toString(), if (ok) Severity.SUCCESS else Severity.DANGER)
             }
-        }.show()
+        }
     }
 
     private fun displayName(uri: Uri): String? =

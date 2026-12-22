@@ -55,7 +55,9 @@
             android:exported="false" />
 
         <activity
-            android:name=".features.converter.ui.ConverterActivity"
+            android:name="com.vails.features.converter.ui.ConverterActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
         <!-- Unified Viewer (video/foto/audio). configChanges: putar layar tanpa memuat ulang pemutar. -->

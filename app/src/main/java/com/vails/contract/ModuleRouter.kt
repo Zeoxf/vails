@@ -171,9 +171,26 @@ class ModuleRouter(
     fun route(module: ModuleId, payload: ModulePayload = ModulePayload()): ModuleResult = try {
         if (inProcess(module)) routeInProcess(module, payload) else routeViaIntent(module, payload)
     } catch (e: ActivityNotFoundException) {
+        logRoute(module.id, e)
         ModuleResult.Failure("Aktivitas modul tidak ditemukan", e)
     } catch (e: SecurityException) {
+        logRoute(module.id, e)
         ModuleResult.Failure("Ditolak sistem (izin/signature tidak cocok)", e)
+    }
+
+    /** Layar Impor Paket milik core; fitur membukanya lewat sini tanpa mengimpor kelas core. */
+    fun openPackageManager(): ModuleResult = try {
+        val intent = Intent().setComponent(ComponentName(context.packageName, PACKAGE_SCREEN))
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        ModuleResult.Launched
+    } catch (e: ActivityNotFoundException) {
+        logRoute("package", e)
+        ModuleResult.Failure("Layar Impor Paket tidak ditemukan", e)
+    }
+
+    private fun logRoute(target: String, e: Exception) {
+        android.util.Log.w("VailsRouter", Redactor.text("Rute $target gagal: ${e.message}"))
     }
 
     private fun routeInProcess(module: ModuleId, payload: ModulePayload): ModuleResult {
@@ -233,6 +250,7 @@ class ModuleRouter(
         /** Dipanggil di main thread setelah mesin dipasang atau dicopot. */
         fun notifyEngineChanged() = engineListeners.forEach { it() }
 
+        private const val PACKAGE_SCREEN = "com.vails.core.pkg.ImportScreen"
         const val EXTRA_MODULE_ID = "com.vails.extra.MODULE_ID"
         const val EXTRA_ACTION = "com.vails.extra.ACTION"
         const val EXTRA_PARAMS = "com.vails.extra.PARAMS"

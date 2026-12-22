@@ -22,7 +22,7 @@ import com.vails.core.downloader.exec.PartFile
 import com.vails.core.ui.Severity
 import com.vails.core.ui.Ui
 import com.vails.core.ui.VailsAlertSheet
-import com.vails.core.ui.VailsConfirmSheet
+import com.vails.core.ui.VailsModalHost
 import com.vails.core.ui.VailsDialog
 import com.vails.core.ui.VailsInputSheet
 import com.vails.core.ui.VailsToast
@@ -60,7 +60,7 @@ class EngineSection(private val activity: Activity) {
             @Suppress("DEPRECATION")
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST)
         }
-        button(root, "Copot") { uninstall() }
+        button(root, "Copot Mesin FFmpeg") { uninstall() }
         button(root, "Perbaiki / Diagnostik") { diagnose() }
         cancel = Ui.button(activity, "Batal unduhan") { token?.cancel(CancelToken.Reason.CANCEL) }.also { root.addView(it); it.visibility = View.GONE }
         bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.INVISIBLE }
@@ -226,9 +226,9 @@ class EngineSection(private val activity: Activity) {
         val actual = hash ?: return rehash(autoInstall = true)
         val status = status(actual)
         if (status == HashStatus.VERIFIED) { install(status); return }
-        VailsConfirmSheet(activity, "SELF_HASHED: tanpa hash resmi",
+        VailsModalHost.confirm(activity, "SELF_HASHED: tanpa hash resmi",
             "Berkas ini berisi kode native yang akan berjalan di dalam Vails dan asalnya tidak bisa diverifikasi. Lanjutkan hanya bila Anda percaya sumbernya.\n\n$actual",
-            "Tetap Pasang") { install(status) }.show()
+            "Tetap Pasang") { install(status) }
     }
 
     private fun install(status: HashStatus) {
@@ -270,12 +270,12 @@ class EngineSection(private val activity: Activity) {
 
     private fun uninstall() {
         val app = activity.applicationContext
-        VailsConfirmSheet(activity, "Copot FFmpeg Engine?", "Bila mesin sedang termuat, penghapusan penuh berlaku setelah aplikasi dibuka ulang.", "Copot") {
+        VailsModalHost.confirm(activity, "Copot FFmpeg Engine?", "Bila mesin sedang termuat, penghapusan penuh berlaku setelah aplikasi dibuka ulang.", "Copot") {
             work("Mencopot…", {
                 EngineInstaller.uninstall(app)
                 store.discard(file); PartFile(part).delete(); localPart.delete()
-            }, always = { ModuleRouter.notifyEngineChanged() }) { hash = null; tools.visibility = View.GONE; state.text = "Dicopot" }
-        }.show()
+            }, always = { ModuleRouter.notifyEngineChanged() }) { hash = null; tools.visibility = View.GONE; state.text = "Dicopot"; toast("Mesin FFmpeg dicopot", Severity.SUCCESS) }
+        }
     }
 
     companion object {

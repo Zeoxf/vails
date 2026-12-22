@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.util.Log
 import android.os.Bundle
 import com.vails.contract.ModuleActions
 import com.vails.contract.ModuleEntry
@@ -29,6 +31,14 @@ class ConverterEntry : ModuleEntry {
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         intent.putExtra("params", Bundle().also { b -> payload.params.forEach { (k, v) -> b.putString(k, v) } })
+        // Intent eksplisit tidak divalidasi resolveActivity(), jadi tanya PackageManager langsung.
+        try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getActivityInfo(intent.component!!, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+            Log.w("VailsConverter", "ConverterActivity tidak terdaftar di manifest")
+            return ModuleResult.Failure("Layar Converter belum terdaftar di APK ini; perbarui aplikasi")
+        }
         context.startActivity(intent)
         return ModuleResult.Launched
     }

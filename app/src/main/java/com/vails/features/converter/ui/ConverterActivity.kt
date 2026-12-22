@@ -84,6 +84,7 @@ class ConverterActivity : Activity() {
 
     private lateinit var content: LinearLayout
     private lateinit var presetRow: LinearLayout
+    private lateinit var engineText: TextView
     private lateinit var list: ListView
     private lateinit var status: TextView
     private lateinit var post: LinearLayout
@@ -214,6 +215,12 @@ class ConverterActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, Ui.dp(this, 72)))
         status = text("", 12f, c.muted).also { content.addView(it) }
 
+        val engineBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        engineText = text("", 13f, c.onBackground)
+        engineBar.addView(engineText, LinearLayout.LayoutParams(0, -2, 1f))
+        engineBar.addView(chip("Perbaiki / Diagnostik", false) { Ui.report(this, ModuleRouter(this).openPackageManager()) })
+        content.addView(engineBar)
+
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         ConversionMode.values().forEach { m ->
             modes.addView(chip(m.name.lowercase().replaceFirstChar { it.uppercase() }, m == mode) { mode = m; if (m != ConversionMode.STUDIO) studio = null; build() })
@@ -278,6 +285,12 @@ class ConverterActivity : Activity() {
             else -> "!"
         }
         presetRow.addView(chip("FFmpeg $mark", false) { engineSheet() })
+        engineText.text = when (engine) {
+            EngineStatus.READY -> "Mesin: FFmpeg Aktif"
+            EngineStatus.INSTALLED -> "Mesin: menguji FFmpeg…"
+            EngineStatus.NOT_INSTALLED -> "Mesin: Perlu Modul · Native & ZIP tetap bisa"
+            else -> "Mesin: Fallback Native-ZIP · ${engine.label}"
+        }
 
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
