@@ -254,7 +254,18 @@ class DownloaderPanel(
 
     private fun updateUrlAction() {
         val empty = etUrl.text.isEmpty()
-        btnUrlAction.setImageResource(if (empty) R.drawable.ic_paste else R.drawable.ic_close)
+        val icon = if (empty) R.drawable.ic_paste else R.drawable.ic_close
+        if (btnUrlAction.tag != icon) { // animasi hanya saat ikon benar-benar berganti
+            val first = btnUrlAction.tag == null
+            btnUrlAction.tag = icon
+            btnUrlAction.setImageResource(icon)
+            if (!first) {
+                btnUrlAction.alpha = 0f
+                btnUrlAction.scaleX = 0.7f
+                btnUrlAction.scaleY = 0.7f
+                btnUrlAction.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ANIM_MS).start()
+            }
+        }
         btnUrlAction.contentDescription = activity.getString(if (empty) R.string.cd_paste else R.string.cd_clear)
     }
 
@@ -919,7 +930,13 @@ class DownloaderPanel(
             root.findViewById<View>(R.id.queueTableHeader).visibility = if (cards) View.GONE else View.VISIBLE
             queueTable.background = if (cards) null else theme.tableContainer()
             val ids = shown.map { it.id }.toSet()
-            holders.keys.filter { it !in ids }.forEach { id -> holders.remove(id)?.let { queueContainer.removeView(it.view) } }
+            val existing = all.map { it.id }.toSet()
+            holders.keys.filter { it !in ids }.forEach { id ->
+                holders.remove(id)?.let {
+                    // Animasi hanya untuk item yang benar-benar terhapus, bukan yang tersaring.
+                    if (id in existing) queueContainer.removeView(it.view) else collapseRow(it)
+                }
+            }
             var fresh = 0
             shown.forEachIndexed { i, e ->
                 val h = holders[e.id] ?: RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false)).also {
@@ -928,11 +945,22 @@ class DownloaderPanel(
                     it.meta.ellipsize = TextUtils.TruncateAt.END
                     holders[e.id] = it
                     it.view.alpha = 0f // hanya item baru yang memudar masuk
-                    it.view.animate().alpha(1f).setStartDelay(35L * minOf(fresh++, 6)).setDuration(180).start()
+                    it.view.translationY = Ui.dp(activity, 8).toFloat()
+                    it.view.animate().alpha(1f).translationY(0f).setStartDelay(35L * minOf(fresh++, 6)).setDuration(180).start()
                 }
-                if (queueContainer.getChildAt(i) !== h.view) {
+                // Lewati baris yang sedang menutup agar posisinya tidak loncat.
+                var at = 0
+                var live = 0
+                while (at < queueContainer.childCount) {
+                    if (queueContainer.getChildAt(at) !in leaving) {
+                        if (live == i) break
+                        live++
+                    }
+                    at++
+                }
+                if (queueContainer.getChildAt(at) !== h.view) {
                     (h.view.parent as? ViewGroup)?.removeView(h.view)
-                    queueContainer.addView(h.view, i)
+                    queueContainer.addView(h.view, at.coerceAtMost(queueContainer.childCount))
                 }
                 // Latar hanya dibuat ulang bila gaya baris berubah (anti-blink).
                 val style = "${System.identityHashCode(theme)}|$cards|${i % 2}|${i == shown.lastIndex}"
@@ -949,6 +977,35 @@ class DownloaderPanel(
         }
         shown.forEach { e -> holders[e.id]?.let { bind(it, e) } }
         onQueueChanged(all)
+    }
+
+    private val leaving = HashSet<View>()
+
+    /** Memudar lalu menutup tinggi; skala animator 0 membuatnya langsung selesai. */
+    private fun collapseRow(h: RowHolder) {
+        val view = h.view
+        leaving.add(view)
+        view.animate().cancel()
+        h.action.setOnClickListener(null)
+        h.action.isEnabled = false
+        view.setOnClickListener(null)
+        view.setOnLongClickListener(null)
+        view.isEnabled = false
+        val from = view.height
+        ValueAnimator.ofFloat(1f, 0f).setDuration(ANIM_MS).apply {
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                view.alpha = f
+                view.layoutParams = view.layoutParams.apply { height = (from * f).toInt() }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    leaving.remove(view)
+                    queueContainer.removeView(view)
+                }
+            })
+            start()
+        }
     }
 
     private fun bind(h: RowHolder, e: DownloadEntry) {

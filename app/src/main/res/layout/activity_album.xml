@@ -2,14 +2,16 @@
     android:orientation="vertical" android:fitsSystemWindows="true" android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
         <TextView android:id="@+id/albumHeading" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="Viewer" android:textSize="20sp" android:textStyle="bold" />
-        <TextView android:id="@+id/albumMode" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="16dp" />
     </LinearLayout>
     <EditText android:id="@+id/albumSearch" android:layout_width="match_parent" android:layout_height="48dp" android:singleLine="true"
         android:hint="Cari judul, caption, URL, tag, catatan" android:imeOptions="actionSearch|flagNoExtractUi" android:importantForAutofill="no" />
     <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none" android:paddingVertical="8dp">
         <LinearLayout android:id="@+id/albumShelves" android:layout_width="wrap_content" android:layout_height="wrap_content" />
     </HorizontalScrollView>
-    <TextView android:id="@+id/albumStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:paddingBottom="6dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/albumStatus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/albumMode" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="12dp" android:focusable="true" />
+    </LinearLayout>
     <TextView android:id="@+id/albumTableHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:padding="12dp" android:text="Judul  ·  Tipe/Durasi  ·  Status" />
     <GridView android:id="@+id/albumGrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:stretchMode="columnWidth" />
     <LinearLayout android:id="@+id/albumSelectionBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone">

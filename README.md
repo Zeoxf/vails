@@ -14,6 +14,13 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.22 (versionCode 71)
+- Downloader: header ikut tergulir penuh (satu halaman), zoom-out sampai 0.89 dan tilt 3°; bintang/awan memudar. Nonaktif bila skala animator 0.
+- Animasi kecil ikon Tempel/Hapus, item antrean baru, dan item yang dihapus.
+- Viewer: tombol mode pindah ke baris jumlah item, baris judul kosong di beranda dihilangkan, judul kartu grid dipertegas, transisi halus saat ganti filter.
+- `release/manifest.json` disamakan ke 1.4.22.
+- Belum di-build/diuji di perangkat.
+
 ### 1.4.21 (versionCode 70)
 
 - Downloader URL-first: URL card, More Options, Infinite Selector, judul Queue menonjol, header ringkas.

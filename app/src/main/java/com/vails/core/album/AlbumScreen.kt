@@ -92,14 +92,16 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         Shelf.values().forEach { s ->
             val chip = TextView(activity).apply {
                 setPadding(Ui.dp(context, 16), Ui.dp(context, 10), Ui.dp(context, 16), Ui.dp(context, 10))
-                setOnClickListener { shelf = s; render(); grid.setSelection(0) }
+                setOnClickListener { shelf = s; render(); grid.setSelection(0); fadeContent() }
             }
             row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(activity, 8) })
             shelfViews[s] = chip
         }
         find<TextView>(R.id.albumHeading).apply {
             text = "Viewer"
-            visibility = if (activity is AlbumScreen) View.VISIBLE else View.INVISIBLE
+            visibility = View.VISIBLE
+            // Di beranda, header awan sudah memberi judul: baris ini dilepas agar media lebih banyak.
+            if (activity !is AlbumScreen) (parent as View).visibility = View.GONE
         }
         find<EditText>(R.id.albumSearch).apply {
             setText(query)
@@ -171,6 +173,12 @@ class AlbumStage(private val activity: Activity, private val root: View) {
                 render()
             }
         }
+    }
+
+    private fun fadeContent() {
+        grid.animate().cancel()
+        grid.alpha = 0.4f
+        grid.animate().alpha(1f).setDuration(150).start()
     }
 
     fun buildAdapter() {
@@ -255,7 +263,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             groups.keys.forEach { key ->
                 val chip = TextView(activity).apply {
                     setPadding(Ui.dp(context, 16), Ui.dp(context, 10), Ui.dp(context, 16), Ui.dp(context, 10))
-                    setOnClickListener { month = if (month == key) null else key; render(); grid.setSelection(0) }
+                    setOnClickListener { month = if (month == key) null else key; render(); grid.setSelection(0); fadeContent() }
                 }
                 row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(activity, 8) })
                 monthViews[key] = chip

@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private lateinit var bridge: TermuxBridge
     private lateinit var drawer: DualEdgeDrawerLayout
     private lateinit var panel: DownloaderPanel
+    private var updateHeader: () -> Unit = {}
     private var album: com.vails.core.album.AlbumStage? = null
     private var albumView: View? = null
     private var albumState: Bundle? = null
@@ -214,28 +215,57 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ header ciut
 
     /**
-     * Header melayang di atas ScrollView. Gulir hanya mengubah translasi/alpha/klip (progres 0f..1f),
-     * tanpa relayout, sehingga tidak ada umpan balik ke posisi gulir (penyebab kedip).
+     * Header melayang di atas ScrollView. Gulir hanya mengubah transform/alpha/klip, tanpa relayout,
+     * sehingga tidak ada umpan balik ke posisi gulir (penyebab kedip).
+     * Downloader: header ikut tergulir penuh (satu halaman) sambil mengecil dan miring halus.
+     * Modul lain: header ciut seperti semula.
      */
     private fun setUpCollapsingHeader() {
         val scroll = findViewById<android.widget.ScrollView>(R.id.homeScroll)
         val overlay = findViewById<View>(R.id.homeOverlay)
+        val homeHeader = findViewById<View>(R.id.homeHeader)
+        val cloud = findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader)
+        val menus = listOf<View>(findViewById(R.id.btnMenuLeft), findViewById(R.id.btnMenuRight))
+        val signatures = listOf<View>(findViewById(R.id.imgSignature), findViewById(R.id.tvSignature))
         val density = resources.displayMetrics.density
         val clip = android.graphics.Rect()
+        overlay.cameraDistance = 8000 * density
         fun update() {
+            if (activeModule == ModuleId.DOWNLOADER) {
+                val height = overlay.height.coerceAtLeast(1).toFloat()
+                val y = scroll.scrollY.toFloat().coerceAtLeast(0f)
+                val progress = (y / height).coerceIn(0f, 1f)
+                // Skala animator 0 = pengguna mematikan animasi: gulir biasa tanpa zoom/tilt.
+                val motion = android.provider.Settings.Global.getFloat(
+                    contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+                ) > 0f
+                val amount = if (motion) progress else 0f
+                overlay.translationY = -y
+                overlay.pivotX = overlay.width / 2f
+                overlay.pivotY = overlay.height.toFloat() // tepi bawah tetap menempel ke konten
+                overlay.scaleX = 1f - 0.11f * amount
+                overlay.scaleY = 1f - 0.11f * amount
+                overlay.rotationX = 3f * amount
+                menus.forEach { it.translationY = 0f }
+                cloud.collapse = amount
+                signatures.forEach { it.alpha = 1f - ((amount - 0.7f) / 0.3f).coerceIn(0f, 1f) }
+                scroll.clipBounds = null
+                return
+            }
+            overlay.scaleX = 1f
+            overlay.scaleY = 1f
+            overlay.rotationX = 0f
+            cloud.collapse = 0f
             // Sisakan minimal 72dp header (tombol menu) saat diciutkan.
-            val header = findViewById<View>(R.id.homeHeader).height
-            val max = (header - 72 * density).coerceIn(1f, 76 * density)
+            val max = (homeHeader.height - 72 * density).coerceIn(1f, 76 * density)
             val offset = scroll.scrollY.toFloat().coerceIn(0f, max)
-            val progress = offset / max
             overlay.translationY = -offset
-            findViewById<View>(R.id.btnMenuLeft).translationY = offset
-            findViewById<View>(R.id.btnMenuRight).translationY = offset
-            findViewById<View>(R.id.imgSignature).alpha = 1f - progress
-            findViewById<View>(R.id.tvSignature).alpha = 1f - progress
+            menus.forEach { it.translationY = offset }
+            signatures.forEach { it.alpha = 1f - offset / max }
             clip.set(0, (overlay.height - offset).toInt(), scroll.width, scroll.height)
             scroll.clipBounds = clip
         }
+        updateHeader = ::update
         scroll.setOnScrollChangeListener { _, _, _, _, _ -> update() }
         val relayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val top = overlay.height + (16 * resources.displayMetrics.density).toInt()
@@ -302,6 +332,7 @@ class MainActivity : Activity() {
         showEditor(module == ModuleId.EDITOR)
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
+        updateHeader()
         refreshSummary()
     }
 

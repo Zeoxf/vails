@@ -18,6 +18,10 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
     var label: String = ""
         set(v) { if (field != v) { field = v; contentDescription = v; invalidate() } }
 
+    /** 0 = penuh, 1 = tergulir: bintang memudar lebih dulu, lalu awan bergeser keluar. */
+    var collapse = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private val d = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -90,14 +94,21 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
             line.alpha = a
             c.drawArc(arch, 180f, 180f, false, line)
         }
+        paint.alpha = (255 * (1f - collapse / 0.9f).coerceIn(0f, 1f)).toInt()
         for (p in puffs) {
             paint.shader = p.shader
+            val drift = (if (p.x < width / 2f) -1 else 1) * 14 * d * collapse
+            val save = c.save()
+            c.translate(drift, 6 * d * collapse)
             c.drawCircle(p.x, p.y, p.r * 1.25f, paint)
+            c.restoreToCount(save)
         }
         paint.shader = null
+        paint.alpha = 255
         drawShore(c)
         for ((i, s) in STARS.withIndex()) {
             paint.color = colors[i % colors.size]
+            paint.alpha = (255 * (1f - collapse / 0.6f).coerceIn(0f, 1f)).toInt()
             val x = s.first * width
             val y = s.second * height
             val k = (if (i % 2 == 0) 6f else 3.5f) * d
@@ -109,6 +120,7 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
             star.quadTo(x, y, x, y - k)
             c.drawPath(star, paint)
         }
+        paint.alpha = 255
         text.color = ThemeManager.current.colors.accent
         c.drawText(label, width / 2f, 154 * d, text)
     }
