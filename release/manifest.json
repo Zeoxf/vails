@@ -1,9 +1,20 @@
 {
   "schemaVersion": 1,
-  "core": {
-    "packageId": "com.vails.core",
-    "versionCode": 32,
-    "versionName": "1.4.1"
-  },
-  "packages": []
+  "core": "com.vails.core",
+  "versionCode": 58,
+  "versionName": "1.4.1",
+  "packages": [
+    {
+      "id": "engine.ffmpeg",
+      "packageType": "ENGINE_MODULE",
+      "versionName": "6.1.1",
+      "versionCode": 611,
+      "minAppVersionCode": 48,
+      "download": {
+        "url": "https://github.com/DryreL/ffmpeg-kit-android-16KB/releases/download/6.1.1/ffmpeg-kit-full-6.1.1.aar",
+        "sizeBytes": 83622491,
+        "sha256": "5b8da42b87d2e63292112f81c2611d4c208bade75c591426cae0d4c5c959d522"
+      }
+    }
+  ]
 }
