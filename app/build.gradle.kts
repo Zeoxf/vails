@@ -40,3 +40,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303") // org.json di android.jar hanya stub untuk unit test
 }
+
+// Tampilkan pesan assertion lengkap di konsol (Code on the Go tidak membuka laporan HTML).
+tasks.withType<Test>().configureEach {
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
