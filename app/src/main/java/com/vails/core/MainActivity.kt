@@ -126,7 +126,6 @@ class MainActivity : Activity() {
 
         // Ketuk slot modul = buka drawer kiri (jalan pintas ganti modul).
         findViewById<View>(R.id.slotModule).apply {
-            contentDescription = getString(R.string.cd_module_slot)
             setOnClickListener { drawer.openDrawer(Side.LEFT) }
         }
 
@@ -420,16 +419,14 @@ class MainActivity : Activity() {
         val status = router.statusOf(activeModule)
         val badge = router.getCapabilities(CapabilityPrefs.context(this)).firstOrNull { it.module == activeModule }?.badge
         val statusColor = if (badge != null) CapabilityPrefs.colorOf(badge, ThemeManager.current.colors) else colorFor(status)
-        findViewById<TextView>(R.id.tvModuleName).text = activeModule.displayName.uppercase()
+        findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader).label = activeModule.displayName
         val mode = router.mode.name.lowercase()
-        findViewById<TextView>(R.id.tvModuleSummary).text = if (activeModule == ModuleId.DOWNLOADER) {
-            val queue = downloadSummary.describe()
-            val bridgeText = if (bridge.unavailableReason() == null) "Bridge siap" else "Bridge off"
-            "$queue · $bridgeText · $mode"
-        } else {
-            "${badge?.label ?: status.label} · $mode"
+        val detail = if (activeModule == ModuleId.DOWNLOADER) {
+            "${downloadSummary.describe()} · ${if (bridge.unavailableReason() == null) "Bridge siap" else "Bridge off"}"
+        } else badge?.label ?: status.label
+        findViewById<TextView>(R.id.slotModule).text = android.text.SpannableString("● $detail · $mode · ${filesDir.usableSpace / 1_000_000_000} GB bebas").apply {
+            setSpan(android.text.style.ForegroundColorSpan(statusColor), 0, 1, 0)
         }
-        findViewById<ImageView>(R.id.imgModuleDot).imageTintList = ColorStateList.valueOf(statusColor)
         if (activeModule != ModuleId.DOWNLOADER && ::moduleCard.isInitialized) moduleCard.bind(activeModule, status, statusColor, router.mode)
     }
 
@@ -446,7 +443,7 @@ class MainActivity : Activity() {
 
     /** Bagian tema yang tidak bisa ditangani tag: kubah, signature, status berwarna, panel Downloader. */
     private fun onThemeApplied(t: ThemeApplier) {
-        findViewById<ImageView>(R.id.imgDome).setImageDrawable(t.domeDrawable())
+        findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader).refresh()
 
         // Signature: vektor bawaan, kecuali tema membawa font signature kustom → teks "Vails" dengan font itu.
         val customSignature = t.isCustomFont(ThemeApplier.Slot.SIGNATURE)

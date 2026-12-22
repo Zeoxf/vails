@@ -45,14 +45,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
-                <ImageView
-                    android:id="@+id/imgDome"
-                    android:layout_width="320dp"
-                    android:layout_height="160dp"
-                    android:layout_gravity="top|center_horizontal"
-                    android:importantForAccessibility="no"
-                    android:scaleType="fitXY"
-                    android:src="@drawable/bg_dome_header" />
+                <com.vails.core.ui.CloudHeaderView android:id="@+id/cloudHeader" android:layout_width="match_parent" android:layout_height="150dp" />
 
                 <ImageView
                     android:id="@+id/imgSignature"
@@ -104,71 +97,10 @@
                     android:tint="@color/vails_on_background" />
             </FrameLayout>
 
-            <!-- Slot indikator modul aktif + ringkasan status (menempel di dasar kubah) -->
-            <LinearLayout
-                android:tag="vt:card"
-                android:id="@+id/slotModule"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="-22dp"
-                android:layout_marginEnd="16dp"
-                android:background="@drawable/bg_module_slot"
-                android:elevation="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="10dp">
-
-                <ImageView
-                    android:tag="vt:vtile"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="@drawable/bg_vmark_tile"
-                    android:importantForAccessibility="no"
-                    android:padding="7dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_vails_v_mark" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:tag="vt:text.accent"
-                        android:id="@+id/tvModuleName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:letterSpacing="0.16"
-                        android:text="@string/nav_downloader"
-                        android:textColor="@color/vails_accent"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:tag="vt:text"
-                        android:id="@+id/tvModuleSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:singleLine="true"
-                        android:textColor="@color/vails_on_background"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:id="@+id/imgModuleDot"
-                    android:layout_width="12dp"
-                    android:layout_height="12dp"
-                    android:layout_marginStart="8dp"
-                    android:layout_marginEnd="6dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_status_dot" />
-            </LinearLayout>
+            <!-- Satu baris status sistem -->
+            <TextView android:id="@+id/slotModule" android:tag="vt:text.muted" android:layout_width="match_parent" android:layout_height="32dp"
+                android:paddingStart="16dp" android:paddingEnd="16dp" android:gravity="center" android:singleLine="true" android:ellipsize="end"
+                android:textColor="@color/vails_muted" android:textSize="12sp" />
         </LinearLayout>
     </FrameLayout>
 

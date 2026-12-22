@@ -41,16 +41,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
             <EditText
                 android:tag="vt:input vt:text"
                 android:id="@+id/etUrl"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="52dp"
                 android:maxLines="4"
-                android:layout_weight="1"
                 android:background="@drawable/bg_input"
                 android:hint="@string/hint_url"
                 android:imeOptions="actionDone"
@@ -61,26 +60,12 @@
                 android:textColorHint="@color/vails_muted"
                 android:textSize="14sp" />
 
-            <ImageView
-                android:tag="vt:btn.ghost vt:tint"
-                android:id="@+id/btnClear"
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_btn_ghost"
-                android:clickable="true"
-                android:contentDescription="@string/cd_clear"
-                android:focusable="true"
-                android:padding="14dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_close"
-                android:tint="@color/vails_on_background" />
-
-            <TextView
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="end">
+<TextView
                 android:tag="vt:btn.ghost vt:text vt:drawtint.accent"
                 android:id="@+id/btnPaste"
                 android:layout_width="wrap_content"
-                android:layout_height="52dp"
+                android:layout_height="40dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_btn_ghost"
                 android:clickable="true"
@@ -95,6 +80,21 @@
                 android:text="@string/action_paste"
                 android:textColor="@color/vails_on_background"
                 android:textSize="14sp" />
+<ImageView
+                android:tag="vt:btn.ghost vt:tint"
+                android:id="@+id/btnClear"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_btn_ghost"
+                android:clickable="true"
+                android:contentDescription="@string/cd_clear"
+                android:focusable="true"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                android:tint="@color/vails_on_background" />
+</LinearLayout>
         </LinearLayout>
 
         <TextView
@@ -119,16 +119,30 @@
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
-        <Switch
+        
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+<Switch
             android:tag="vt:text"
             android:id="@+id/swSha"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
+ android:layout_weight="1"
             android:layout_height="48dp"
-            android:layout_marginTop="10dp"
+            
             android:text="@string/toggle_sha"
             android:textColor="@color/vails_on_background"
-            android:textSize="14sp" />
-
+            android:textSize="12sp" />
+<Switch
+            android:tag="vt:text"
+            android:id="@+id/swAutoOpen"
+            android:layout_width="0dp"
+ android:layout_weight="1"
+ android:layout_marginStart="12dp"
+            android:layout_height="48dp"
+            android:text="@string/toggle_auto_open"
+            android:textColor="@color/vails_on_background"
+            android:textSize="12sp" />
+</LinearLayout>
         <EditText
             android:tag="vt:input vt:text vt:font.mono"
             android:id="@+id/etSha"
@@ -145,14 +159,7 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <Switch
-            android:tag="vt:text"
-            android:id="@+id/swAutoOpen"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:text="@string/toggle_auto_open"
-            android:textColor="@color/vails_on_background"
-            android:textSize="14sp" />
+        
 
         <Button
             android:tag="vt:btn.primary vt:text.onprimary vt:font.display"

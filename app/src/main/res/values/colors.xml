@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Palet Vails (dark, bernuansa indigo — bukan abu-abu datar) -->
-    <color name="vails_background">#0D0E14</color>
-    <color name="vails_surface">#1B1E2C</color>
-    <color name="vails_surface_high">#252941</color>
-    <color name="vails_surface_input">#12141F</color>
-    <color name="vails_outline">#2C3150</color>
-    <color name="vails_primary">#7C8CFF</color>
-    <color name="vails_accent">#38BDF8</color>
-    <color name="vails_on_primary">#0D0E14</color>
-    <color name="vails_on_background">#E8EAF6</color>
-    <color name="vails_muted">#98A0BD</color>
-    <color name="vails_ok">#4ADE80</color>
+    <color name="vails_background">#080D12</color>
+    <color name="vails_surface">#14232D</color>
+    <color name="vails_surface_high">#192B36</color>
+    <color name="vails_surface_input">#192B36</color>
+    <color name="vails_outline">#263C48</color>
+    <color name="vails_primary">#5DE7D0</color>
+    <color name="vails_accent">#66BDEB</color>
+    <color name="vails_on_primary">#080D12</color>
+    <color name="vails_on_background">#E5F2F4</color>
+    <color name="vails_muted">#91A8B2</color>
+    <color name="vails_ok">#45D98B</color>
     <color name="vails_warn">#FBBF24</color>
     <color name="vails_bad">#F87171</color>
 

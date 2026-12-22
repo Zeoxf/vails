@@ -252,14 +252,11 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         content.removeAllViews()
         fun text(s: String, size: Float, color: Int) = TextView(activity).apply { text = s; textSize = size; setTextColor(color) }
 
-        content.addView(text("V · CONVERTER", 20f, c.onBackground).apply {
-            gravity = Gravity.CENTER
-            background = cached("dome") { it.domeDrawable() }
-        }, LinearLayout.LayoutParams(-1, Ui.dp(activity, 72)))
+        content.addView(text("V · CONVERTER", 18f, c.onBackground).apply { setPadding(Ui.dp(activity, 4), Ui.dp(activity, 4), 0, 0) })
         status = text("", 12f, c.muted).also { content.addView(it) }
 
         val engineBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        engineText = text("", 13f, c.onBackground)
+        engineText = text("", 13f, c.onBackground).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         engineBar.addView(engineText, LinearLayout.LayoutParams(0, -2, 1f))
         engineBar.addView(chip("Perbaiki / Diagnostik", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
         content.addView(engineBar)
@@ -450,7 +447,10 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
         controls.removeAllViews()
-        if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() })
+        if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() }.apply {
+            background = cached("primary") { it.gradient(it.spec.gradients.primary, Ui.dp(activity, 24).toFloat()) }
+            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(activity, 48), 1f).apply { marginEnd = Ui.dp(activity, 8) }
+        })
         else {
             val paused = runner?.control?.isPaused == true
             controls.addView(action(if (paused) "Lanjut" else "Jeda", false) { runner?.control?.let { if (it.isPaused) it.resume() else it.pause() }; refresh() })

@@ -181,7 +181,12 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         find<View>(R.id.albumRoot).setBackgroundColor(c.background)
         listOf(R.id.albumHeading, R.id.albumSearch, R.id.albumMode, R.id.actRename, R.id.actPin,
             R.id.actExport, R.id.actConvert, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
-        find<EditText>(R.id.albumSearch).setHintTextColor(c.muted)
+        find<EditText>(R.id.albumSearch).apply {
+            setHintTextColor(c.muted)
+            background = ThemeManager.current.card(24f)
+            setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0)
+        }
+        find<View>(R.id.albumSelectionBar).background = ThemeManager.current.card(16f)
         shelfViews.forEach { (s, v) ->
             v.text = "${s.label} ${all.count { it.on(s) }}"
             val on = s == shelf
