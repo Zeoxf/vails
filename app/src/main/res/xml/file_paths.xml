@@ -5,6 +5,7 @@
     <cache-path name="shared" path="shared/" />
     <files-path name="packs" path="packs/" />
     <files-path name="export" path="export/" />
+    <files-path name="converted" path="library/converted/" />
     <external-files-path name="exports" path="Export/" />
     <external-files-path name="downloads" path="Download/" />
 </paths>

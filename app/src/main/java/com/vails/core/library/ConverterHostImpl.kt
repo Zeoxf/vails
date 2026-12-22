@@ -1,6 +1,7 @@
 package com.vails.core.library
 
 import com.vails.contract.ConverterHost
+import com.vails.contract.LibraryEvents
 import com.vails.contract.MediaAsset
 import com.vails.contract.MediaNote
 import org.json.JSONObject
@@ -24,11 +25,13 @@ class ConverterHostImpl(private val dedupFile: File) : ConverterHost {
         com.vails.core.downloader.DownloadEngine.get(context).settingsStore.load().bridgeDir
 
     @Synchronized override fun commitAsset(asset: MediaAsset, dedupKey: String) {
-        Library.index.put(AssetRecord(asset, checksumStatus = ChecksumStatus.VERIFIED))
+        // Percobaan ulang tidak boleh menimpa data pengayaan yang sudah ada.
+        if (Library.index.record(asset.id) == null) Library.index.put(AssetRecord(asset, checksumStatus = ChecksumStatus.VERIFIED))
         val map = read().put(dedupKey, asset.id)
         val tmp = File(dedupFile.path + ".tmp")
         tmp.writeText(map.toString())
         if (!tmp.renameTo(dedupFile)) { dedupFile.writeText(map.toString()); tmp.delete() }
+        LibraryEvents.changed()
     }
 
     override fun addNote(note: MediaNote) {

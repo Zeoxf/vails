@@ -33,6 +33,9 @@ object VailsFiles {
     /** Indeks pustaka & catatan (media_index.json, notes.json). Privat, tidak dibagikan via FileProvider. */
     fun libraryDir(context: Context) = File(context.filesDir, "library")
 
+    /** files-path "converted" (library/converted/) — hasil Converter & impor. Hanya subfolder ini yang dibagikan. */
+    fun convertedDir(context: Context) = File(libraryDir(context), "converted")
+
     /** Folder bersama Termux Bridge (inbox/ & outbox/). Tidak dibagikan via FileProvider. */
     fun bridgeDir(context: Context): File =
         context.getExternalFilesDir("bridge") ?: File(context.filesDir, "bridge")
@@ -49,6 +52,7 @@ object VailsFiles {
         cacheSharedDir(context),
         packsDir(context),
         File(context.filesDir, "export"),
+        convertedDir(context),
         context.getExternalFilesDir("Export"),
         context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
     ).filterNotNull()

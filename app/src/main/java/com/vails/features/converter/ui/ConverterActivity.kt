@@ -788,7 +788,9 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         }
     }
 
-    private fun noAsset() = VailsToast.show(activity, "Hasil ini bukan aset media; gunakan Bagikan", Severity.INFO)
+    private fun noAsset() = VailsToast.show(activity,
+        if (results.any { it is ConversionResult.Success && it.indexPending }) "Tersimpan, pengindeksan tertunda. Buka Album untuk mencoba lagi."
+        else "Hasil ini bukan aset media; gunakan Bagikan", Severity.INFO)
 
     private fun bundleOutputs(good: List<ConversionResult.Success>) {
         val uris = good.flatMap { it.outputUris }

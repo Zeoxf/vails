@@ -87,7 +87,7 @@ object ConverterParams {
 
 /** Hasil konversi. Konflik duplikat ditangani UI sebelum commit. */
 sealed class ConversionResult {
-    data class Success(val outputUris: List<Uri>, val dedupKey: String, val logLines: List<String> = emptyList(), val assetId: String? = null) : ConversionResult()
+    data class Success(val outputUris: List<Uri>, val dedupKey: String, val logLines: List<String> = emptyList(), val assetId: String? = null, val indexPending: Boolean = false) : ConversionResult()
     data class Duplicate(val existingAssetId: String, val dedupKey: String) : ConversionResult()
     data class NeedsModule(val capability: ConverterCapability, val hint: String) : ConversionResult()
     data class Failed(val reason: String, val retryable: Boolean = false) : ConversionResult()

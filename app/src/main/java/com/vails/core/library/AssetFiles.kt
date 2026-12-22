@@ -92,6 +92,7 @@ object AssetFiles {
         val root = when (parts[0]) {
             "downloads" -> context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             "exports" -> context.getExternalFilesDir("Export")
+            "converted" -> VailsFiles.convertedDir(context)
             else -> null
         } ?: return null
         val file = File(root, parts.drop(1).joinToString("/"))

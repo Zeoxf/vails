@@ -12,7 +12,9 @@ import android.widget.GridView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.vails.contract.AssetKind
+import com.vails.contract.LibraryEvents
 import com.vails.contract.ModuleRouter
+import com.vails.contract.PendingIndex
 import com.vails.contract.RedactionOptions
 import com.vails.core.R
 import com.vails.core.RouterPrefs
@@ -74,6 +76,10 @@ class AlbumStage(private val activity: Activity, private val root: View) {
 
     private fun <T : View> find(id: Int): T = root.findViewById(id)
 
+    private val libraryChanged: () -> Unit = {
+        activity.runOnUiThread { if (!activity.isDestroyed && !worker.isShutdown) reload() }
+    }
+
     fun create(state: Bundle?) {
         relinkId = state?.getString("relink")
         shelf = Shelf.values()[state?.getInt("shelf") ?: 0]
@@ -133,9 +139,10 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         find<View>(R.id.actCancel).setOnClickListener { selected.clear(); render(true) }
 
         buildAdapter()
+        LibraryEvents.add(libraryChanged)
     }
 
-    fun close() { worker.shutdown() }
+    fun close() { LibraryEvents.remove(libraryChanged); worker.shutdown() }
 
     fun save(out: Bundle) {
         out.putString("relink", relinkId)
@@ -155,6 +162,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
     fun reload() {
         val redacted = Redaction.active(activity)
         worker.execute {
+            PendingIndex.retry(activity.applicationContext)
             val next = AlbumRepository.load(activity.applicationContext, redacted)
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread

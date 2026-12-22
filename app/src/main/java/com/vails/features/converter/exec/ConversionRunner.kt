@@ -2,6 +2,8 @@ package com.vails.features.converter.exec
 
 import android.content.Context
 import com.vails.contract.AssetKind
+import com.vails.contract.CommitCode
+import com.vails.contract.CommitException
 import com.vails.contract.ConversionRequest
 import com.vails.contract.ConversionResult
 import com.vails.contract.ConverterCapability
@@ -9,8 +11,10 @@ import com.vails.contract.ConverterHostRegistry
 import com.vails.contract.ConverterRules
 import com.vails.contract.DuplicateChoice
 import com.vails.contract.MediaAsset
+import com.vails.contract.MediaCommit
 import com.vails.contract.MediaGroup
 import com.vails.contract.MediaNote
+import com.vails.contract.PendingIndex
 import com.vails.contract.Redactor
 import com.vails.contract.SecurityUtils
 import com.vails.contract.VailsFiles
@@ -46,6 +50,7 @@ class ConversionRunner(
 
     fun run(request: ConversionRequest, engineState: EngineState, trace: (JobEvent) -> Unit = {}): List<ConversionResult> {
         purgeStale()
+        PendingIndex.retry(context)
         val jobs: List<List<Int>> =
             if (request.preset.targetExt.equals("zip", true)) listOf(request.inputs.indices.toList())
             else request.inputs.indices.map { listOf(it) }
@@ -89,7 +94,7 @@ class ConversionRunner(
         }
 
         val isMedia = inputs.first().group != MediaGroup.TEXT && target != "zip"
-        val outDir = if (isMedia) File(VailsFiles.libraryDir(context), "converted") else VailsFiles.exportDir(context)
+        val outDir = if (isMedia) VailsFiles.convertedDir(context) else VailsFiles.exportDir(context)
         try { StorageGuard.check(outDir, StorageGuard.needed(inputs.sumOf { it.sizeBytes })) }
         catch (e: EngineFailure) { emit(trace, index, JobState.FAILED, e.message ?: ""); return ConversionResult.Failed(e.message ?: "Ruang kurang") }
 
@@ -130,35 +135,68 @@ class ConversionRunner(
         val outHash = SecurityUtils.sha256Hex(part)
 
         emit(trace, index, JobState.COMMITTING, "Commit atomik")
-        if (!part.renameTo(finalFile)) { part.delete(); return ConversionResult.Failed("Gagal memindahkan hasil ke tujuan", true) }
-        val sidecar = File(finalFile.path + ".vails.json")
-        var newAssetId: String? = null
-        try {
-            writeSidecar(sidecar, req, inputs, outHash, dedupKey)
-            if (isMedia && host != null) newAssetId = commitToLibrary(host, finalFile, inputs.first(), req, outHash, dedupKey, group.first())
+        // Tahap 1: media. Hanya kegagalan di sini yang membuat konversi dianggap gagal.
+        val saved = try {
+            MediaCommit.commit(part, outDir, finalFile.name, outHash)
         } catch (e: Exception) {
-            // Jangan tinggalkan hasil setengah tercatat.
-            finalFile.delete(); sidecar.delete()
-            emit(trace, index, JobState.FAILED, "Commit gagal")
-            return ConversionResult.Failed("Commit gagal: ${e.message}", true)
+            part.delete()
+            val why = if (e is CommitException) e.message else "COPY_IO: ${e.javaClass.simpleName}"
+            emit(trace, index, JobState.FAILED, "Commit gagal [$why]")
+            return ConversionResult.Failed("Commit gagal [$why]", true)
         }
-        emit(trace, index, JobState.DONE, "Selesai: ${finalFile.name}")
-        return ConversionResult.Success(listOf(VailsFiles.uriFor(context, finalFile)), dedupKey, log.map { Redactor.text(it) }, newAssetId)
+
+        // Tahap 2: sidecar & indeks. Media TIDAK dihapus walau tahap ini gagal.
+        try { writeSidecar(File(saved.path + ".vails.json"), req, inputs, outHash, dedupKey) }
+        catch (e: Exception) { emit(trace, index, JobState.COMMITTING, "Peringatan SIDECAR_ERR: ${e.javaClass.simpleName}") }
+
+        var newAssetId: String? = null
+        var pending = false
+        if (isMedia) {
+            var asset: MediaAsset? = null
+            try {
+                val built = buildAsset(saved, inputs.first(), outHash).also { asset = it }
+                val target2 = host ?: throw IllegalStateException("Library belum siap")
+                target2.commitAsset(built.copy(uri = VailsFiles.uriFor(context, saved).toString()), dedupKey)
+                newAssetId = built.id
+            } catch (e: Exception) {
+                pending = true
+                emit(trace, index, JobState.COMMITTING, "${CommitCode.INDEX_ERR.name}: ${e.javaClass.simpleName} · INDEX_PENDING")
+                try { asset?.let { PendingIndex.write(saved, it, dedupKey) } }
+                catch (w: Exception) { emit(trace, index, JobState.COMMITTING, "Penanda INDEX_PENDING gagal ditulis") }
+            }
+            newAssetId?.let { id ->
+                // Catatan bersifat tambahan; gagal tidak membatalkan apa pun.
+                try { linkNotes(host!!, id, saved.nameWithoutExtension, req, group.first()) }
+                catch (e: Exception) { emit(trace, index, JobState.COMMITTING, "Peringatan catatan gagal ditautkan") }
+            }
+        }
+        val uris = try { listOf(VailsFiles.uriFor(context, saved)) } catch (e: Exception) { emptyList() }
+        emit(trace, index, JobState.DONE, "Selesai: ${saved.name}" + if (pending) " (INDEX_PENDING)" else "")
+        return ConversionResult.Success(uris, dedupKey, log.map { Redactor.text(it) }, newAssetId, pending)
     }
 
-    private fun commitToLibrary(host: com.vails.contract.ConverterHost, file: File, src: ProbeResult, req: ConversionRequest, hash: String, key: String, srcIndex: Int): String {
-        val audioOut = file.extension.lowercase() in setOf("m4a", "aac", "wav", "mp3", "ogg", "opus", "flac")
-        val kind = if (audioOut) AssetKind.AUDIO else if (file.extension == "gif" || (file.extension == "jpg" && src.group == MediaGroup.VIDEO)) AssetKind.PHOTO else when (src.group) { MediaGroup.PHOTO -> AssetKind.PHOTO; MediaGroup.AUDIO -> AssetKind.AUDIO; else -> AssetKind.VIDEO }
-        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension) ?: src.mime
-        val asset = MediaAsset(
-            id = UUID.randomUUID().toString(), uri = VailsFiles.uriFor(context, file).toString(), mimeType = mime, kind = kind,
-            title = file.nameWithoutExtension, sha256 = hash, durationMs = src.durationMs, sizeBytes = file.length(), capturedAt = System.currentTimeMillis(),
+    private fun buildAsset(file: File, src: ProbeResult, hash: String): MediaAsset {
+        val ext = file.extension.lowercase()
+        val kind = when {
+            ext in setOf("m4a", "aac", "wav", "mp3", "ogg", "opus", "flac") -> AssetKind.AUDIO
+            ext == "gif" || (ext == "jpg" && src.group == MediaGroup.VIDEO) -> AssetKind.PHOTO
+            src.group == MediaGroup.PHOTO -> AssetKind.PHOTO
+            src.group == MediaGroup.AUDIO -> AssetKind.AUDIO
+            else -> AssetKind.VIDEO
+        }
+        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: src.mime
+        // uri sementara; diisi URI FileProvider saat commit indeks.
+        return MediaAsset(
+            id = UUID.randomUUID().toString(), uri = file.name, mimeType = mime, kind = kind,
+            title = file.nameWithoutExtension, sha256 = hash, durationMs = if (kind == AssetKind.PHOTO) 0L else src.durationMs,
+            sizeBytes = file.length(), capturedAt = System.currentTimeMillis(),
         )
-        host.commitAsset(asset, key)
+    }
+
+    private fun linkNotes(host: com.vails.contract.ConverterHost, assetId: String, title: String, req: ConversionRequest, srcIndex: Int) {
         // Backlink dua arah; titik waktu dibawa bila hasil berasal dari klip Viewer.
-        host.addNote(note(asset.id, "Hasil konversi", "Dari preset ${req.preset.label}", null))
-        req.inputs[srcIndex].assetId?.let { host.addNote(note(it, "Dikonversi → ${asset.title}", "Preset ${req.preset.label}", req.clipInMs)) }
-        return asset.id
+        host.addNote(note(assetId, "Hasil konversi", "Dari preset ${req.preset.label}", null))
+        req.inputs[srcIndex].assetId?.let { host.addNote(note(it, "Dikonversi → $title", "Preset ${req.preset.label}", req.clipInMs)) }
     }
 
     private fun note(assetId: String, title: String, body: String, atMs: Long?) = MediaNote(
@@ -189,7 +227,7 @@ class ConversionRunner(
     /** Sisa .part dari proses yang mati (lebih dari 1 jam) dibersihkan. */
     private fun purgeStale() {
         val cutoff = System.currentTimeMillis() - 60 * 60 * 1000
-        listOf(File(VailsFiles.libraryDir(context), "converted"), VailsFiles.exportDir(context)).forEach { dir ->
+        listOf(VailsFiles.convertedDir(context), VailsFiles.exportDir(context)).forEach { dir ->
             dir.listFiles { f -> f.name.endsWith(".part") && f.lastModified() < cutoff }?.forEach { it.delete() }
         }
     }
