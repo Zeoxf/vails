@@ -34,6 +34,7 @@ class ImportScreen : Activity() {
     private lateinit var importButton: Button
     private lateinit var result: TextView
     private var staged: File? = null
+    private var engine: EngineSection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +63,13 @@ class ImportScreen : Activity() {
         root.addView(importButton)
         result = Ui.body(this, "")
         root.addView(result)
+        engine = EngineSection(this).also { it.attach(root) }
         setContentView(scroll)
         ThemeManager.bind(this, scroll)
     }
 
     override fun onDestroy() {
+        engine?.close()
         worker.shutdown()
         super.onDestroy()
     }
@@ -84,6 +87,7 @@ class ImportScreen : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == EngineSection.REQUEST && resultCode == RESULT_OK) data?.data?.let { engine?.onPicked(it) }
         if (requestCode == REQ_PICK && resultCode == RESULT_OK) data?.data?.let { stage(it) }
     }
 

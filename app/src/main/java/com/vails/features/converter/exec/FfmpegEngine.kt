@@ -12,7 +12,7 @@ interface FfmpegBackend {
 
 /** Titik pemuatan backend dari paket. Belum ada pemuat: paket baru terpasang & terverifikasi, belum dieksekusi. */
 object FfmpegBackendLoader {
-    fun load(context: android.content.Context): FfmpegBackend? = BundledFfmpeg.backend()
+    fun load(context: android.content.Context): FfmpegBackend? = FfmpegRuntime.backend(context)
 }
 
 class FfmpegEngine(private val backendProvider: (android.content.Context) -> FfmpegBackend? = FfmpegBackendLoader::load) : ConversionEngine {
@@ -20,7 +20,7 @@ class FfmpegEngine(private val backendProvider: (android.content.Context) -> Ffm
 
     override fun run(ctx: EngineContext) {
         val backend = backendProvider(ctx.context)
-            ?: throw EngineFailure("FFmpeg tidak ikut dalam APK ini (taruh AAR di app/libs lalu build ulang)")
+            ?: throw EngineFailure("FFmpeg belum siap: pasang lewat Impor Paket")
 
         val input = ctx.inputs.first()
         val staged = File(ctx.context.cacheDir, "ffmpeg-in-${System.nanoTime()}.${input.ext.ifEmpty { "bin" }}")

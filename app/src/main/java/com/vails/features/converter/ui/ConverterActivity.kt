@@ -2,7 +2,7 @@ package com.vails.features.converter.ui
 
 import com.vails.features.converter.exec.PhotoBake
 import com.vails.features.converter.exec.BridgeEngine
-import com.vails.features.converter.exec.BundledFfmpeg
+import com.vails.features.converter.exec.FfmpegRuntime
 import com.vails.features.converter.exec.ResultImporter
 import com.vails.contract.ConverterHostRegistry
 import com.vails.core.ui.VailsConfirmSheet
@@ -98,7 +98,7 @@ class ConverterActivity : Activity() {
     }
 
     private val engines get() = EngineState(
-        ffmpegInstalled = BundledFfmpeg.available,
+        ffmpegInstalled = FfmpegRuntime.usable(this),
         bridgeAllowed = allowBridge,
     )
 
@@ -109,6 +109,11 @@ class ConverterActivity : Activity() {
         intake(intent)
         ThemeManager.bind(this, content) { build() }
     }
+
+    private val engineChanged: () -> Unit = { FfmpegRuntime.reset(); refresh() }
+
+    override fun onStart() { super.onStart(); ModuleRouter.addEngineListener(engineChanged); refresh() }
+    override fun onStop() { ModuleRouter.removeEngineListener(engineChanged); super.onStop() }
 
     override fun onDestroy() { runner?.control?.cancel(); worker.shutdown(); super.onDestroy() }
 
@@ -228,7 +233,10 @@ class ConverterActivity : Activity() {
         presetRow.addView(chip("Handoff", false) { handoff() })
         presetRow.addView(chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() })
         presetRow.addView(chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") })
-        presetRow.addView(chip(if (BundledFfmpeg.available) "FFmpeg ✓" else "FFmpeg ✗", false) { VailsToast.show(this, if (BundledFfmpeg.available) "FFmpeg ikut dalam APK" else "Taruh AAR di app/libs lalu build ulang ", Severity.INFO) })
+        val ready = FfmpegRuntime.usable(this)
+        presetRow.addView(chip(if (ready) "FFmpeg ✓" else if (FfmpegRuntime.loadError != null) "FFmpeg !" else "FFmpeg ✗", false) {
+            VailsToast.show(this, FfmpegRuntime.loadError ?: if (ready) "Mesin FFmpeg siap" else "Pasang lewat menu Impor Paket", Severity.INFO)
+        })
 
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"

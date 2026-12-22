@@ -227,6 +227,12 @@ class ModuleRouter(
         @Volatile
         var defaultAssetResolver: AssetResolver? = null
 
+        private val engineListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+        fun addEngineListener(l: () -> Unit) { engineListeners.add(l) }
+        fun removeEngineListener(l: () -> Unit) { engineListeners.remove(l) }
+        /** Dipanggil di main thread setelah mesin dipasang atau dicopot. */
+        fun notifyEngineChanged() = engineListeners.forEach { it() }
+
         const val EXTRA_MODULE_ID = "com.vails.extra.MODULE_ID"
         const val EXTRA_ACTION = "com.vails.extra.ACTION"
         const val EXTRA_PARAMS = "com.vails.extra.PARAMS"
