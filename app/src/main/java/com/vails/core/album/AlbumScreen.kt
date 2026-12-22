@@ -185,6 +185,9 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             setHintTextColor(c.muted)
             background = ThemeManager.current.card(24f)
             setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+            compoundDrawableTintList = android.content.res.ColorStateList.valueOf(c.muted)
+            compoundDrawablePadding = Ui.dp(activity, 12)
         }
         find<View>(R.id.albumSelectionBar).background = ThemeManager.current.card(16f)
         shelfViews.forEach { (s, v) ->

@@ -10,10 +10,8 @@
 
     <!-- Kartu input -->
     <LinearLayout
-        android:tag="vt:card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_card"
         android:orientation="vertical"
         android:padding="16dp">
 
@@ -43,10 +41,15 @@
             android:layout_marginTop="10dp"
             android:orientation="vertical">
 
-            <EditText
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+<EditText
                 android:tag="vt:input vt:text"
                 android:id="@+id/etUrl"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
+ android:layout_weight="1"
+ android:drawableStart="@drawable/ic_link"
+ android:drawablePadding="10dp"
+ android:drawableTint="@color/vails_primary"
                 android:layout_height="wrap_content"
                 android:minHeight="52dp"
                 android:maxLines="4"
@@ -59,6 +62,10 @@
                 android:textColor="@color/vails_on_background"
                 android:textColorHint="@color/vails_muted"
                 android:textSize="14sp" />
+<ImageView android:id="@+id/btnQueue" android:layout_width="52dp" android:layout_height="52dp" android:layout_marginStart="10dp"
+    android:padding="14dp" android:src="@drawable/ic_send" android:tint="@color/vails_on_primary" android:clickable="true" android:focusable="true"
+    android:contentDescription="@string/action_queue" />
+</LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="end">
 <TextView
@@ -121,28 +128,29 @@
 
         
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
-<Switch
+        <Switch
             android:tag="vt:text"
             android:id="@+id/swSha"
-            android:layout_width="0dp"
- android:layout_weight="1"
+            android:layout_width="match_parent"
             android:layout_height="48dp"
             
             android:text="@string/toggle_sha"
             android:textColor="@color/vails_on_background"
-            android:textSize="12sp" />
+            android:textSize="14sp"
+ android:drawableStart="@drawable/ic_shield"
+ android:drawableTint="@color/vails_primary"
+ android:drawablePadding="14dp" />
 <Switch
             android:tag="vt:text"
             android:id="@+id/swAutoOpen"
-            android:layout_width="0dp"
- android:layout_weight="1"
- android:layout_marginStart="12dp"
+            android:layout_width="match_parent"
             android:layout_height="48dp"
             android:text="@string/toggle_auto_open"
             android:textColor="@color/vails_on_background"
-            android:textSize="12sp" />
-</LinearLayout>
+            android:textSize="14sp"
+ android:drawableStart="@drawable/ic_picture"
+ android:drawableTint="@color/vails_primary"
+ android:drawablePadding="14dp" />
         <EditText
             android:tag="vt:input vt:text vt:font.mono"
             android:id="@+id/etSha"
@@ -161,19 +169,7 @@
 
         
 
-        <Button
-            android:tag="vt:btn.primary vt:text.onprimary vt:font.display"
-            android:id="@+id/btnQueue"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/bg_btn_primary"
-            android:fontFamily="sans-serif-medium"
-            android:stateListAnimator="@null"
-            android:text="@string/action_queue"
-            android:textAllCaps="false"
-            android:textColor="@color/vails_on_primary"
-            android:textSize="16sp" />
+        
 
         <TextView
             android:tag="vt:text.muted"

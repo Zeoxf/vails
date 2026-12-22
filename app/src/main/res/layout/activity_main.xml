@@ -45,14 +45,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
-                <com.vails.core.ui.CloudHeaderView android:id="@+id/cloudHeader" android:layout_width="match_parent" android:layout_height="150dp" />
+                <com.vails.core.ui.CloudHeaderView android:id="@+id/cloudHeader" android:layout_width="match_parent" android:layout_height="190dp" />
 
                 <ImageView
                     android:id="@+id/imgSignature"
                     android:layout_width="150dp"
                     android:layout_height="103dp"
                     android:layout_gravity="top|center_horizontal"
-                    android:layout_marginTop="22dp"
+                    android:layout_marginTop="28dp"
                     android:contentDescription="@string/cd_signature"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_vails_signature" />
@@ -71,30 +71,30 @@
                     android:visibility="gone" />
 
                 <ImageButton
-                    android:tag="vt:iconbtn vt:tint"
+                    android:tag="vt:tint"
                     android:id="@+id/btnMenuLeft"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_gravity="top|left"
                     android:layout_marginStart="12dp"
                     android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_icon_button"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/cd_menu_left"
-                    android:src="@drawable/ic_menu_dots_vertical"
-                    android:tint="@color/vails_on_background" />
+                    android:src="@drawable/ic_menu_lines"
+                    android:tint="@color/vails_accent" />
 
                 <ImageButton
-                    android:tag="vt:iconbtn vt:tint"
+                    android:tag="vt:tint"
                     android:id="@+id/btnMenuRight"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_gravity="top|right"
                     android:layout_marginTop="12dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_icon_button"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/cd_menu_right"
-                    android:src="@drawable/ic_menu_dots_vertical"
-                    android:tint="@color/vails_on_background" />
+                    android:src="@drawable/ic_crown"
+                    android:tint="@color/vails_accent" />
             </FrameLayout>
 
             <!-- Satu baris status sistem -->

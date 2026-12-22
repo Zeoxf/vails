@@ -147,6 +147,7 @@ class DownloaderPanel(
             etSha.text.clear()
         }
         root.findViewById<View>(R.id.btnQueue).setOnClickListener { onQueue() }
+        styleSend()
         tvClear.setOnClickListener {
             val n = scheduler.clearFinished()
             if (n > 0) toast("$n item dibersihkan")
@@ -219,6 +220,7 @@ class DownloaderPanel(
 
     /** Tema berubah: tag `vt:*` sudah diterapkan binder; bangun ulang bagian dinamis (chip & tabel). */
     fun onThemeChanged() {
+        styleSend()
         buildTargetChips()
         buildSourceBadges()
         lastSignature = null
@@ -257,7 +259,25 @@ class DownloaderPanel(
             ).apply { marginEnd = Ui.dp(activity, 8) }
             setOnClickListener { onClick() }
             theme.apply(this)
+            if (selected) outline(this)
         }
+
+    /** Chip terpilih: bingkai gradien di atas permukaan gelap. */
+    private fun outline(chip: TextView) {
+        val c = com.vails.core.theme.ThemeManager.current
+        val r = Ui.dp(activity, 24).toFloat()
+        val inner = android.graphics.drawable.GradientDrawable().apply { setColor(c.colors.surface); cornerRadius = r }
+        val edge = Ui.dp(activity, 2)
+        chip.background = android.graphics.drawable.LayerDrawable(arrayOf(c.gradient(c.spec.gradients.primary, r), inner))
+            .apply { setLayerInset(1, edge, edge, edge, edge) }
+        chip.setTextColor(c.colors.onBackground)
+        chip.tag = null // agar penerapan tema berikutnya tidak menimpa bingkai
+    }
+
+    private fun styleSend() {
+        val c = com.vails.core.theme.ThemeManager.current
+        root.findViewById<View>(R.id.btnQueue).background = c.gradient(c.spec.gradients.primary, Ui.dp(activity, 26).toFloat())
+    }
 
     // ------------------------------------------------------------------ badge sumber
 

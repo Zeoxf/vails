@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -17,52 +19,80 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
         set(v) { if (field != v) { field = v; contentDescription = v; invalidate() } }
 
     private val d = resources.displayMetrics.density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * d }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 13 * d; textAlign = Paint.Align.RIGHT; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 17 * d; textAlign = Paint.Align.CENTER; typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
     private val arch = RectF()
+    private val star = Path()
     private var colors = IntArray(0)
+    private var arcShader: Shader? = null
+    private var puffs = emptyList<Puff>()
+
+    private class Puff(val x: Float, val y: Float, val r: Float, val shader: Shader)
 
     /** Dipanggil saat ukuran atau tema berubah; shader tidak dibuat ulang di onDraw. */
     fun refresh() {
         if (width == 0) return
         val list = ThemeManager.current.spec.gradients.domeRing.colors
         colors = if (list.size > 1) list.toIntArray() else intArrayOf(list[0], list[0])
-        val r = minOf(width * 0.42f, height - 4 * d)
+        val r = minOf(width * 0.43f, height - 26 * d)
         val cx = width / 2f
-        arch.set(cx - r, height - r - 2 * d, cx + r, height + r - 2 * d)
-        line.shader = LinearGradient(arch.left, 0f, arch.right, 0f, colors, null, Shader.TileMode.CLAMP)
-        fill.shader = LinearGradient(arch.left, 0f, arch.right, 0f, colors, null, Shader.TileMode.CLAMP)
-        fill.alpha = 38
+        arch.set(cx - r, 10 * d, cx + r, 10 * d + 2 * r)
+        arcShader = LinearGradient(arch.left, 0f, arch.right, 0f, colors, null, Shader.TileMode.CLAMP)
+        val base = arch.centerY()
+        fun side(edge: Float, dir: Float, color: Int) = CLOUD.map { (dx, dy, pr) ->
+            val x = edge + dir * dx * d
+            val y = base + dy * d
+            val rad = pr * d
+            val mid = (color and 0x00FFFFFF) or 0x66000000
+            val core = (color and 0x00FFFFFF) or 0x33000000
+            Puff(x, y, rad, RadialGradient(x, y - rad * 0.25f, rad * 1.25f, intArrayOf(core, mid, color and 0x00FFFFFF), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP))
+        }
+        puffs = side(0f, 1f, colors.first()) + side(width.toFloat(), -1f, colors.last())
         invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = refresh()
 
-    private fun cloud(c: Canvas, x: Float, y: Float, color: Int) {
-        dot.color = color
-        dot.alpha = 42
-        for ((dx, dy, r) in PUFFS) c.drawCircle(x + dx * d, y + dy * d, r * d, dot)
-    }
-
     override fun onDraw(c: Canvas) {
         if (colors.isEmpty()) return
-        c.drawArc(arch, 180f, 180f, true, fill)
-        c.drawArc(arch, 180f, 180f, false, line)
-        cloud(c, arch.left + 8 * d, height - 14 * d, colors.first())
-        cloud(c, arch.right - 8 * d, height - 14 * d, colors.last())
-        dot.color = colors[colors.size / 2]
-        dot.alpha = 150
-        for ((fx, fy) in STARS) c.drawCircle(arch.left + fx * arch.width(), fy * height, 1.4f * d, dot)
-        text.color = ThemeManager.current.colors.onBackground
-        c.drawText(label, arch.right - 34 * d, height - 12 * d, text)
+        // Busur bercahaya: beberapa goresan lebar transparan lalu inti terang.
+        line.shader = arcShader
+        for ((w, a) in GLOW) {
+            line.strokeWidth = w * d
+            line.alpha = a
+            c.drawArc(arch, 180f, 180f, false, line)
+        }
+        for (p in puffs) {
+            paint.shader = p.shader
+            c.drawCircle(p.x, p.y, p.r * 1.25f, paint)
+        }
+        paint.shader = null
+        for ((i, s) in STARS.withIndex()) {
+            paint.color = colors[i % colors.size]
+            val x = s.first * width
+            val y = s.second * height
+            val k = (if (i % 2 == 0) 6f else 3.5f) * d
+            star.rewind()
+            star.moveTo(x, y - k)
+            star.quadTo(x, y, x + k, y)
+            star.quadTo(x, y, x, y + k)
+            star.quadTo(x, y, x - k, y)
+            star.quadTo(x, y, x, y - k)
+            c.drawPath(star, paint)
+        }
+        text.color = ThemeManager.current.colors.accent
+        c.drawText(label, width / 2f, 154 * d, text)
     }
 
     private companion object {
-        val PUFFS = listOf(Triple(-22f, 4f, 14f), Triple(-4f, -4f, 20f), Triple(18f, 3f, 15f))
-        val STARS = listOf(0.18f to 0.52f, 0.29f to 0.24f, 0.71f to 0.2f, 0.83f to 0.55f, 0.62f to 0.09f)
+        val GLOW = listOf(22f to 18, 14f to 34, 8f to 80, 4f to 255)
+        val CLOUD = listOf(
+            Triple(4f, -6f, 30f), Triple(34f, 6f, 26f), Triple(62f, 22f, 22f), Triple(14f, 22f, 36f),
+            Triple(50f, 36f, 30f), Triple(92f, 36f, 18f),
+        )
+        val STARS = listOf(0.09f to 0.4f, 0.8f to 0.52f, 0.22f to 0.62f, 0.92f to 0.3f, 0.73f to 0.22f, 0.29f to 0.2f)
     }
 }

@@ -279,7 +279,10 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         }
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        controls = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        controls = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(Ui.dp(activity, 12), 0, Ui.dp(activity, 12), Ui.dp(activity, 8))
+        }
         content.addView(controls)
         post = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
         content.addView(post)
@@ -449,14 +452,15 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         controls.removeAllViews()
         if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() }.apply {
             background = cached("primary") { it.gradient(it.spec.gradients.primary, Ui.dp(activity, 24).toFloat()) }
-            layoutParams = LinearLayout.LayoutParams(0, Ui.dp(activity, 48), 1f).apply { marginEnd = Ui.dp(activity, 8) }
+            textSize = 17f
+            layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(activity, 56)).apply { bottomMargin = Ui.dp(activity, 8) }
         })
         else {
             val paused = runner?.control?.isPaused == true
             controls.addView(action(if (paused) "Lanjut" else "Jeda", false) { runner?.control?.let { if (it.isPaused) it.resume() else it.pause() }; refresh() })
             controls.addView(action("Batal", false) { runner?.control?.cancel() })
         }
-        controls.addView(action("Salin Log", false) { copyLog() })
+        controls.addView(action("Salin Log", false) { copyLog() }.apply { layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(activity, 48)) })
         adapter.notifyDataSetChanged()
     }
 

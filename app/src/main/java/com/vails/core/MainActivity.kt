@@ -444,6 +444,8 @@ class MainActivity : Activity() {
     /** Bagian tema yang tidak bisa ditangani tag: kubah, signature, status berwarna, panel Downloader. */
     private fun onThemeApplied(t: ThemeApplier) {
         findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader).refresh()
+        val ring = t.spec.gradients.domeRing.colors
+        findViewById<View>(R.id.contentRoot).background = com.vails.core.ui.WaveBackground(ring.first(), ring.last())
 
         // Signature: vektor bawaan, kecuali tema membawa font signature kustom → teks "Vails" dengan font itu.
         val customSignature = t.isCustomFont(ThemeApplier.Slot.SIGNATURE)
