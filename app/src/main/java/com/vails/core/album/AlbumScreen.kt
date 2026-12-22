@@ -91,6 +91,10 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = Ui.dp(activity, 8) })
             shelfViews[s] = chip
         }
+        find<TextView>(R.id.albumHeading).apply {
+            text = "Viewer"
+            visibility = if (activity is AlbumScreen) View.VISIBLE else View.INVISIBLE
+        }
         find<EditText>(R.id.albumSearch).apply {
             setText(query)
             addTextChangedListener(object : TextWatcher {

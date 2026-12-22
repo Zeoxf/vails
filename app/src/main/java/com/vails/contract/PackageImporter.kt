@@ -38,7 +38,7 @@ class PackageImporter(
         }
 
         if (EngineFiles.isEngineArchive(zip)) {
-            return ImportResult.Rejected("Ini arsip mesin FFmpeg; pasang lewat Impor Paket → Pendukung App")
+            return ImportResult.Rejected("Ini arsip mesin FFmpeg; pasang lewat Impor Paket → Paket yang Didukung")
         }
 
         packsDir.mkdirs()

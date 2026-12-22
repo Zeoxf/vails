@@ -31,7 +31,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 
-/** Kartu "Pendukung App": unduh/impor, hash streaming, pasang dan copot mesin FFmpeg. */
+/** Kartu "Paket yang Didukung": unduh/impor, hash streaming, pasang dan copot mesin FFmpeg. */
 class EngineSection(private val activity: Activity) {
     private val worker = Executors.newSingleThreadExecutor()
     private val staging = File(activity.filesDir, "packages/.staging")
@@ -52,15 +52,20 @@ class EngineSection(private val activity: Activity) {
     fun attach(root: LinearLayout) {
         fun button(to: LinearLayout, label: String, click: () -> Unit) =
             Ui.button(activity, label) { if (!InstallGate.busy.get()) click() }.also { to.addView(it) }
-        root.addView(Ui.title(activity, "Pendukung App"))
+        root.addView(Ui.title(activity, "Paket yang Didukung"))
+        root.addView(Ui.body(activity, "FFmpeg Full Engine (${EngineStore.ID} · v${EngineStore.VERSION})\n" +
+            "±${SIZE_BYTES / 1_000_000} MB · arm64-v8a & armeabi-v7a · Lisensi GPL v3"))
+        root.addView(Ui.body(activity, URL).apply { setTextIsSelectable(true) })
         info = Ui.body(activity, "").also { root.addView(it) }
         button(root, "Unduh & Pasang") { download(URL, "Registry") }
-        button(root, "Pakai Link Manual") { manualLink() }
-        button(root, "Impor Lokal (.zip/.aar)") {
+        // Menyalin tautan aman dilakukan walau ada proses lain, jadi tidak lewat InstallGate.
+        root.addView(Ui.button(activity, "Salin Link") { copy(URL) })
+        button(root, "Pasang dari Lokal (.zip/.aar)") {
             @Suppress("DEPRECATION")
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST)
         }
-        button(root, "Copot Mesin FFmpeg") { uninstall() }
+        button(root, "Copot") { uninstall() }
+        button(root, "Pakai Link Manual") { manualLink() }
         button(root, "Perbaiki / Diagnostik") { diagnose() }
         cancel = Ui.button(activity, "Batal unduhan") { token?.cancel(CancelToken.Reason.CANCEL) }.also { root.addView(it); it.visibility = View.GONE }
         bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.INVISIBLE }
@@ -79,8 +84,6 @@ class EngineSection(private val activity: Activity) {
         if (file.isFile) rehash()
     }
 
-    fun fromRegistry() = download(URL, "Registry")
-
     fun close() { token?.cancel(CancelToken.Reason.SHUTDOWN); worker.shutdown() }
 
     private fun refresh() {
@@ -89,9 +92,9 @@ class EngineSection(private val activity: Activity) {
         info.text = "FFmpeg Full Engine (${EngineStore.ID})\nStatus: ${report.status.label}" +
             (report.detail?.let { "\n$it" } ?: "") +
             "\nABI perangkat: ${android.os.Build.SUPPORTED_ABIS.joinToString()}" +
-            "\nUnduhan ±${SIZE_BYTES / 1_000_000} MB, hanya ABI perangkat yang dipasang" +
+            "\nHanya pustaka untuk ABI perangkat yang dipasang" +
             "\nSumber: ${meta?.optString("sourceType") ?: "Registry / Link Manual / File Lokal"}" +
-            (meta?.let { "\nHash: ${it.optString("hashStatus")}" } ?: "")
+            (meta?.let { "\nHash: ${it.optString("hashStatus").replace('_', '-')}" } ?: "")
     }
 
     private fun toast(text: String, severity: Severity = Severity.INFO) = VailsToast.show(activity, text, severity)
@@ -166,7 +169,7 @@ class EngineSection(private val activity: Activity) {
             } }
             if (!localPart.renameTo(file)) throw IOException("Gagal menyimpan staging")
             store.put(file, StagingMetaStore.Meta("File Lokal", uri.toString(), "ffmpeg.aar"))
-        }) { rehash() }
+        }) { rehash(autoInstall = true) }
     }
 
     /** Arsip mesin yang dipilih lewat formulir paket biasa dialihkan ke sini tanpa impor ulang. */
@@ -195,7 +198,7 @@ class EngineSection(private val activity: Activity) {
             val status = status(result)
             if (status == HashStatus.MISMATCH) { reject("Hash berkas tidak sama dengan hash target."); return@work }
             tools.visibility = View.VISIBLE
-            state.text = "${status.name}\nSHA-256: $result\nUkuran: ${file.length()} byte"
+            state.text = "${status.label}\nSHA-256: $result\nUkuran: ${file.length()} byte"
             if (autoInstall) confirmInstall()
         }
     }
@@ -228,7 +231,7 @@ class EngineSection(private val activity: Activity) {
         val actual = hash ?: return rehash(autoInstall = true)
         val status = status(actual)
         if (status == HashStatus.VERIFIED) { install(status); return }
-        VailsModalHost.confirm(activity, "SELF_HASHED: tanpa hash resmi",
+        VailsModalHost.confirm(activity, "SELF-HASHED: tanpa hash resmi",
             "Berkas ini berisi kode native yang akan berjalan di dalam Vails dan asalnya tidak bisa diverifikasi. Lanjutkan hanya bila Anda percaya sumbernya.\n\n$actual",
             "Tetap Pasang") { install(status) }
     }

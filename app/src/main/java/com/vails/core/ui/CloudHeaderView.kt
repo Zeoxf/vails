@@ -29,6 +29,9 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
     private var colors = IntArray(0)
     private var arcShader: Shader? = null
     private var puffs = emptyList<Puff>()
+    private var glare: Shader? = null
+    private var fade: Shader? = null
+    private var shore = 0f
 
     private class Puff(val x: Float, val y: Float, val r: Float, val shader: Shader)
 
@@ -37,7 +40,7 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
         if (width == 0) return
         val list = ThemeManager.current.spec.gradients.domeRing.colors
         colors = if (list.size > 1) list.toIntArray() else intArrayOf(list[0], list[0])
-        val r = minOf(width * 0.43f, height - 26 * d)
+        val r = minOf(width * 0.43f, height - 59 * d)
         val cx = width / 2f
         arch.set(cx - r, 10 * d, cx + r, 10 * d + 2 * r)
         arcShader = LinearGradient(arch.left, 0f, arch.right, 0f, colors, null, Shader.TileMode.CLAMP)
@@ -51,7 +54,29 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
             Puff(x, y, rad, RadialGradient(x, y - rad * 0.25f, rad * 1.25f, intArrayOf(core, mid, color and 0x00FFFFFF), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP))
         }
         puffs = side(0f, 1f, colors.first()) + side(width.toFloat(), -1f, colors.last())
+        shore = base + 14 * d
+        val soft = colors.first() and 0x00FFFFFF
+        glare = RadialGradient(cx, shore, r, intArrayOf(soft or 0x2E000000, soft), null, Shader.TileMode.CLAMP)
+        val bg = ThemeManager.current.colors.background
+        fade = LinearGradient(0f, shore, 0f, height.toFloat(), bg and 0x00FFFFFF, bg, Shader.TileMode.CLAMP)
         invalidate()
+    }
+
+    /** Pantulan pesisir: bias cahaya, riak tipis, lalu memudar ke latar. */
+    private fun drawShore(c: Canvas) {
+        paint.shader = glare
+        c.drawRect(0f, shore, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
+        RIPPLES.forEachIndexed { i, (cx, half) ->
+            val y = shore + (4 + i * 5) * d
+            paint.color = colors[i % colors.size]
+            paint.alpha = 70 - i * 7
+            c.drawRoundRect((cx - half) * width, y, (cx + half) * width, y + 1.2f * d, d, d, paint)
+        }
+        paint.alpha = 255
+        paint.shader = fade
+        c.drawRect(0f, shore, width.toFloat(), height.toFloat(), paint)
+        paint.shader = null
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = refresh()
@@ -70,6 +95,7 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
             c.drawCircle(p.x, p.y, p.r * 1.25f, paint)
         }
         paint.shader = null
+        drawShore(c)
         for ((i, s) in STARS.withIndex()) {
             paint.color = colors[i % colors.size]
             val x = s.first * width
@@ -89,6 +115,8 @@ class CloudHeaderView @JvmOverloads constructor(context: Context, attrs: Attribu
 
     private companion object {
         val GLOW = listOf(22f to 18, 14f to 34, 8f to 80, 4f to 255)
+        // (pusat, setengah lebar) sebagai pecahan lebar layar.
+        val RIPPLES = listOf(0.5f to 0.22f, 0.2f to 0.13f, 0.78f to 0.15f, 0.46f to 0.12f, 0.68f to 0.07f, 0.3f to 0.08f)
         val CLOUD = listOf(
             Triple(4f, -6f, 30f), Triple(34f, 6f, 26f), Triple(62f, 22f, 22f), Triple(14f, 22f, 36f),
             Triple(50f, 36f, 30f), Triple(92f, 36f, 18f),

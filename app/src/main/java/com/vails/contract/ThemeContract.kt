@@ -90,17 +90,17 @@ object VailsThemeDefaults {
     const val ID = "vails-midnight"
 
     val colors = ThemeColors(
-        background = 0xFF080D12.toInt(),
-        surface = 0xFF14232D.toInt(),
-        surfaceHigh = 0xFF192B36.toInt(),
-        surfaceInput = 0xFF192B36.toInt(),
-        outline = 0xFF263C48.toInt(),
-        primary = 0xFF5DE7D0.toInt(),
-        accent = 0xFF66BDEB.toInt(),
-        onPrimary = 0xFF080D12.toInt(),
-        onBackground = 0xFFE5F2F4.toInt(),
-        muted = 0xFF91A8B2.toInt(),
-        ok = 0xFF45D98B.toInt(),
+        background = 0xFF070B12.toInt(),
+        surface = 0xFF111B29.toInt(),
+        surfaceHigh = 0xFF172436.toInt(),
+        surfaceInput = 0xFF172436.toInt(),
+        outline = 0xFF24364D.toInt(),
+        primary = 0xFF4EE6D8.toInt(),
+        accent = 0xFF7C8CFF.toInt(),
+        onPrimary = 0xFF070B12.toInt(),
+        onBackground = 0xFFE6F1F5.toInt(),
+        muted = 0xFF8FA6B8.toInt(),
+        ok = 0xFF38D996.toInt(),
         warn = 0xFFFBBF24.toInt(),
         bad = 0xFFF87171.toInt(),
         ripple = 0x337C8CFF,
@@ -108,17 +108,17 @@ object VailsThemeDefaults {
 
     val gradients = ThemeGradients(
         dome = GradientSpec(listOf(0xFF2B3270.toInt(), 0xFF121428.toInt()), angle = 270),
-        domeRing = GradientSpec(listOf(0xFF5DE7D0.toInt(), 0xFF66BDEB.toInt(), 0xFFA78BFA.toInt()), angle = 315),
-        primary = GradientSpec(listOf(0xFF5DE7D0.toInt(), 0xFF66BDEB.toInt(), 0xFFA78BFA.toInt()), angle = 0),
+        domeRing = GradientSpec(listOf(0xFF4EE6D8.toInt(), 0xFF7C8CFF.toInt()), angle = 315),
+        primary = GradientSpec(listOf(0xFF4EE6D8.toInt(), 0xFF7C8CFF.toInt()), angle = 0),
         tableHeader = GradientSpec(listOf(0xFF2B3270.toInt(), 0xFF1F2550.toInt()), angle = 0),
         drawer = GradientSpec(listOf(0xFF171A2B.toInt(), 0xFF0F1019.toInt()), angle = 270),
     )
 
     val surfaces = SurfaceTokens(
-        tableHeaderBg = 0xFF192B36.toInt(),
-        tableRowEven = 0xFF14232D.toInt(),
-        tableRowOdd = 0xFF111E27.toInt(),
-        tableBorder = 0xFF263C48.toInt(),
+        tableHeaderBg = 0xFF172436.toInt(),
+        tableRowEven = 0xFF111B29.toInt(),
+        tableRowOdd = 0xFF0D1520.toInt(),
+        tableBorder = 0xFF24364D.toInt(),
         domeImage = null,
     )
 

@@ -45,7 +45,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
-                <com.vails.core.ui.CloudHeaderView android:id="@+id/cloudHeader" android:layout_width="match_parent" android:layout_height="190dp" />
+                <com.vails.core.ui.CloudHeaderView android:id="@+id/cloudHeader" android:layout_width="match_parent" android:layout_height="214dp" />
 
                 <ImageView
                     android:id="@+id/imgSignature"

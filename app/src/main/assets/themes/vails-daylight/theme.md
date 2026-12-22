@@ -1,47 +1,41 @@
 ---
-# Vails Daylight — tema terang bawaan (dipakai mode "Ikuti tema sistem" saat HP memakai tema terang)
+# Vails Daylight
 id: vails-daylight
 name: Vails Daylight
-version: 1
+version: 2
 author: Vails
 dark: false
 
 colors:
-  background: #F5F6FB
+  background: #F3F7FB
   surface: #FFFFFF
-  surfaceHigh: #ECEFFA
-  surfaceInput: #EEF0F9
-  outline: #D3D9EC
-  primary: #4655E0
-  accent: #0284C7
+  surfaceHigh: #E9EFF6
+  surfaceInput: #E9EFF6
+  outline: #D3DFEC
+  primary: #0D9488
+  accent: #4F46E5
   onPrimary: #FFFFFF
-  onBackground: #14172B
-  muted: #5B6482
-  ok: #15803D
-  warn: #B45309
-  bad: #DC2626
-  ripple: #334655E0
+  onBackground: #0F172A
+  muted: #475569
+  ok: #059669
 
 gradients:
-  dome: #C7D0FF #EEF1FF @270
-  domeRing: #4655E0 #5C6BF0 #0284C7 @315
-  primary: #4655E0 #0284C7 @0
-  tableHeader: #DCE2FF #C9D2FA @0
-  drawer: #FFFFFF #EEF1FB @270
+  dome: #E9EFF6 #F3F7FB @270
+  domeRing: #0D9488 #4F46E5 @315
+  primary: #0D9488 #4F46E5 @0
+  tableHeader: #E9EFF6 #FFFFFF @0
+  drawer: #FFFFFF #F3F7FB @270
 
 surfaces:
-  tableHeaderBg: #DCE2FF
+  tableHeaderBg: #E9EFF6
   tableRowEven: #FFFFFF
-  tableRowOdd: #F2F4FC
-  tableBorder: #D3D9EC
+  tableRowOdd: #F3F7FB
+  tableBorder: #D3DFEC
 
 fonts:
-  signature: sans-serif-medium bold
   display: sans-serif-medium
   body: sans-serif
   mono: monospace
 ---
 
 # Vails Daylight
-
-Tema terang bawaan. Dipasangkan dengan Vails Midnight oleh mode **Ikuti tema sistem**.

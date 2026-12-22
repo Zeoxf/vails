@@ -21,6 +21,7 @@ import android.widget.TextView
 import com.vails.contract.EngineFiles
 import com.vails.contract.ImportResult
 import com.vails.contract.JsonInstalledRegistry
+import com.vails.contract.ModuleRouter
 import com.vails.contract.PackageImporter
 import com.vails.contract.SecurityUtils
 import com.vails.contract.VailsFiles
@@ -54,6 +55,7 @@ class ImportScreen : Activity() {
     private var engine: EngineSection? = null
     private var token: CancelToken? = null
     private var tab = 0
+    private val engineChanged: () -> Unit = { refreshHeader() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +64,13 @@ class ImportScreen : Activity() {
         root.addView(Ui.title(this, "Impor Paket (.zip)"))
         root.addView(Ui.body(this, "Isi SHA-256 resmi bila ada; bila kosong, dihitung otomatis. Hash tidak cocok atau path berbahaya (Zip Slip) ditolak."))
 
+        val engineBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = Ui.dp(this@ImportScreen, 12)
+            setPadding(p, p, p, p)
+        }
+        root.addView(engineBox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@ImportScreen, 12) })
+        engine = EngineSection(this).also { it.attach(engineBox) }
         header = Ui.body(this, "")
         root.addView(header)
         fileLabel = Ui.body(this, "Belum ada berkas dipilih")
@@ -82,8 +91,6 @@ class ImportScreen : Activity() {
         }
         val registry = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Ui.body(this@ImportScreen, "Mesin bawaan"))
-            addView(Ui.button(this@ImportScreen, "Unduh & Pasang FFmpeg") { engine?.fromRegistry() })
             val prefs = getSharedPreferences("pkg_registry", MODE_PRIVATE)
             val index = EditText(this@ImportScreen).apply { hint = "URL indeks registry (https://…/index.json)"; setSingleLine(); setText(prefs.getString("url", "")) }
             val items = LinearLayout(this@ImportScreen).apply { orientation = LinearLayout.VERTICAL }
@@ -122,18 +129,11 @@ class ImportScreen : Activity() {
         savedInstanceState?.let {
             idInput.setText(it.getString("id")); versionInput.setText(it.getString("version")); shaInput.setText(it.getString("sha"))
         }
-        val engineBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val p = Ui.dp(this@ImportScreen, 12)
-            setPadding(p, p, p, p)
-        }
-        root.addView(engineBox)
-        engine = EngineSection(this).also { it.attach(engineBox) }
         // Dock menempel di bawah, di luar area gulir.
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(importButton)
-        page.addView(Ui.button(this, "Copot") { confirmUninstall() })
+        page.addView(Ui.button(this, "Copot Paket (sesuai ID)") { confirmUninstall() })
         setContentView(page)
         ThemeManager.bind(this, page) {
             source.background = ThemeManager.current.card(14f)
@@ -141,6 +141,7 @@ class ImportScreen : Activity() {
             engineBox.background = ThemeManager.current.card(14f)
         }
         restoreStaged()
+        ModuleRouter.addEngineListener(engineChanged)
     }
 
     private fun card(parent: LinearLayout, title: String, vararg views: View) = LinearLayout(this).apply {
@@ -198,6 +199,7 @@ class ImportScreen : Activity() {
     }
 
     override fun onDestroy() {
+        ModuleRouter.removeEngineListener(engineChanged)
         token?.cancel(CancelToken.Reason.SHUTDOWN)
         engine?.close()
         worker.shutdown()
@@ -393,11 +395,11 @@ class ImportScreen : Activity() {
             } else if (isEngine) {
                 engine?.adopt(staged, typed.ifEmpty { null })
                 restoreStaged()
-                result.text = "Arsip mesin FFmpeg: dilanjutkan di bagian Pendukung App"
+                result.text = "Arsip mesin FFmpeg: dilanjutkan di bagian Paket yang Didukung"
             } else if (status == HashStatus.VERIFIED) {
                 importNow(actual, status)
             } else {
-                VailsModalHost.confirm(this, "SELF_HASHED: tanpa hash resmi", "Hash dibuat di perangkat ini:\n$actual", "Tetap Pasang") {
+                VailsModalHost.confirm(this, "SELF-HASHED: tanpa hash resmi", "Hash dibuat di perangkat ini:\n$actual", "Tetap Pasang") {
                     importNow(actual, status)
                 }
             }
@@ -429,7 +431,7 @@ class ImportScreen : Activity() {
             } else VailsToast.show(this, "Paket ditolak", Severity.DANGER)
             restoreStaged()
             result.text = when (r) {
-                is ImportResult.Success -> "Berhasil (${status.name}): ${r.packageId}, ${r.fileCount} berkas"
+                is ImportResult.Success -> "Berhasil (${status.label}): ${r.packageId}, ${r.fileCount} berkas"
                 is ImportResult.Rejected -> "DITOLAK: ${r.reason}"
             }
         }

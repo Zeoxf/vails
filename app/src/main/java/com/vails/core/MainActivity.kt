@@ -444,6 +444,7 @@ class MainActivity : Activity() {
     /** Bagian tema yang tidak bisa ditangani tag: kubah, signature, status berwarna, panel Downloader. */
     private fun onThemeApplied(t: ThemeApplier) {
         findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader).refresh()
+        findViewById<ImageView>(R.id.imgSignature).imageTintList = ColorStateList.valueOf(t.colors.onBackground)
         val ring = t.spec.gradients.domeRing.colors
         findViewById<View>(R.id.contentRoot).background = com.vails.core.ui.WaveBackground(ring.first(), ring.last())
 

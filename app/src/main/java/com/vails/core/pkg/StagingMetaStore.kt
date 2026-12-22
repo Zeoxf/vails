@@ -8,6 +8,9 @@ import java.io.File
 enum class HashStatus {
     VERIFIED, SELF_HASHED, MISMATCH;
 
+    /** Teks untuk layar; [name] tetap dipakai untuk metadata tersimpan. */
+    val label get() = name.replace('_', '-')
+
     companion object {
         fun of(actual: String, target: String?) = when {
             target.isNullOrBlank() -> SELF_HASHED
