@@ -10,28 +10,26 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import com.vails.contract.EngineState
+import com.vails.contract.EngineAvailability
+import com.vails.contract.EngineReport
+import com.vails.contract.EngineStatus
 import com.vails.contract.EngineStore
-import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.ModuleRouter
-import com.vails.contract.SecurityUtils
 import com.vails.core.downloader.CancelToken
 import com.vails.core.downloader.ProgressSink
 import com.vails.core.downloader.exec.HttpTransport
 import com.vails.core.downloader.exec.PartFile
-import com.vails.core.downloader.exec.ZipGuard
 import com.vails.core.ui.Severity
 import com.vails.core.ui.Ui
 import com.vails.core.ui.VailsAlertSheet
 import com.vails.core.ui.VailsConfirmSheet
+import com.vails.core.ui.VailsDialog
 import com.vails.core.ui.VailsInputSheet
 import com.vails.core.ui.VailsToast
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.Executors
-import java.util.zip.ZipFile
 
 /** Kartu "Pendukung App": unduh/impor, hash streaming, pasang dan copot mesin FFmpeg. */
 class EngineSection(private val activity: Activity) {
@@ -39,23 +37,21 @@ class EngineSection(private val activity: Activity) {
     private val staging = File(activity.filesDir, "packages/.staging")
     private val file = File(staging, "ffmpeg.aar")
     private val part = File(staging, "ffmpeg.aar.part")
+    /** Terpisah dari [part] agar impor lokal tidak merusak unduhan yang bisa dilanjutkan. */
+    private val localPart = File(staging, "local.part")
     private val prefs = activity.getSharedPreferences("engine_staging", Context.MODE_PRIVATE)
+    private val store = StagingMetaStore(activity)
     private var token: CancelToken? = null
     private var hash: String? = null
-    private var busy = false
-
     private lateinit var info: TextView
     private lateinit var state: TextView
     private lateinit var bar: ProgressBar
     private lateinit var tools: LinearLayout
     private lateinit var cancel: View
 
-    private val source get() = prefs.getString("source", "Lokal") ?: "Lokal"
-    private val status get() = if (hash == SHA256) "VERIFIED" else "SELF-HASHED"
-
     fun attach(root: LinearLayout) {
         fun button(to: LinearLayout, label: String, click: () -> Unit) =
-            Ui.button(activity, label) { if (!busy) click() }.also { to.addView(it) }
+            Ui.button(activity, label) { if (!InstallGate.busy.get()) click() }.also { to.addView(it) }
         root.addView(Ui.title(activity, "Pendukung App"))
         info = Ui.body(activity, "").also { root.addView(it) }
         button(root, "Unduh & Pasang") { download(URL, "Registry") }
@@ -65,13 +61,14 @@ class EngineSection(private val activity: Activity) {
             activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST)
         }
         button(root, "Copot") { uninstall() }
+        button(root, "Perbaiki / Diagnostik") { diagnose() }
         cancel = Ui.button(activity, "Batal unduhan") { token?.cancel(CancelToken.Reason.CANCEL) }.also { root.addView(it); it.visibility = View.GONE }
         bar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; visibility = View.INVISIBLE }
         root.addView(bar)
         state = Ui.body(activity, "").also { root.addView(it) }
         tools = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         button(tools, "Pasang") { confirmInstall() }
-        button(tools, "Generate Ulang Hash") { rehash() }
+        button(tools, "Generate Ulang Hash") { store.get(file)?.let { store.put(file, it.copy(sha256 = null)) }; rehash() }
         button(tools, "Salin Hash") { hash?.let { copy(it) } }
         button(tools, "Salin Snippet manifest.json") {
             hash?.let { copy(JSONObject().put("sha256", it).put("sizeBytes", file.length()).toString(2)) }
@@ -86,7 +83,9 @@ class EngineSection(private val activity: Activity) {
 
     private fun refresh() {
         val meta = EngineStore.read(activity)
-        info.text = "FFmpeg Full Engine (ENGINE_MODULE)\nStatus: ${EngineStore.state(activity).label}" +
+        val report = EngineAvailability.check(activity)
+        info.text = "FFmpeg Full Engine (${EngineStore.ID})\nStatus: ${report.status.label}" +
+            (report.detail?.let { "\n$it" } ?: "") +
             "\nABI perangkat: ${android.os.Build.SUPPORTED_ABIS.joinToString()}" +
             "\nUnduhan ±${SIZE_BYTES / 1_000_000} MB, hanya ABI perangkat yang dipasang" +
             "\nSumber: ${meta?.optString("sourceType") ?: "Registry / Link Manual / File Lokal"}" +
@@ -100,13 +99,16 @@ class EngineSection(private val activity: Activity) {
         toast("Disalin", Severity.SUCCESS)
     }
 
-    /** Satu pekerjaan latar pada satu waktu; hasil kembali ke UI. */
-    private fun work(label: String, job: () -> Unit, done: () -> Unit) {
-        busy = true; state.text = label
+    /** Satu pekerjaan latar di seluruh proses; [always] tetap jalan walau layar sudah ditutup. */
+    private fun work(label: String, job: () -> Unit, always: () -> Unit = {}, done: () -> Unit) {
+        if (!InstallGate.busy.compareAndSet(false, true)) { toast("Masih ada proses berjalan", Severity.WARNING); return }
+        state.text = label
         worker.execute {
             val error = try { job(); null } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+            finally { InstallGate.busy.set(false) }
             activity.runOnUiThread {
-                busy = false; bar.visibility = View.INVISIBLE; cancel.visibility = View.GONE
+                always()
+                bar.visibility = View.INVISIBLE; cancel.visibility = View.GONE
                 if (activity.isDestroyed) return@runOnUiThread
                 if (error == null) done() else { state.text = "Gagal: $error"; toast(error, Severity.DANGER) }
                 refresh()
@@ -122,11 +124,12 @@ class EngineSection(private val activity: Activity) {
     }
 
     private fun download(url: String, from: String) {
+        if (InstallGate.busy.get()) return
         staging.mkdirs()
         // .part hanya disambung bila berasal dari URL yang sama.
         if (prefs.getString("url", null) != url) PartFile(part).delete()
         prefs.edit().putString("url", url).apply()
-        file.delete(); hash = null; tools.visibility = View.GONE
+        store.discard(file); hash = null; tools.visibility = View.GONE
         val t = CancelToken().also { token = it }
         bar.visibility = View.VISIBLE; cancel.visibility = View.VISIBLE
         work("Mengunduh…", {
@@ -139,16 +142,19 @@ class EngineSection(private val activity: Activity) {
                 is HttpTransport.Result.Fatal -> throw IOException(r.message)
                 HttpTransport.Result.Interrupted -> throw IOException("Dibatalkan; .part disimpan")
             }
-        }) { prefs.edit().putString("source", from).apply(); rehash(autoInstall = true) }
+            val official = from == "Registry"
+            store.put(file, StagingMetaStore.Meta(from, url, "ffmpeg.aar", if (official) SHA256 else null))
+        }) { rehash(autoInstall = true) }
     }
 
     fun onPicked(uri: Uri) {
-        if (busy) return
-        file.delete(); hash = null; tools.visibility = View.GONE
+        // Jangan sentuh staging selagi proses lain memakainya.
+        if (InstallGate.busy.get()) { toast("Masih ada proses berjalan", Severity.WARNING); return }
+        store.discard(file); hash = null; tools.visibility = View.GONE
         work("Menyalin…", {
             staging.mkdirs()
             val input = activity.contentResolver.openInputStream(uri) ?: throw IOException("Tidak bisa membuka berkas")
-            input.use { i -> part.outputStream().use { o ->
+            input.use { i -> localPart.outputStream().use { o ->
                 val buf = ByteArray(BUFFER); var total = 0L
                 while (true) {
                     val n = i.read(buf); if (n < 0) break
@@ -156,33 +162,44 @@ class EngineSection(private val activity: Activity) {
                     o.write(buf, 0, n)
                 }
             } }
-            if (!part.renameTo(file)) throw IOException("Gagal menyimpan staging")
-        }) { prefs.edit().putString("source", "File Lokal").apply(); rehash() }
+            if (!localPart.renameTo(file)) throw IOException("Gagal menyimpan staging")
+            store.put(file, StagingMetaStore.Meta("File Lokal", uri.toString(), "ffmpeg.aar"))
+        }) { rehash() }
     }
 
-    private fun sha256(source: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        source.inputStream().use { i ->
-            val buf = ByteArray(BUFFER)
-            while (true) { val n = i.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+    /** Arsip mesin yang dipilih lewat formulir paket biasa dialihkan ke sini tanpa impor ulang. */
+    fun adopt(staged: File, target: String?) {
+        // Jangan sentuh staging selagi proses lain memakainya.
+        if (InstallGate.busy.get()) { toast("Masih ada proses berjalan", Severity.WARNING); return }
+        val meta = store.get(staged)
+        staging.mkdirs()
+        store.discard(file)
+        if (!staged.renameTo(file)) { toast("Gagal memindahkan staging", Severity.DANGER); return }
+        store.discard(staged)
+        store.put(file, StagingMetaStore.Meta("File Lokal", meta?.sourceUrl.orEmpty(), "ffmpeg.aar", target, meta?.sha256))
+        rehash(autoInstall = true)
+    }
+
+    private fun status(actual: String): HashStatus {
+        // Build resmi tetap VERIFIED walau masuk sebagai berkas lokal.
+        if (actual == SHA256) return HashStatus.VERIFIED
+        return HashStatus.of(actual, store.get(file)?.target)
     }
 
     private fun rehash(autoInstall: Boolean = false) {
         var result = ""
-        work("Menghitung SHA-256…", { result = sha256(file) }) {
+        work("Menghitung SHA-256…", { result = store.hash(file) }) {
             hash = result
-            // Sumber Registry punya hash yang diharapkan: tidak cocok berarti ditolak.
-            if (source == "Registry" && result != SHA256) { reject("Hash unduhan Registry tidak sama dengan manifest."); return@work }
+            val status = status(result)
+            if (status == HashStatus.MISMATCH) { reject("Hash berkas tidak sama dengan hash target."); return@work }
             tools.visibility = View.VISIBLE
-            state.text = "$status\nSHA-256: $result\nUkuran: ${file.length()} byte"
+            state.text = "${status.name}\nSHA-256: $result\nUkuran: ${file.length()} byte"
             if (autoInstall) confirmInstall()
         }
     }
 
     private fun reject(reason: String) {
-        file.delete(); PartFile(part).delete(); hash = null
+        store.discard(file); PartFile(part).delete(); localPart.delete(); hash = null
         tools.visibility = View.GONE
         state.text = "MISMATCH: berkas ditolak dan dihapus"
         VailsAlertSheet(activity, "MISMATCH", "$reason Berkas staging sudah dihapus.").show()
@@ -192,81 +209,74 @@ class EngineSection(private val activity: Activity) {
         VailsInputSheet(activity, "Bandingkan Hash").field("Tempel SHA-256 resmi", "").show("Bandingkan") { v ->
             val want = v[0].trim().lowercase()
             if (!Regex("[0-9a-f]{64}").matches(want)) return@show "Harus 64 karakter hex"
-            if (want == hash) toast("MATCH", Severity.SUCCESS) else reject("Hash tempelan tidak sama dengan berkas.")
+            val meta = store.get(file) ?: return@show "Berkas staging tidak ada"
+            if (want != hash) reject("Hash tempelan tidak sama dengan berkas.")
+            else {
+                store.put(file, meta.copy(target = want))
+                state.text = "VERIFIED\nSHA-256: $want"
+                toast("VERIFIED", Severity.SUCCESS)
+            }
             null
         }
     }
 
     private fun confirmInstall() {
-        if (status == "VERIFIED") { install(); return }
-        VailsConfirmSheet(activity, "SELF-HASHED: tanpa hash resmi",
-            "Berkas ini berisi kode native yang akan berjalan di dalam Vails dan asalnya tidak bisa diverifikasi. Lanjutkan hanya bila Anda percaya sumbernya.",
-            "Tetap Pasang") { install() }.show()
+        if (!file.isFile) { toast("Belum ada berkas staging", Severity.WARNING); return }
+        // Hash belum ada: hitung dari berkas yang sama, lalu lanjut.
+        val actual = hash ?: return rehash(autoInstall = true)
+        val status = status(actual)
+        if (status == HashStatus.VERIFIED) { install(status); return }
+        VailsConfirmSheet(activity, "SELF_HASHED: tanpa hash resmi",
+            "Berkas ini berisi kode native yang akan berjalan di dalam Vails dan asalnya tidak bisa diverifikasi. Lanjutkan hanya bila Anda percaya sumbernya.\n\n$actual",
+            "Tetap Pasang") { install(status) }.show()
     }
 
-    private fun install() {
+    private fun install(status: HashStatus) {
         val expected = hash ?: return
+        // Sheet konfirmasi bisa terbuka ganda; yang kedua mendapati staging sudah tidak ada.
+        if (!file.isFile) return
+        val app = activity.applicationContext
+        var report: EngineReport? = null
         work("Memasang…", {
-            if (sha256(file) != expected) throw IOException("Berkas staging berubah")
-            val verdict = ZipGuard.inspect(file, File(staging, "scratch"))
-            if (verdict !is ZipGuard.Verdict.Ok) throw IOException((verdict as? ZipGuard.Verdict.Bad)?.reason ?: "Bukan arsip ZIP")
-            val tmp = File(EngineStore.root(activity), ".tmp")
-            tmp.deleteRecursively()
-            try {
-                var abi = ""
-                ZipFile(file).use { zip ->
-                    val pattern = Regex("(?:jni|lib)/([^/]+)/([A-Za-z0-9_+-]+(?:\\.[A-Za-z0-9_+-]+)*\\.so)")
-                    val found = zip.entries().asSequence().mapNotNull { e -> pattern.matchEntire(e.name)?.let { e to it } }.toList()
-                    abi = EngineStore.abis().firstOrNull { a -> found.any { it.second.groupValues[1] == a } }
-                        ?: throw IOException("Arsip tidak berisi .so untuk ABI perangkat")
-                    tmp.mkdirs()
-                    var total = 0L
-                    found.filter { it.second.groupValues[1] == abi }.forEach { (entry, m) ->
-                        val out = File(tmp, m.groupValues[2])
-                        zip.getInputStream(entry).use { i -> out.outputStream().use { o ->
-                            total += i.copyTo(o, BUFFER)
-                        } }
-                        if (total > SecurityUtils.MAX_ZIP_TOTAL_BYTES) throw IOException("Hasil ekstraksi melebihi batas")
-                        if (!out.setReadOnly()) throw IOException("Gagal mengunci ${out.name}")
-                    }
-                }
-                if (!File(tmp, "libffmpegkit.so").isFile) throw IOException("Arsip bukan FFmpegKit")
-                val dir = EngineStore.libDir(activity, EngineStore.VERSION, abi)
-                // Versi lama disisihkan dulu agar bisa dikembalikan bila commit gagal.
-                val backup = File(EngineStore.root(activity), ".backup").apply { deleteRecursively() }
-                val had = dir.isDirectory && dir.renameTo(backup)
-                dir.parentFile?.mkdirs()
-                val meta = JSONObject().put("status", "INSTALLED").put("version", EngineStore.VERSION).put("abi", abi)
-                    .put("sha256", expected).put("hashStatus", if (expected == SHA256) "VERIFIED" else "SELF-HASHED")
-                    .put("sourceType", source).put("installedAt", System.currentTimeMillis())
-                try {
-                    if (!tmp.renameTo(dir)) throw IOException("Gagal commit pustaka")
-                    EngineStore.write(activity, meta)
-                } catch (e: Exception) {
-                    dir.deleteRecursively(); if (had) backup.renameTo(dir); throw e
-                }
-                backup.deleteRecursively()
-                registry().put(EngineStore.ID, EngineStore.VERSION_CODE)
-                registry().putMeta(EngineStore.ID, meta)
-            } finally { tmp.deleteRecursively() }
-            file.delete()
-        }) {
-            hash = null; tools.visibility = View.GONE; state.text = "Terpasang"
-            ModuleRouter.notifyEngineChanged()
-            toast("Paket terpasang · siap digunakan", Severity.SUCCESS)
+            EngineInstaller.install(app, file, expected, status, store.get(file)?.sourceType ?: "Lokal")
+            store.discard(file); PartFile(part).delete(); localPart.delete()
+            report = EngineAvailability.probe(app)
+        }, always = { ModuleRouter.notifyEngineChanged() }) {
+            hash = null; tools.visibility = View.GONE
+            if (report?.status == EngineStatus.READY) {
+                state.text = "Terpasang"
+                toast("Paket terpasang · mesin aktif", Severity.SUCCESS)
+            } else diagnose()
+        }
+    }
+
+    private fun diagnose() {
+        val app = activity.applicationContext
+        EngineAvailability.reset(app)
+        var report: EngineReport? = null
+        work("Menguji mesin…", { report = EngineAvailability.probe(app) }, always = { ModuleRouter.notifyEngineChanged() }) {
+            val r = report ?: return@work
+            state.text = r.status.label
+            if (r.status == EngineStatus.READY) { toast("Mesin FFmpeg aktif", Severity.SUCCESS); return@work }
+            val advice = if (r.status == EngineStatus.INSTALLED_BLOCKED_BY_OS) {
+                "Pakai Termux Bridge dari Converter (docs/BRIDGE.md), atau bangun APK dengan AAR FFmpegKit."
+            } else "Pasang ulang paket mesin."
+            VailsDialog.Builder(activity).setTitle(r.status.label).setMessage("${r.detail ?: ""}\n$advice")
+                .setNegativeButton("Tutup", null)
+                .setPositiveButton("Salin Log Tersensor") { _, _ -> copy(EngineAvailability.diagnostics(activity)) }
+                .show()
         }
     }
 
     private fun uninstall() {
+        val app = activity.applicationContext
         VailsConfirmSheet(activity, "Copot FFmpeg Engine?", "Bila mesin sedang termuat, penghapusan penuh berlaku setelah aplikasi dibuka ulang.", "Copot") {
             work("Mencopot…", {
-                if (!EngineStore.root(activity).deleteRecursively()) throw IOException("Sebagian berkas gagal dihapus")
-                registry().remove(EngineStore.ID); registry().putMeta(EngineStore.ID, null)
-            }) { state.text = "Dicopot"; ModuleRouter.notifyEngineChanged() }
+                EngineInstaller.uninstall(app)
+                store.discard(file); PartFile(part).delete(); localPart.delete()
+            }, always = { ModuleRouter.notifyEngineChanged() }) { hash = null; tools.visibility = View.GONE; state.text = "Dicopot" }
         }.show()
     }
-
-    private fun registry() = JsonInstalledRegistry(File(activity.filesDir, "installed_packages.json"))
 
     companion object {
         const val REQUEST = 4207

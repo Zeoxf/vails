@@ -3,6 +3,8 @@ package com.vails.features.converter.ui
 import com.vails.features.converter.exec.PhotoBake
 import com.vails.features.converter.exec.BridgeEngine
 import com.vails.features.converter.exec.FfmpegRuntime
+import com.vails.contract.EngineAvailability
+import com.vails.contract.EngineStatus
 import com.vails.features.converter.exec.ResultImporter
 import com.vails.contract.ConverterHostRegistry
 import com.vails.core.ui.VailsConfirmSheet
@@ -110,7 +112,41 @@ class ConverterActivity : Activity() {
         ThemeManager.bind(this, content) { build() }
     }
 
-    private val engineChanged: () -> Unit = { FfmpegRuntime.reset(); refresh() }
+    private val engineChanged: () -> Unit = { refresh() }
+    private var probing = false
+
+    /** Uji muat di latar; chip diperbarui begitu hasilnya ada. */
+    private fun probeEngine() {
+        if (probing) return
+        probing = true
+        val app = applicationContext
+        Thread {
+            EngineAvailability.probe(app)
+            ui.post { probing = false; if (!isDestroyed) refresh() }
+        }.start()
+    }
+
+    private fun engineSheet() {
+        val r = EngineAvailability.check(this)
+        val message = when (r.status) {
+            EngineStatus.READY -> "Pustaka termuat. Konversi FFmpeg dijalankan di perangkat."
+            EngineStatus.INSTALLED -> "Sedang diuji muat…"
+            EngineStatus.NOT_INSTALLED -> "Pasang lewat menu Impor Paket."
+            EngineStatus.NEEDS_UPDATE, EngineStatus.BROKEN -> "${r.detail ?: r.status.label}. Pasang ulang lewat Impor Paket."
+            EngineStatus.INSTALLED_BLOCKED_BY_OS -> "${r.detail}\n\nAlternatif: aktifkan Termux Bridge (docs/BRIDGE.md), atau bangun APK dengan AAR FFmpegKit sebagai dependensi."
+        }
+        val dialog = VailsDialog.Builder(this).setTitle("FFmpeg · ${r.status.label}").setMessage(message)
+            .setNegativeButton("Tutup", null)
+            .setNeutralButton("Salin Log Tersensor") { _, _ ->
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Diagnostik Vails", EngineAvailability.diagnostics(this)))
+                VailsToast.show(this, "Log tersensor disalin", Severity.SUCCESS)
+            }
+        if (r.status == EngineStatus.INSTALLED_BLOCKED_BY_OS) {
+            dialog.setPositiveButton("Pakai Termux") { _, _ -> if (!allowBridge) toggleBridge() }
+        }
+        dialog.show()
+    }
 
     override fun onStart() { super.onStart(); ModuleRouter.addEngineListener(engineChanged); refresh() }
     override fun onStop() { ModuleRouter.removeEngineListener(engineChanged); super.onStop() }
@@ -233,10 +269,15 @@ class ConverterActivity : Activity() {
         presetRow.addView(chip("Handoff", false) { handoff() })
         presetRow.addView(chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() })
         presetRow.addView(chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") })
-        val ready = FfmpegRuntime.usable(this)
-        presetRow.addView(chip(if (ready) "FFmpeg ✓" else if (FfmpegRuntime.loadError != null) "FFmpeg !" else "FFmpeg ✗", false) {
-            VailsToast.show(this, FfmpegRuntime.loadError ?: if (ready) "Mesin FFmpeg siap" else "Pasang lewat menu Impor Paket", Severity.INFO)
-        })
+        val engine = EngineAvailability.check(this).status
+        if (engine == EngineStatus.INSTALLED) probeEngine()
+        val mark = when (engine) {
+            EngineStatus.READY -> "✓"
+            EngineStatus.INSTALLED -> "…"
+            EngineStatus.NOT_INSTALLED -> "✗"
+            else -> "!"
+        }
+        presetRow.addView(chip("FFmpeg $mark", false) { engineSheet() })
 
         val busy = runner != null
         status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"

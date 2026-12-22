@@ -3,47 +3,34 @@ package com.vails.features.converter.exec
 import android.content.Context
 import android.util.Log
 import com.arthenica.ffmpegkit.FFmpegKit
-import com.vails.contract.EngineState
-import com.vails.contract.EngineStore
-import com.vails.contract.Redactor
+import com.vails.contract.EngineAvailability
+import com.vails.contract.EngineStatus
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Memuat .so dari folder aplikasi lalu menjalankan FFmpegKit (classes.jar ada di APK). */
+/** Menjalankan FFmpegKit (classes.jar ada di APK) di atas pustaka yang dimuat [EngineAvailability]. */
 object FfmpegRuntime {
-    private var loaded = false
-    @Volatile var loadError: String? = null
-        private set
+    private var configured = false
 
-    fun usable(context: Context) = loadError == null && EngineStore.state(context) == EngineState.INSTALLED
-
-    /** Dipanggil setelah pasang ulang agar percobaan muat diulang. */
-    fun reset() { loadError = null }
+    fun usable(context: Context): Boolean {
+        val s = EngineAvailability.check(context).status
+        return s == EngineStatus.READY || s == EngineStatus.INSTALLED
+    }
 
     @Synchronized private fun load(context: Context) {
-        if (loaded) return
+        val report = EngineAvailability.probe(context)
+        if (report.status != EngineStatus.READY) {
+            Log.w("VailsFfmpeg", report.detail ?: report.status.name)
+            throw EngineFailure("Mesin FFmpeg gagal dimuat (${report.status.label}); pakai Termux atau pasang ulang")
+        }
+        if (configured) return
         try {
-            // Membuat FFmpegKit melewati System.loadLibrary, yang tidak bisa melihat folder aplikasi.
-            System.setProperty("enable.ffmpeg.kit.test.mode", "true")
-            var pending = EngineStore.libs(context)
-            if (pending.isEmpty()) throw UnsatisfiedLinkError("Pustaka tidak ditemukan")
-            // Urutan dependensi tidak diasumsikan: ulangi yang gagal selama masih ada kemajuan.
-            while (pending.isNotEmpty()) {
-                var last: UnsatisfiedLinkError? = null
-                val failed = pending.filter { so ->
-                    try { System.load(so.absolutePath); false } catch (e: UnsatisfiedLinkError) { last = e; true }
-                }
-                if (failed.size == pending.size) throw last!!
-                pending = failed
-            }
-            // Mode di atas juga melewati pengalihan log/progres, jadi dinyalakan manual.
+            // Mode test FFmpegKit juga melewati pengalihan log/progres, jadi dinyalakan manual.
             com.arthenica.ffmpegkit.FFmpegKitConfig.enableRedirection()
-            loaded = true
-        } catch (e: Throwable) {
-            if (e !is LinkageError && e !is SecurityException) throw e
-            loadError = "Sistem menolak memuat mesin"
-            Log.w("VailsFfmpeg", Redactor.text(e.message ?: e.javaClass.simpleName))
-            throw EngineFailure("Mesin FFmpeg gagal dimuat; pakai Termux atau pasang ulang")
+            configured = true
+        } catch (e: LinkageError) {
+            EngineAvailability.markBlocked(context, e)
+            throw EngineFailure("Mesin FFmpeg tidak cocok dengan aplikasi")
         }
     }
 
@@ -70,7 +57,7 @@ object FfmpegRuntime {
                     return session.returnCode?.value ?: -1
                 }
             } catch (e: LinkageError) {
-                loadError = "Pustaka tidak cocok"
+                EngineAvailability.markBlocked(context, e)
                 throw EngineFailure("Mesin FFmpeg tidak cocok dengan aplikasi")
             }
         }

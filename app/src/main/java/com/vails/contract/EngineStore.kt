@@ -6,14 +6,17 @@ import android.os.Process
 import org.json.JSONObject
 import java.io.File
 
-enum class EngineState(val label: String) { NOT_INSTALLED("Belum Terpasang"), INSTALLED("Terpasang"), NEEDS_UPDATE("Perlu Update") }
-
-/** Metadata mesin FFmpeg terpasang; ditulis core, dibaca Converter. */
+/** Lokasi & metadata mesin FFmpeg. Status pemakaian ada di [EngineAvailability]. */
 object EngineStore {
-    const val ID = "engine-ffmpeg"
+    /** Satu-satunya ID kanonik mesin di importer, registry, capability, dan UI. */
+    const val ID = "engine.ffmpeg"
+    /** ID lama yang dimigrasikan ke [ID]; juga dilarang dipakai paket biasa. */
+    val LEGACY_IDS = setOf("engine-ffmpeg", "engine_ffmpeg", "ffmpeg", "ffmpeg_kit", "ffmpeg-kit")
     /** Harus sama dengan versi classes.jar di app/libs. */
     const val VERSION = "6.1.1"
     const val VERSION_CODE = 611L
+
+    fun canonical(id: String) = if (id in LEGACY_IDS) ID else id
 
     fun root(context: Context) = File(context.filesDir, "engines/ffmpeg")
     private fun meta(context: Context) = File(root(context), "engine.json")
@@ -30,20 +33,18 @@ object EngineStore {
         check(tmp.renameTo(meta(context))) { "Metadata engine gagal disimpan" }
     }
 
-    fun libDir(context: Context, version: String, abi: String) = File(root(context), "$version/lib/$abi")
+    fun libDir(context: Context, version: String, abi: String) = File(root(context), "$version/$abi")
+
+    /** Folder aktif; instalasi 1.3.1 lama memakai <versi>/lib/<abi> dan tetap dikenali. */
+    fun activeDir(context: Context, m: JSONObject): File {
+        val version = m.optString("version")
+        val abi = m.optString("abi")
+        val current = libDir(context, version, abi)
+        return if (current.isDirectory) current else File(root(context), "$version/lib/$abi")
+    }
 
     fun libs(context: Context): List<File> {
         val m = read(context) ?: return emptyList()
-        return libDir(context, m.optString("version"), m.optString("abi"))
-            .listFiles { f -> f.name.endsWith(".so") }?.sorted().orEmpty()
-    }
-
-    fun state(context: Context): EngineState {
-        val m = read(context)
-        return when {
-            m == null || libs(context).isEmpty() -> EngineState.NOT_INSTALLED
-            m.optString("version") != VERSION -> EngineState.NEEDS_UPDATE
-            else -> EngineState.INSTALLED
-        }
+        return activeDir(context, m).listFiles { f -> f.name.endsWith(".so") }?.sorted().orEmpty()
     }
 }

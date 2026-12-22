@@ -9,12 +9,18 @@ import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import com.vails.contract.EngineFiles
 import com.vails.contract.ImportResult
 import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.PackageImporter
+import com.vails.contract.SecurityUtils
 import com.vails.contract.VailsFiles
 import com.vails.core.theme.ThemeManager
+import com.vails.core.ui.Severity
 import com.vails.core.ui.Ui
+import com.vails.core.ui.VailsAlertSheet
+import com.vails.core.ui.VailsConfirmSheet
+import com.vails.core.ui.VailsToast
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -33,7 +39,8 @@ class ImportScreen : Activity() {
     private lateinit var shaInput: EditText
     private lateinit var importButton: Button
     private lateinit var result: TextView
-    private var staged: File? = null
+    private val staged by lazy { File(filesDir, "packages/.staging/pack.zip") }
+    private val store by lazy { StagingMetaStore(this) }
     private var engine: EngineSection? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +48,7 @@ class ImportScreen : Activity() {
         title = "Impor Paket"
         val (scroll, root) = Ui.page(this)
         root.addView(Ui.title(this, "Impor Paket (.zip)"))
-        root.addView(Ui.body(this, "SHA-256 wajib. Paket yang hash-nya tidak cocok atau berisi path berbahaya (Zip Slip) ditolak."))
+        root.addView(Ui.body(this, "Isi SHA-256 resmi bila ada; bila kosong, dihitung otomatis. Hash tidak cocok atau path berbahaya (Zip Slip) ditolak."))
 
         root.addView(Ui.button(this, "Pilih berkas ZIP") { pick() })
         fileLabel = Ui.body(this, "Belum ada berkas dipilih")
@@ -54,18 +61,38 @@ class ImportScreen : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER
             setSingleLine()
         }
-        shaInput = EditText(this).apply { hint = "SHA-256 (64 hex)"; setSingleLine() }
+        shaInput = EditText(this).apply { hint = "SHA-256 (opsional, 64 hex)"; setSingleLine() }
         root.addView(idInput)
         root.addView(versionInput)
         root.addView(shaInput)
 
         importButton = Ui.button(this, "Verifikasi & Impor") { doImport() }.apply { isEnabled = false }
         root.addView(importButton)
+        root.addView(Ui.button(this, "Copot paket (ID di atas)") { confirmUninstall() })
         result = Ui.body(this, "")
         root.addView(result)
+        savedInstanceState?.let {
+            idInput.setText(it.getString("id")); versionInput.setText(it.getString("version")); shaInput.setText(it.getString("sha"))
+        }
         engine = EngineSection(this).also { it.attach(root) }
         setContentView(scroll)
         ThemeManager.bind(this, scroll)
+        restoreStaged()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("id", idInput.text.toString())
+        outState.putString("version", versionInput.text.toString())
+        outState.putString("sha", shaInput.text.toString())
+    }
+
+    /** Berkas staging bertahan antar layar; tidak perlu dipilih ulang. */
+    private fun restoreStaged() {
+        val meta = store.get(staged)
+        importButton.isEnabled = meta != null
+        fileLabel.text = meta?.let { "${it.name} (${staged.length() / 1024} KB)" } ?: "Belum ada berkas dipilih"
+        if (meta != null && idInput.text.isNullOrBlank()) idInput.setText(suggestId(meta.name))
     }
 
     override fun onDestroy() {
@@ -91,17 +118,33 @@ class ImportScreen : Activity() {
         if (requestCode == REQ_PICK && resultCode == RESULT_OK) data?.data?.let { stage(it) }
     }
 
-    private fun stage(uri: Uri) {
-        result.text = "Menyalin berkas…"
+    /** Satu pekerjaan paket pada satu waktu. */
+    private fun <T> background(label: String, job: () -> T, done: (T) -> Unit) {
+        if (!InstallGate.busy.compareAndSet(false, true)) {
+            VailsToast.show(this, "Masih ada proses berjalan", Severity.WARNING)
+            return
+        }
+        result.text = label
         importButton.isEnabled = false
         worker.execute {
-            val dest = File(VailsFiles.cachePluginsDir(this), "import.zip")
+            val outcome = runCatching(job)
+            InstallGate.busy.set(false)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                restoreStaged()
+                outcome.fold({ result.text = ""; done(it) }, { result.text = "Gagal: ${it.message}" })
+            }
+        }
+    }
+
+    private fun stage(uri: Uri) {
+        background("Menyalin berkas…", {
+            val temp = File(staged.path + ".part")
+            temp.parentFile?.mkdirs()
             try {
-                dest.parentFile?.mkdirs()
-                val name = displayName(uri) ?: "paket.zip"
                 var total = 0L
                 contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { out ->
+                    FileOutputStream(temp).use { out ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
                             val n = input.read(buf)
@@ -112,50 +155,78 @@ class ImportScreen : Activity() {
                         }
                     }
                 } ?: throw IOException("Tidak bisa membuka berkas")
-                runOnUiThread {
-                    staged = dest
-                    fileLabel.text = "$name (${total / 1024} KB)"
-                    if (idInput.text.isNullOrBlank()) idInput.setText(suggestId(name))
-                    importButton.isEnabled = true
-                    result.text = ""
-                }
-            } catch (e: Exception) {
-                dest.delete()
-                runOnUiThread { result.text = "Gagal menyalin berkas: ${e.message}" }
+                store.discard(staged)
+                if (!temp.renameTo(staged)) throw IOException("Gagal menyimpan staging")
+                store.put(staged, StagingMetaStore.Meta("File Lokal", uri.toString(), displayName(uri) ?: "paket.zip"))
+            } finally {
+                temp.delete()
+            }
+        }) { store.get(staged)?.let { idInput.setText(suggestId(it.name)) } }
+    }
+
+    private fun doImport() {
+        if (!staged.isFile) return
+        val typed = shaInput.text.toString().trim()
+        if (typed.isNotEmpty() && !SecurityUtils.isValidSha256(typed)) {
+            result.text = "SHA-256 harus 64 karakter hex, atau kosongkan"
+            return
+        }
+        background("Memverifikasi…", { store.hash(staged) to EngineFiles.isEngineArchive(staged) }) { (actual, isEngine) ->
+            val status = HashStatus.of(actual, typed)
+            if (status == HashStatus.MISMATCH) {
+                store.discard(staged)
+                restoreStaged()
+                result.text = "MISMATCH: berkas ditolak dan dihapus"
+                VailsAlertSheet(this, "MISMATCH", "SHA-256 tidak cocok. Berkas staging sudah dihapus.").show()
+            } else if (isEngine) {
+                engine?.adopt(staged, typed.ifEmpty { null })
+                restoreStaged()
+                result.text = "Arsip mesin FFmpeg: dilanjutkan di bagian Pendukung App"
+            } else if (status == HashStatus.VERIFIED) {
+                importNow(actual, status)
+            } else {
+                VailsConfirmSheet(this, "SELF_HASHED: tanpa hash resmi", "Hash dibuat di perangkat ini:\n$actual", "Tetap Pasang") {
+                    importNow(actual, status)
+                }.show()
             }
         }
     }
 
-    private fun doImport() {
-        val zip = staged ?: return
+    private fun importer() = PackageImporter(
+        VailsFiles.packsDir(this),
+        JsonInstalledRegistry(File(filesDir, "installed_packages.json")),
+    )
+
+    private fun importNow(sha: String, status: HashStatus) {
         val id = idInput.text.toString().trim()
         val version = versionInput.text.toString().trim().toLongOrNull()
-        val sha = shaInput.text.toString().trim()
         if (version == null) {
             result.text = "versionCode harus berupa angka"
             return
         }
-        importButton.isEnabled = false
-        result.text = "Memverifikasi…"
-        worker.execute {
-            val importer = PackageImporter(
-                VailsFiles.packsDir(this),
-                JsonInstalledRegistry(File(filesDir, "installed_packages.json")),
-            )
-            val r = try {
-                importer.importZip(zip, id, version, sha)
-            } finally {
-                zip.delete() // bersihkan cache
-            }
-            runOnUiThread {
-                staged = null
-                fileLabel.text = "Belum ada berkas dipilih"
-                result.text = when (r) {
-                    is ImportResult.Success -> "Berhasil: ${r.packageId} (${r.fileCount} berkas) → packs/${r.packageId}"
-                    is ImportResult.Rejected -> "DITOLAK: ${r.reason}"
-                }
+        if (!staged.isFile) return
+        background("Memasang…", {
+            val r = importer().importZip(staged, id, version, sha)
+            // Gagal = staging disimpan agar bisa dicoba lagi tanpa impor ulang.
+            if (r is ImportResult.Success) store.discard(staged)
+            r
+        }) { r ->
+            restoreStaged()
+            result.text = when (r) {
+                is ImportResult.Success -> "Berhasil (${status.name}): ${r.packageId}, ${r.fileCount} berkas"
+                is ImportResult.Rejected -> "DITOLAK: ${r.reason}"
             }
         }
+    }
+
+    private fun confirmUninstall() {
+        val id = idInput.text.toString().trim()
+        if (id.isEmpty()) { result.text = "Isi ID paket yang akan dicopot"; return }
+        VailsConfirmSheet(this, "Copot paket $id?", "Folder dan catatan paket dihapus.", "Copot") {
+            background("Mencopot…", { importer().uninstall(id) }) { ok ->
+                result.text = if (ok) "Dicopot: $id" else "Paket tidak ditemukan / gagal dicopot"
+            }
+        }.show()
     }
 
     private fun displayName(uri: Uri): String? =

@@ -1,0 +1,81 @@
+package com.vails.core.pkg
+
+import android.content.Context
+import com.vails.contract.SecurityUtils
+import org.json.JSONObject
+import java.io.File
+
+enum class HashStatus {
+    VERIFIED, SELF_HASHED, MISMATCH;
+
+    companion object {
+        fun of(actual: String, target: String?) = when {
+            target.isNullOrBlank() -> SELF_HASHED
+            target.trim().equals(actual, ignoreCase = true) -> VERIFIED
+            else -> MISMATCH
+        }
+    }
+}
+
+/**
+ * Cache persisten berkas staging. Hash hanya dipakai ulang bila path, ukuran, lastModified,
+ * dan sourceUrl masih sama; [put] tanpa hash dipanggil saat berkas baru masuk staging.
+ */
+class StagingMetaStore(context: Context) {
+    private val store = File(context.filesDir, "packages/.staging/StagingMetaStore.json")
+
+    data class Meta(
+        val sourceType: String,
+        /** URL unduhan atau URI dokumen asal. */
+        val sourceUrl: String,
+        val name: String,
+        /** Hash target dari manifest/pengguna; null = tidak ada. */
+        val target: String? = null,
+        val sha256: String? = null,
+    )
+
+    private fun all(): JSONObject = try { JSONObject(store.readText()) } catch (e: Exception) { JSONObject() }
+
+    private fun save(value: JSONObject) {
+        store.parentFile?.mkdirs()
+        val tmp = File(store.path + ".tmp")
+        tmp.writeText(value.toString())
+        tmp.renameTo(store)
+    }
+
+    @Synchronized
+    fun get(file: File): Meta? {
+        val o = all().optJSONObject(file.absolutePath) ?: return null
+        if (!file.isFile) return null
+        val same = o.optLong("size") == file.length() && o.optLong("lastModified") == file.lastModified()
+        fun text(key: String) = o.optString(key).takeIf { it.isNotEmpty() }
+        return Meta(
+            o.optString("sourceType", "Lokal"), o.optString("sourceUrl"), o.optString("name", file.name),
+            text("target"), if (same) text("sha256") else null,
+        )
+    }
+
+    @Synchronized
+    fun put(file: File, m: Meta) {
+        val o = JSONObject().put("size", file.length()).put("lastModified", file.lastModified())
+            .put("sourceType", m.sourceType).put("sourceUrl", m.sourceUrl).put("name", m.name)
+        m.target?.let { o.put("target", it) }
+        m.sha256?.let { o.put("sha256", it) }
+        save(all().put(file.absolutePath, o))
+    }
+
+    /** Hash dari cache, atau dihitung dari berkas yang sudah ada (tanpa impor ulang). */
+    fun hash(file: File): String {
+        val m = get(file) ?: Meta("Lokal", "", file.name)
+        m.sha256?.let { return it }
+        val computed = SecurityUtils.sha256Hex(file)
+        put(file, m.copy(sha256 = computed))
+        return computed
+    }
+
+    @Synchronized
+    fun discard(file: File) {
+        file.delete()
+        save(all().apply { remove(file.absolutePath) })
+    }
+}

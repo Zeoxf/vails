@@ -27,6 +27,7 @@ class PackageImporter(
     fun importZip(zip: File, packageId: String, versionCode: Long, expectedSha256: String): ImportResult {
         if (!ID_RE.matches(packageId)) return ImportResult.Rejected("ID paket tidak valid (a-z, 0-9, titik, minus, underscore)")
         if (versionCode < 1) return ImportResult.Rejected("versionCode harus >= 1")
+        if (EngineStore.canonical(packageId) == EngineStore.ID) return ImportResult.Rejected("ID ${EngineStore.ID} hanya untuk pemasang mesin")
         registry.get(packageId)?.let { current ->
             if (versionCode < current) return ImportResult.Rejected("Downgrade ditolak ($versionCode < $current)")
         }
@@ -36,6 +37,10 @@ class PackageImporter(
             return ImportResult.Rejected("SHA-256 tidak cocok — paket ditolak")
         }
 
+        if (EngineFiles.isEngineArchive(zip)) {
+            return ImportResult.Rejected("Ini arsip mesin FFmpeg; pasang lewat Impor Paket → Pendukung App")
+        }
+
         packsDir.mkdirs()
         val staging = File(packsDir, ".staging-$packageId")
         val dest = File(packsDir, packageId)
@@ -43,12 +48,19 @@ class PackageImporter(
             staging.deleteRecursively()
             SecurityUtils.extractZipSafely(zip, staging)
             val count = staging.walkTopDown().count { it.isFile }
-            dest.deleteRecursively()
-            if (!staging.renameTo(dest)) {
-                ImportResult.Rejected("Gagal memindahkan hasil ekstraksi")
-            } else {
+            // Versi lama disisihkan dulu agar bisa dikembalikan bila commit gagal.
+            val backup = File(packsDir, ".backup-$packageId").apply { deleteRecursively() }
+            val had = dest.isDirectory
+            if (had && !dest.renameTo(backup)) return ImportResult.Rejected("Folder lama tidak bisa dipindahkan")
+            var committed = false
+            try {
+                if (!staging.renameTo(dest)) return ImportResult.Rejected("Gagal memindahkan hasil ekstraksi")
                 registry.put(packageId, versionCode)
+                committed = true
                 ImportResult.Success(packageId, dest, count)
+            } finally {
+                if (committed) backup.deleteRecursively()
+                else { dest.deleteRecursively(); if (had) backup.renameTo(dest) }
             }
         } catch (e: ZipSlipException) {
             ImportResult.Rejected("ZIP berbahaya ditolak (Zip Slip): ${e.message}", e)
@@ -57,6 +69,16 @@ class PackageImporter(
         } finally {
             staging.deleteRecursively()
         }
+    }
+
+    /** Copot paket biasa beserta sisa staging/backup. */
+    fun uninstall(packageId: String): Boolean {
+        if (!ID_RE.matches(packageId) || EngineStore.canonical(packageId) == EngineStore.ID) return false
+        val dirs = listOf(packageId, ".staging-$packageId", ".backup-$packageId").map { File(packsDir, it) }
+        val existed = dirs.first().exists() || registry.get(packageId) != null
+        if (!dirs.all { it.deleteRecursively() }) return false
+        (registry as? JsonInstalledRegistry)?.remove(packageId)
+        return existed
     }
 
     companion object {

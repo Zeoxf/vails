@@ -104,6 +104,7 @@
 
         <activity
             android:name=".pkg.ImportScreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false" />
 
         <service

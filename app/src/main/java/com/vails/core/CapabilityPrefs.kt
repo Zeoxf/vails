@@ -3,6 +3,9 @@ package com.vails.core
 import android.content.Context
 import com.vails.contract.CapabilityBadge
 import com.vails.contract.CapabilityContext
+import com.vails.contract.EngineAvailability
+import com.vails.contract.EngineStatus
+import com.vails.contract.EngineStore
 import com.vails.contract.JsonInstalledRegistry
 import com.vails.contract.ModuleId
 import java.io.File
@@ -21,6 +24,9 @@ object CapabilityPrefs {
         val registry = JsonInstalledRegistry(File(context.filesDir, "installed_packages.json"))
         val installed = HashMap<String, Long>()
         ModuleId.values().forEach { m -> registry.get(m.id)?.let { installed[m.id] = it } }
+        // Mesin hanya dihitung terpasang bila berkasnya nyata dan bisa dipakai.
+        val engine = EngineAvailability.check(context).status
+        if (engine == EngineStatus.INSTALLED || engine == EngineStatus.READY) installed[EngineStore.ID] = EngineStore.VERSION_CODE
         return CapabilityContext(
             installedVersions = installed,
             bridgeEnabled = bridgeEnabled(context),
