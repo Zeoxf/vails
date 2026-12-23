@@ -55,3 +55,4 @@ Lapisan `features/editor/`: `EditorEngine` (state, undo/redo, ekspor atomik) · 
 
 Profil ekspor dari paket (opsional, maks. 8):
 `"exportProfiles":[{"id":"reel","label":"Reel","format":"jpg","maxSide":1920,"quality":90,"videoMbps":8,"videoHeight":1920}]`
+- Efek paket (`effects[]`): `id` unik, `label`, `stack[]` hanya berisi `type` dan `amount` (0..1), `minEngine` opsional, `preview` opsional (PNG/JPEG/WEBP, maks. 512 KB).

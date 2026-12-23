@@ -10,33 +10,56 @@ data class EditorPreset(
 
 /** packs/<id>/editor-presets.json: {"schemaVersion":1,"presets":[{"label", ...opsional}]} */
 /** Efek paket: susunan efek bawaan engine dengan kekuatan tetap. Paket tidak membawa kode. */
-data class PackEffect(val id: String, val label: String, val stack: List<Pair<String, Float>>)
+data class PackEffect(
+    val id: String, val label: String, val stack: List<Pair<String, Float>>,
+    val pack: String = "", val preview: File? = null,
+)
 
 object EditorPresets {
     const val EFFECT_ENGINE = 2
-    private val EFFECT_TYPES = listOf("blur", "sharpen", "motion", "glow", "flare", "pixel", "lens", "grain", "hue")
+    val EFFECT_TYPES = listOf("blur", "sharpen", "motion", "glow", "flare", "pixel", "lens", "grain", "hue")
 
     /** @throws Exception bila ada yang tidak valid. */
     fun effects(dir: File): List<PackEffect> {
         val a = JSONObject(File(dir, "editor-presets.json").readText()).optJSONArray("effects") ?: return emptyList()
         require(a.length() <= 12) { "maksimal 12 efek" }
+        val ids = HashSet<String>()
         return List(a.length()) { i ->
             val o = a.getJSONObject(i)
             val id = o.getString("id")
             require(Regex("^[A-Za-z0-9_-]{1,32}$").matches(id)) { "id efek tidak valid" }
+            require(ids.add(id)) { "id efek \"$id\" ganda" }
             require(o.optInt("minEngine", 1) in 1..EFFECT_ENGINE) { "efek butuh engine lebih baru" }
             val stack = o.getJSONArray("stack")
             require(stack.length() in 1..4) { "stack efek harus 1..4" }
             PackEffect(id, o.getString("label").take(32), List(stack.length()) { n ->
                 val step = stack.getJSONObject(n)
+                step.keys().forEach { require(it == "type" || it == "amount") { "parameter \"$it\" tidak dikenal" } }
                 val type = step.getString("type")
                 val amount = step.getDouble("amount")
                 require(type in EFFECT_TYPES) { "efek \"$type\" tidak didukung" }
                 require(amount in 0.0..1.0) { "amount harus 0..1" }
                 type to amount.toFloat()
-            })
+            }, dir.name, previewAsset(dir, o.optString("preview")))
         }
     }
+
+    /** Bidang opsional "preview": PNG/JPEG/WEBP di dalam paket, maksimal 512 KB. */
+    private fun previewAsset(dir: File, name: String): File? {
+        if (name.isEmpty()) return null
+        require(PREVIEW_NAME.matches(name)) { "nama preview tidak valid" }
+        val file = File(dir, name)
+        require(file.isFile && file.length() in 12..512 * 1024) { "preview hilang atau > 512 KB" }
+        val head = ByteArray(12).also { b -> java.io.DataInputStream(file.inputStream()).use { it.readFully(b) } }
+        val text = String(head, Charsets.ISO_8859_1)
+        require(
+            text.startsWith("\u0089PNG") || text.startsWith("\u00FF\u00D8\u00FF") ||
+                text.startsWith("RIFF") && text.endsWith("WEBP"),
+        ) { "preview bukan PNG/JPEG/WEBP" }
+        return file
+    }
+
+    private val PREVIEW_NAME = Regex("^[A-Za-z0-9_-]{1,48}\\.(png|jpg|webp)$")
 
     fun loadEffects(packsDir: File): List<PackEffect> =
         packs(packsDir).flatMap { runCatching { parse(it); effects(it) }.getOrDefault(emptyList()) }

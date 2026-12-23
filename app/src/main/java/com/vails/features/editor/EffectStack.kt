@@ -29,6 +29,9 @@ object FxStack {
     fun grain(amount: Float) = (amount * 40).roundToInt()
     fun degrees(amount: Float) = amount * 360f - 180f
 
+    /** Rentang dan nilai bawaan parameter Kekuatan, untuk inspector. */
+    fun range(type: String) = if (type == "hue") "-180° s.d. 180° · bawaan 0°" else "0 s.d. 100% · bawaan 50%"
+
     /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
     fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String): String? {
         fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)

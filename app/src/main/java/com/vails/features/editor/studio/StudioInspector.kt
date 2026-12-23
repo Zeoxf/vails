@@ -133,10 +133,8 @@ class StudioInspector(
         this.body = body
         this.landscape = landscape
         val fixed = dp(48 + 56 + 6)
-        scrollLimit = (if (landscape) body - fixed
-            else minOf((body * InspectorSize.EXPANDED.fraction).toInt(), body - fixed - dp(36 + 160))).coerceAtLeast(0)
+        scrollLimit = InspectorSize.limit(body, landscape, fixed, dp(36 + 160))
         if (dragging) return // tata letak kanvas berubah saat diseret; jangan lawan jari pengguna
-        // Landscape: tinggi tetap penuh walau collapsed agar navigasi tidak naik.
-        setScrollHeight(if (landscape) scrollLimit else minOf((body * state.size.fraction).toInt(), scrollLimit))
+        setScrollHeight(state.size.height(body, landscape, scrollLimit))
     }
 }

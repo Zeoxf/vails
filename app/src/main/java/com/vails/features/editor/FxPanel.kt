@@ -3,16 +3,16 @@ package com.vails.features.editor
 import com.vails.contract.EditorPresets
 import com.vails.contract.VailsFiles
 
-/** Inspector stack efek; dipakai Simple (tab Efek) dan Studio (tab Effects). */
+/** Inspector stack efek; dipakai Simple (tab Efek) dan Studio (tab Effects, [add] mati karena ada library). */
 object FxPanel {
-    fun build(ui: EditorUi, host: EditorHost) {
+    fun build(ui: EditorUi, host: EditorHost, add: Boolean = true) {
         val session = host.session
         if (session.isTimed && !session.hasVideo) return
         val s = session.engine.state
         val now = session.timeMs
-        ui.chips(FxStack.TYPES.map { (type, label) -> Chip("+ $label") { host.edit(FxStack.add(s, type)) } })
+        if (add) ui.chips(FxStack.TYPES.map { (type, label) -> Chip("+ $label") { host.edit(FxStack.add(s, type)) } })
         val packed = EditorPresets.loadEffects(VailsFiles.packsDir(ui.context))
-        if (packed.isNotEmpty()) {
+        if (add && packed.isNotEmpty()) {
             ui.text("Efek dari paket")
             ui.chips(packed.map { p ->
                 Chip(p.label) {
@@ -36,6 +36,11 @@ object FxPanel {
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
                 Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
+            ui.text(FxStack.range(fx.type) + when {
+                !session.isTimed -> ""
+                fx.keys.isEmpty() -> " · keyframe tersedia"
+                else -> " · ${fx.keys.size} keyframe"
+            })
             ui.compactSlider("Kekuatan", 0f, 1f, fx.amountAt(now), { if (fx.type == "hue") "${FxStack.degrees(it).toInt()}°" else "${(it * 100).toInt()}%" }, { host.preview(amount(it)) }) {
                 host.edit(amount(it))
             }
@@ -47,6 +52,9 @@ object FxPanel {
                 Chip("Hapus key (${fx.keys.size})") { host.edit(set(fx.copy(amount = fx.amountAt(now), keys = emptyList()))) },
             )
         }
-        if (s.fx.any { it.on }) ui.chips(Chip("Bandingkan tanpa efek") { host.preview(s.copy(fx = emptyList())) })
+        if (s.fx.any { it.on }) ui.chips(
+            Chip("Sebelum (tanpa efek)") { host.preview(s.copy(fx = emptyList())) },
+            Chip("Sesudah") { host.preview(s) },
+        )
     }
 }

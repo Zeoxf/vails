@@ -8,7 +8,6 @@ import com.vails.contract.TimeFormat
 object TimelinePanel {
     fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile) {
         val session = host.session
-        val s = session.engine.state
         val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() })
         ui.view(timeline, 168)
         ui.chips(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } })

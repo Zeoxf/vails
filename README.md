@@ -14,6 +14,12 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.38 (versionCode 87)
+- Effect library: 12 kategori, kartu dengan sumber (bawaan/paket), favorit, Pratinjau dan Pasang.
+- Inspector: rentang dan nilai bawaan, status keyframe, Sebelum/Sesudah.
+- Paket efek: tolak id ganda dan parameter tak dikenal; gambar "preview" opsional divalidasi.
+- Laporan akhir: docs/REPORT_1.4.38.md. Belum dikompilasi dan belum diuji.
+
 ### 1.4.37 (versionCode 86)
 - Editor: pindah tier hanya lewat bar atas; dock Simple berisi Filter, Adjust, Efek, Trim, Ekspor.
 - Timeline: pilih layer (Video, Overlay, Audio) dengan inspector sesuai layer.
@@ -28,7 +34,7 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 ### 1.4.35 (versionCode 84)
 - Token UI bersama (`Tokens`, `UiState`); header modul dengan menu diagnostik, status FFmpeg, dan penyimpanan di Downloader, Viewer, Converter.
 - Diagnostik Converter pindah ke menu header. Warna tetap di Downloader dan Viewer diganti warna tema.
-- Audit: docs/AUDIT_1.4.35.md. Belum dikompilasi dan belum diuji.
+- Audit: docs/REPORT_1.4.38.md. Belum dikompilasi dan belum diuji.
 
 ### 1.4.34 (versionCode 83)
 - Efek baru di preview dan ekspor: Motion Blur, Glow, Lens Flare, Pixelate, Distorsi Lensa, Film Grain, Hue. Paket efek: engine 2.

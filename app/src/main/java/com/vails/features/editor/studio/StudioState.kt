@@ -16,7 +16,14 @@ enum class InspectorSize(val fraction: Float) {
     fun step(up: Boolean) = values()[(ordinal + if (up) 1 else -1).coerceIn(0, 2)]
     fun cycle() = values()[(ordinal + 1) % 3]
 
+    /** Tinggi area gulir (px). Landscape selalu penuh agar navigasi tidak bergeser. */
+    fun height(body: Int, landscape: Boolean, limit: Int) = if (landscape) limit else minOf((body * fraction).toInt(), limit)
+
     companion object {
+        /** Batas tinggi area gulir; portrait selalu menyisakan [minCanvas] untuk kanvas. */
+        fun limit(body: Int, landscape: Boolean, fixed: Int, minCanvas: Int) =
+            (if (landscape) body - fixed else minOf((body * EXPANDED.fraction).toInt(), body - fixed - minCanvas)).coerceAtLeast(0)
+
         /** Ukuran terdekat dengan porsi tinggi hasil seretan. */
         fun nearest(fraction: Float) = values().minByOrNull { kotlin.math.abs(it.fraction - fraction) }!!
     }

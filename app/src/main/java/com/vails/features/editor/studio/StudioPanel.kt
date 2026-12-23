@@ -96,7 +96,6 @@ object StudioPanel {
     private fun effects(ui: EditorUi, host: EditorHost) {
         val s = host.session.engine.state
         val saved = ui.context.getSharedPreferences("studio", android.content.Context.MODE_PRIVATE)
-        val favorites = saved.getStringSet("favoriteEffects", emptySet()).orEmpty().toSet()
 
         ui.text("Effect stack", muted = false)
         val stack = EffectCatalog.stack(s)
@@ -104,38 +103,68 @@ object StudioPanel {
         else ui.chips(stack.map { e -> Chip("${e.label} ✕", true) { host.edit(e.toggle(s)) } } +
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) }))
 
-        FxPanel.build(ui, host)
+        FxPanel.build(ui, host, add = false)
+        library(ui, host, saved)
+    }
+
+    private fun library(ui: EditorUi, host: EditorHost, saved: android.content.SharedPreferences) {
+        val s = host.session.engine.state
+        val favorites = saved.getStringSet("favoriteEffects", emptySet()).orEmpty().toSet()
+        val items = EffectCatalog.library(EditorPresets.loadEffects(VailsFiles.packsDir(ui.context)))
         val history = saved.getString("recentEffects", "").orEmpty()
-        fun choose(e: Effect) {
-            if (!e.isOn(s)) saved.edit().putString("recentEffects", EffectCatalog.remember(history, e.id)).apply()
-            host.edit(e.toggle(s))
+        fun change(e: Effect, apply: (EditState) -> Unit) {
+            val next = e.toggle(s)
+            if (next == s) host.say("stack penuh") else apply(next)
         }
-        val recent = EffectCatalog.recent(history)
+        fun choose(e: Effect) = change(e) {
+            if (!e.isOn(s)) saved.edit().putString("recentEffects", EffectCatalog.remember(history, e.id)).apply()
+            host.edit(it)
+        }
+        val recent = EffectCatalog.recent(history, items)
         if (recent.isNotEmpty()) {
             ui.text("Terakhir dipakai", muted = false)
             ui.chips(recent.map { e -> Chip(e.label, e.isOn(s)) { choose(e) } })
         }
+
         ui.text("Effect library", muted = false)
+        val selected = saved.getString("libraryCategory", "").orEmpty()
+        val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit") + EffectCategory.values().map { it.name to it.label }
+        ui.chips(filters.map { (id, label) ->
+            Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
+        })
+        val shown = EffectCatalog.filtered(items, selected, favorites)
+        if (shown.isEmpty()) ui.text(when (selected) {
+            EffectCatalog.FAVORITES -> "Belum ada favorit. Ketuk ☆ pada kartu efek."
+            EffectCategory.COMPOSITING.name -> "Overlay, blend, dan mask ada di Studio · Layers."
+            else -> "Belum tersedia di kategori ini."
+        })
+
         val raw = host.session.thumbnailSource
         val source = raw?.let { b ->
             val k = 160f / maxOf(b.width, b.height)
             Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
         }
-        EffectCatalog.sorted(favorites).chunked(2).forEach { part ->
+        // Gambar preview dari paket didahulukan; selain itu efek dirender di atas bingkai asli.
+        fun thumbnail(e: Effect): Bitmap? {
+            val file = e.preview
+            val look = e.toggle(EditState())
+            val key = file?.let { "${it.path}/${it.lastModified()}" }
+                ?: raw?.let { "${System.identityHashCode(it)}/${look.hashCode()}" } ?: return null
+            return thumbs.get(key) ?: runCatching {
+                if (file != null) decodePreview(file) else source?.let { host.session.renderer.render(it, look, 0) }
+            }.getOrNull()?.also { thumbs.put(key, it) }
+        }
+        shown.chunked(2).forEach { part ->
             val row = LinearLayout(ui.context)
             part.forEach { e ->
+                val on = e.isOn(s)
                 val cell = LinearLayout(ui.context).apply {
                     orientation = LinearLayout.VERTICAL
                     tag = "vt:chip"
-                    isSelected = e.isOn(s)
+                    isSelected = on
                     setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
-                    setOnClickListener { choose(e) }
                 }
-                // Pratinjau: hanya efek ini di atas bingkai asli.
-                val look = e.toggle(EditState())
-                if (raw != null && source != null) {
-                    val key = "${System.identityHashCode(raw)}/${look.hashCode()}"
-                    val thumb = thumbs.get(key) ?: runCatching { host.session.renderer.render(source, look, 0) }.getOrNull()?.also { thumbs.put(key, it) }
+                thumbnail(e)?.let { thumb ->
                     cell.addView(ImageView(ui.context).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageBitmap(thumb)
@@ -143,7 +172,7 @@ object StudioPanel {
                 }
                 val line = LinearLayout(ui.context).apply { gravity = Gravity.CENTER_VERTICAL }
                 line.addView(TextView(ui.context).apply {
-                    text = "${e.label}\n${e.category.label} · Bawaan"
+                    text = "${e.label}\n${e.category.label} · ${e.source}"
                     tag = "vt:text"; textSize = 12f
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 val favorite = e.id in favorites
@@ -157,12 +186,29 @@ object StudioPanel {
                     }
                 }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
                 cell.addView(line)
+                val buttons = LinearLayout(ui.context)
+                fun button(c: Chip) = buttons.addView(ui.chip(c).apply { setPadding(ui.dp(4), 0, ui.dp(4), 0) },
+                    LinearLayout.LayoutParams(0, -2, 1f))
+                if (!on) button(Chip("Pratinjau") {
+                    change(e) { host.preview(it); host.say("pratinjau ${e.label}, belum dipasang") }
+                })
+                button(Chip(if (on) "Lepas" else "Pasang", on) { choose(e) })
+                cell.addView(buttons)
                 row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)) })
             }
             repeat(2 - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
             ui.add(row)
         }
         ui.text("Belum tersedia: " + EffectCatalog.ALL.filterNot { it.available }.joinToString { it.label })
+    }
+
+    /** Gambar paket didekode mengecil agar berkas beresolusi besar tidak menghabiskan memori. */
+    private fun decodePreview(file: java.io.File): Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 320) sample *= 2
+        return android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
     private fun tools(ui: EditorUi, host: EditorHost) {
