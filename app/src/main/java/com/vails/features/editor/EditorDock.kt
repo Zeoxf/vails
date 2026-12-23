@@ -7,19 +7,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.vails.contract.EditorTier
 
-/** Susunan dock; murni (tanpa View) agar bisa diuji. */
+/** Susunan dock; murni (tanpa View) agar bisa diuji. Pindah tier hanya lewat bar atas. */
 object DockSpec {
     val TOOLS = listOf("Filter", "Adjust", "Efek", "Trim")
-
-    /** Tab alat Simple punya [tool]; akses cepat tier lain punya [tier]. */
-    data class Tab(val label: String, val tool: Int? = null, val tier: EditorTier? = null)
-
-    /** Aditif: tab Timeline/Studio hanya muncul bila tier-nya terbuka. */
-    fun tabs(open: Set<EditorTier>) = TOOLS.mapIndexed { i, name -> Tab(name, tool = i) } +
-        listOf(EditorTier.TIMELINE, EditorTier.STUDIO).filter { it in open }.map { Tab(it.label, tier = it) }
-
-    fun selected(tab: Tab, tier: EditorTier, tool: Int) =
-        if (tab.tier != null) tab.tier == tier else tier == EditorTier.SIMPLE && tab.tool == tool
+    const val EXPORT = "Ekspor"
 
     /** Panel paling tinggi [want] dan tidak pernah lebih tinggi daripada kanvas. */
     fun panelHeight(preview: Int, panel: Int, want: Int) = minOf(want, (preview + panel) / 2).coerceAtLeast(0)
@@ -32,15 +23,14 @@ class EditorDock(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onReset: () -> Unit,
-    private val onTool: (Int) -> Unit,
-    private val onTier: (EditorTier) -> Unit,
+    onTool: (Int) -> Unit,
+    onExport: () -> Unit,
 ) : LinearLayout(context) {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     val panel = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { addView(panel) }
     private val tabRow = LinearLayout(context)
-    private var tabs = emptyList<Pair<DockSpec.Tab, TextView>>()
     private var shown = ""
 
     private fun button(label: String, style: String, action: () -> Unit) = TextView(context).apply {
@@ -59,6 +49,22 @@ class EditorDock(
     private val redo = button("Redo", "vt:btn.ghost vt:text", onRedo)
     private val reset = button("Reset", "vt:btn.ghost vt:text", onReset)
 
+    private fun tab(label: String, icon: Int, action: () -> Unit) = button(label, "vt:chip", action).also {
+        it.textSize = 11f
+        it.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+        tabRow.addView(it, cell())
+    }
+
+    private val tools = DockSpec.TOOLS.mapIndexed { i, name ->
+        tab(name, when (i) {
+            0 -> com.vails.core.R.drawable.ic_palette
+            1 -> com.vails.core.R.drawable.ic_settings
+            2 -> com.vails.core.R.drawable.ic_sparkles
+            else -> com.vails.core.R.drawable.ic_editor
+        }) { onTool(i) }
+    }
+    private val export = tab(DockSpec.EXPORT, com.vails.core.R.drawable.ic_download, onExport)
+
     init {
         orientation = VERTICAL
         tag = "vt:card"
@@ -75,32 +81,14 @@ class EditorDock(
         v.alpha = if (on) 1f else .4f
     }
 
-    fun update(tier: EditorTier, openTiers: Set<EditorTier>, tool: Int, canUndo: Boolean, canRedo: Boolean, canReset: Boolean) {
+    fun update(tier: EditorTier, tool: Int, canUndo: Boolean, canRedo: Boolean, canReset: Boolean) {
         enable(undo, canUndo)
         enable(redo, canRedo)
         enable(reset, canReset)
-        val wanted = DockSpec.tabs(openTiers)
-        // Tab hanya dibuat ulang bila tier yang terbuka berubah.
-        if (wanted != tabs.map { it.first }) {
-            tabRow.removeAllViews()
-            tabs = wanted.map { tab ->
-                val view = button(tab.label, "vt:chip") { tab.tier?.let(onTier) ?: onTool(tab.tool ?: 0) }
-                view.textSize = 11f
-                view.setCompoundDrawablesWithIntrinsicBounds(0, when (tab.tool) {
-                    0 -> com.vails.core.R.drawable.ic_palette
-                    1 -> com.vails.core.R.drawable.ic_settings
-                    2 -> com.vails.core.R.drawable.ic_sparkles
-                    3 -> com.vails.core.R.drawable.ic_editor
-                    else -> com.vails.core.R.drawable.ic_layers
-                }, 0, 0)
-                tabRow.addView(view, cell())
-                tab to view
-            }
-        }
-        tabs.forEach { (tab, view) ->
-            view.isSelected = DockSpec.selected(tab, tier, tool)
-            view.post { view.compoundDrawableTintList = view.textColors } // setelah tema diterapkan
-        }
+        tabRow.visibility = if (tier == EditorTier.SIMPLE) VISIBLE else GONE
+        tools.forEachIndexed { i, view -> view.isSelected = i == tool }
+        // Ikon diwarnai setelah tema diterapkan.
+        (tools + export).forEach { view -> view.post { view.compoundDrawableTintList = view.textColors } }
         val key = "$tier/$tool"
         if (key != shown) {
             shown = key

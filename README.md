@@ -14,6 +14,12 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.37 (versionCode 86)
+- Editor: pindah tier hanya lewat bar atas; dock Simple berisi Filter, Adjust, Efek, Trim, Ekspor.
+- Timeline: pilih layer (Video, Overlay, Audio) dengan inspector sesuai layer.
+- Studio: efek terakhir dipakai, track audio 2 beserta volume.
+- Belum dikompilasi dan belum diuji.
+
 ### 1.4.36 (versionCode 85)
 - Converter: Pengaturan Lanjutan (resolusi, FPS, bitrate video/audio, kualitas, normalisasi, ukuran, nama, metadata); hanya yang dipakai engine yang tampil.
 - Converter: kartu antrean dengan gambar kecil, format, status, progres, galat, Ulangi, dan Hapus.

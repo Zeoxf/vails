@@ -4,18 +4,43 @@ import com.vails.contract.EditorFeature
 import com.vails.contract.EditorProfile
 import com.vails.contract.TimeFormat
 
-/** Timeline: ruler/track, inspector keyframe & kurva, track audio, slot proyek. */
+/** Timeline: ruler/track, inspector sesuai layer terpilih, slot proyek. */
 object TimelinePanel {
     fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile) {
         val session = host.session
         val s = session.engine.state
-        val timeline = TimelineView(ui.context, session, { host.scrub(it) }, { host.rebuild() })
+        val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() })
         ui.view(timeline, 168)
+        ui.chips(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } })
+        when (host.layer) {
+            TimelineLayer.VIDEO -> video(ui, host)
+            TimelineLayer.OVERLAY -> overlay(ui, host)
+            TimelineLayer.AUDIO -> audio(ui, host, caps)
+        }
+
+        ui.text("Proyek")
+        ui.chips((1..3).map { n -> Chip("Slot $n", n == host.slot) { host.slot = n; host.rebuild() } })
+        ui.chips(Chip("Simpan proyek") { host.saveProject() }, Chip("Muat proyek") { host.loadProject() })
+    }
+
+    private fun video(ui: EditorUi, host: EditorHost) {
+        val session = host.session
+        val s = session.engine.state
         if (session.isTimed) ui.chips(
             Chip("Mulai di playhead") { host.edit(s.withIn(session.timeMs, session.durationMs)) },
             Chip("Akhiri di playhead") { host.edit(s.withOut(session.timeMs, session.durationMs)) },
         )
+        keyframes(ui, host)
+        if (session.hasVideo) clips(ui, host)
+        if (session.isTimed) {
+            ui.trim(host)
+            ui.chips(Chip("Render video") { session.renderVideo() })
+        }
+    }
 
+    private fun keyframes(ui: EditorUi, host: EditorHost) {
+        val session = host.session
+        val s = session.engine.state
         val now = session.timeMs
         val param = host.keyParam
         val list = s.keys(param)
@@ -44,29 +69,32 @@ object TimelinePanel {
             Chip("Hapus titik") { selected?.let { k -> keys(list - k) } },
             Chip("Hapus semua") { keys(emptyList()) },
         )
+    }
 
-        if (session.hasVideo) clips(ui, host)
-
-        ui.text("Layer & audio")
-        ui.chips(
-            Chip("Overlay", s.overlay.isNotEmpty()) { host.pick(Pick.OVERLAY) },
-            Chip("Lepas overlay") { host.edit(s.copy(overlay = "")) },
-        )
-        if (session.isTimed) {
-            ui.chips(
-                Chip("Track audio 2", s.track2.isNotEmpty()) { host.pick(Pick.TRACK2) },
-                Chip("Mulai di scrubber") { host.edit(s.copy(track2OffsetMs = now)) },
-                Chip("Lepas audio") { host.edit(s.copy(track2 = "")) },
-            )
-            ui.slider("Volume track 2", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
-            val wav = if (caps.has(EditorFeature.AUDIO_MASTER)) listOf(Chip("Campur → WAV") { session.master(0) }) else emptyList()
-            ui.chips(wav + Chip("Render video") { session.renderVideo() })
-            ui.trim(host)
+    private fun overlay(ui: EditorUi, host: EditorHost) {
+        val s = host.session.engine.state
+        val has = s.overlay.isNotEmpty()
+        ui.chips(listOf(Chip(if (has) "Ganti overlay" else "Tambah overlay") { host.pick(Pick.OVERLAY) }) +
+            if (has) listOf(Chip("Lepas overlay") { host.edit(s.copy(overlay = "")) }) else emptyList())
+        if (!has) return
+        ui.compactSlider("Opasitas", 0f, 1f, s.opacity, { "${(it * 100).toInt()}%" }, { host.preview(s.copy(opacity = it)) }) {
+            host.edit(s.copy(opacity = it))
         }
+        ui.text("Blend dan mask ada di Studio · Layers.")
+    }
 
-        ui.text("Proyek")
-        ui.chips((1..3).map { n -> Chip("Slot $n", n == host.slot) { host.slot = n; host.rebuild() } })
-        ui.chips(Chip("Simpan proyek") { host.saveProject() }, Chip("Muat proyek") { host.loadProject() })
+    private fun audio(ui: EditorUi, host: EditorHost, caps: EditorProfile) {
+        val session = host.session
+        if (!session.isTimed) { ui.text("Buka video atau audio untuk menambah track audio."); return }
+        val s = session.engine.state
+        val has = s.track2.isNotEmpty()
+        ui.chips(listOf(Chip("Track audio 2", has) { host.pick(Pick.TRACK2) }) +
+            if (has) listOf(
+                Chip("Mulai di scrubber") { host.edit(s.copy(track2OffsetMs = session.timeMs)) },
+                Chip("Lepas audio") { host.edit(s.copy(track2 = "")) },
+            ) else emptyList())
+        if (has) ui.slider("Volume track 2", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
+        if (caps.has(EditorFeature.AUDIO_MASTER)) ui.chips(Chip("Campur → WAV") { session.master(0) })
     }
 
     private fun clips(ui: EditorUi, host: EditorHost) {

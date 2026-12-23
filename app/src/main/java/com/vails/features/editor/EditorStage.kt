@@ -24,6 +24,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     override var selectedKey: Long? = null
     override var keyParam = KeyParam.EXPOSURE
     override var selectedClip = 0
+    override var layer = TimelineLayer.VIDEO
     override val filters = FilterStrip(activity) { edit(session.engine.state.copy(filter = it)) }
 
     private var requested = emptyList<String>()
@@ -57,7 +58,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         // Reset = satu langkah edit biasa, jadi bisa di-Undo tanpa dialog konfirmasi.
         onReset = { edit(EditState()) },
         onTool = ::selectTool,
-        onTier = ::switchTier,
+        onExport = { session.export() },
     )
     private var studio = StudioState()
     private val inspector = StudioInspector(activity, { pick(Pick.MEDIA) }, { edit(EditState()) }) { studio = it; rebuild() }
@@ -114,6 +115,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         state?.getString("tiers")?.takeIf { it.isNotEmpty() }?.let { requested = it.split(","); refreshCapabilities() }
         val warning = state?.getString("project")?.let { restore(it) }
         simpleTab = state?.getInt("tool") ?: 0
+        layer = TimelineLayer.values().getOrElse(state?.getInt("layer") ?: 0) { TimelineLayer.VIDEO }
         rebuild()
         warning?.takeIf { it.isNotEmpty() }?.let(::say)
     }
@@ -156,8 +158,10 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         }
         previewBar.vector = inStudio
         topBar.select(tier, caps.tiers)
+        // Di Simple, Ekspor ada di dock.
+        topBar.export.visibility = if (tier == EditorTier.SIMPLE) View.GONE else View.VISIBLE
         val engine = session.engine
-        dock.update(tier, caps.tiers, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
+        dock.update(tier, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
         topBar.mode(inStudio, engine.canUndo, engine.canRedo)
         canvasBox.post { fitDock() }
         topBar.export.contentDescription = when (session.exportPlan) {
@@ -339,6 +343,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         out.putString("project", session.snapshot(tier).encode())
         out.putString("tiers", requested.joinToString(","))
         out.putInt("tool", simpleTab)
+        out.putInt("layer", layer.ordinal)
         out.putString("studio", studio.encode())
     }
 

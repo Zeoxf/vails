@@ -9,13 +9,29 @@ import android.view.View
 import com.vails.contract.TimeFormat
 import com.vails.core.theme.ThemeManager
 
-/** Ruler + track video/audio/overlay + penanda keyframe; sentuh/seret = scrub. */
+/** Lajur timeline di bawah ruler. */
+enum class TimelineLayer(val label: String) {
+    VIDEO("Video"), OVERLAY("Overlay"), AUDIO("Audio");
+
+    companion object {
+        /** Lajur pada posisi [y]; null untuk ruler atau di luar view. */
+        fun at(y: Float, height: Float): TimelineLayer? =
+            if (height <= 0f || y < 0f) null else values().getOrNull((y / (height / 4f)).toInt() - 1)
+    }
+}
+
+/** Ruler + track video/audio/overlay + penanda keyframe; sentuh/seret = scrub, ketuk lajur = pilih layer. */
 class TimelineView(
     context: Context,
     private val session: EditorSession,
     private val scrub: (Long) -> Unit,
+    private val selected: TimelineLayer,
+    private val select: (TimelineLayer) -> Unit,
     private val released: () -> Unit,
 ) : View(context) {
+    private var downX = 0f
+    private var downY = 0f
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
     private val d = resources.displayMetrics.density
     private val gutter = 56 * d
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * d }
@@ -41,6 +57,10 @@ class TimelineView(
         val lane = height / 4f
         paint.color = theme.outline
         for (i in 1..3) canvas.drawRoundRect(gutter, i * lane + 2 * d, width.toFloat(), (i + 1) * lane - 2 * d, 8 * d, 8 * d, paint)
+        paint.color = theme.primary
+        paint.alpha = 45
+        val row = selected.ordinal + 1
+        canvas.drawRoundRect(0f, row * lane + 2 * d, width.toFloat(), (row + 1) * lane - 2 * d, 8 * d, 8 * d, paint)
         paint.color = theme.muted
         for (i in 0..4) {
             val t = length * i / 4
@@ -75,8 +95,13 @@ class TimelineView(
             scrub((((e.x - gutter) / (width - gutter)).coerceIn(0f, 1f) * session.lengthMs).toLong())
             invalidate()
         }
-        // Inspector mengikuti posisi akhir.
-        if (e.actionMasked == MotionEvent.ACTION_UP) post { released() }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y }
+        // Inspector mengikuti posisi akhir; ketukan (bukan seretan) juga memilih lajur.
+        if (e.actionMasked == MotionEvent.ACTION_UP) {
+            val tap = kotlin.math.abs(e.x - downX) < slop && kotlin.math.abs(e.y - downY) < slop
+            if (tap) TimelineLayer.at(e.y, height.toFloat())?.let(select)
+            post { released() }
+        }
         return true
     }
 }

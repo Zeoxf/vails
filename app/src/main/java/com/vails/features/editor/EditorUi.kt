@@ -18,6 +18,7 @@ interface EditorHost {
     var selectedKey: Long?
     var keyParam: KeyParam
     var selectedClip: Int
+    var layer: TimelineLayer
     val filters: FilterStrip
     fun edit(next: EditState)
     fun preview(draft: EditState)

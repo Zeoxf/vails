@@ -42,6 +42,7 @@ object StudioPanel {
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("Lepas LUT") { host.edit(s.copy(lut = "")) }))
         ui.text("Color presets", muted = false)
         presets(ui, host)
+        ui.text("HSL dan kurva warna belum tersedia.")
     }
 
     private fun presets(ui: EditorUi, host: EditorHost) {
@@ -104,6 +105,16 @@ object StudioPanel {
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) }))
 
         FxPanel.build(ui, host)
+        val history = saved.getString("recentEffects", "").orEmpty()
+        fun choose(e: Effect) {
+            if (!e.isOn(s)) saved.edit().putString("recentEffects", EffectCatalog.remember(history, e.id)).apply()
+            host.edit(e.toggle(s))
+        }
+        val recent = EffectCatalog.recent(history)
+        if (recent.isNotEmpty()) {
+            ui.text("Terakhir dipakai", muted = false)
+            ui.chips(recent.map { e -> Chip(e.label, e.isOn(s)) { choose(e) } })
+        }
         ui.text("Effect library", muted = false)
         val raw = host.session.thumbnailSource
         val source = raw?.let { b ->
@@ -118,7 +129,7 @@ object StudioPanel {
                     tag = "vt:chip"
                     isSelected = e.isOn(s)
                     setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
-                    setOnClickListener { host.edit(e.toggle(s)) }
+                    setOnClickListener { choose(e) }
                 }
                 // Pratinjau: hanya efek ini di atas bingkai asli.
                 val look = e.toggle(EditState())
@@ -202,11 +213,18 @@ object StudioPanel {
         ui.text(meter?.let { "Peak %.1f dB · RMS %.1f dB".format(it.peakDb, it.rmsDb) } ?: "Level belum dianalisis")
         meter?.let { ui.view(MeterView(ui.context, it), 110) }
         ui.chips(Chip("Analisis level") { session.analyze { host.rebuild() } })
-        ui.text("Master WAV dan fade", muted = false)
+        val s = session.engine.state
+        val has = s.track2.isNotEmpty()
+        ui.text("Track audio 2", muted = false)
+        ui.chips(listOf(Chip(if (has) "Ganti audio" else "Tambah audio") { host.pick(Pick.TRACK2) }) +
+            if (has) listOf(Chip("Lepas audio") { host.edit(s.copy(track2 = "")) }) else emptyList())
+        if (has) ui.compactSlider("Volume", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
+        ui.text("Master WAV: puncak dinormalisasi ke -1 dBFS", muted = false)
         ui.chips(
             Chip("Master WAV") { session.master(0) },
             Chip("Master + fade 2 dtk") { session.master(2000) },
         )
+        ui.text("Equalizer dan volume track utama belum tersedia.")
     }
 
     private fun export(ui: EditorUi, host: EditorHost) {

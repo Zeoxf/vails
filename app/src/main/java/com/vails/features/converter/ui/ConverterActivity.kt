@@ -596,7 +596,6 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     /** Segarkan isi; baris hanya diikat ulang bila tanda tangannya berubah (anti-blink). */
     private fun refresh() {
         if (!::presetRow.isInitialized || !::list.isInitialized) return
-        val first = items.firstOrNull()?.probe
         modeRow.removeAllViews()
         ConversionMode.values().forEach { m ->
             val (hint, icon) = when (m) {

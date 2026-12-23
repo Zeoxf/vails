@@ -46,6 +46,14 @@ object EffectCatalog {
     /** Efek aktif menurut urutan render (warna dulu, vignette terakhir); urutan ini tetap. */
     fun stack(s: EditState) = ALL.filter { it.fx == null && it.isOn(s) }.sortedBy { it.vignette }
 
+    private const val RECENT_MAX = 4
+
+    /** Riwayat efek disimpan sebagai id dipisah koma, terbaru di depan. */
+    fun recent(history: String) = history.split(',').mapNotNull { id -> ALL.firstOrNull { it.id == id && it.available } }
+
+    fun remember(history: String, id: String) =
+        (listOf(id) + history.split(',').filter { it.isNotEmpty() && it != id }).take(RECENT_MAX).joinToString(",")
+
     /** Favorit di depan, urutan katalog dipertahankan. */
     fun sorted(favorites: Set<String>) = ALL.filter { it.available }.sortedBy { it.id !in favorites }
 }
