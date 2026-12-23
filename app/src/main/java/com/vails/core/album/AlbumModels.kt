@@ -8,7 +8,10 @@ enum class Shelf(val label: String) {
     AUDIO("Audio"), CAPTURES("Captures"), NOTED("Ada Catatan"), PINNED("Di-pin"), VIDEO("Video"), PHOTO("Foto")
 }
 
-enum class ViewMode(val label: String) { GRID2("Grid 2"), GRID3("Grid 3"), LIST("List"), TABLE("Tabel") }
+enum class ViewMode(val label: String) { GRID2("Grid 2"), GRID3("Grid 3"), GRID4("Grid 4"), GRID5("Grid 5"), GRID6("Grid 6"), LIST("List"), TABLE("Tabel");
+    /** Jumlah kolom yang diminta; List/Tabel selalu 1. */
+    val columns get() = if (ordinal <= GRID6.ordinal) ordinal + 2 else 1
+}
 
 data class AlbumItem(
     val asset: MediaAsset,

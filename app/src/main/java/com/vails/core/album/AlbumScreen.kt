@@ -8,7 +8,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.widget.EditText
-import android.widget.GridView
+import android.widget.ListView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.vails.contract.AssetKind
@@ -70,11 +70,52 @@ class AlbumStage(private val activity: Activity, private val root: View) {
     private var month: String? = null
     private val monthViews = LinkedHashMap<String, TextView>()
     private var relinkId: String? = null
-    private lateinit var grid: GridView
+    private lateinit var grid: ListView
     private lateinit var adapter: AlbumAdapter
     private val shelfViews = LinkedHashMap<Shelf, TextView>()
 
-    private fun <T : View> find(id: Int): T = root.findViewById(id)
+    // Di-cache: view di header daftar terlepas dari [root] saat tergulir keluar layar.
+    private val views = HashMap<Int, View>()
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : View> find(id: Int): T = views.getOrPut(id) { root.findViewById(id)!! } as T
+
+    private lateinit var spacer: View
+    private var columns = 0
+    var onScroll: () -> Unit = {}
+
+    /** Jarak gulir dari puncak, untuk menggerakkan header Vails. */
+    fun scrollOffset(): Int = when {
+        grid.childCount == 0 -> 0
+        grid.firstVisiblePosition == 0 -> -grid.getChildAt(0).top
+        else -> Int.MAX_VALUE / 2
+    }
+
+    /** Ruang kosong di puncak daftar setinggi header yang melayang. */
+    fun setTopSpace(height: Int) {
+        if (spacer.layoutParams.height == height) return
+        spacer.layoutParams = spacer.layoutParams.also { it.height = height }
+    }
+
+    private fun setUpPage() {
+        val top = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        spacer = View(activity)
+        top.addView(spacer, LinearLayout.LayoutParams(-1, 0))
+        listOf(R.id.albumShelves, R.id.albumSearch, R.id.albumMode, R.id.albumStatus).forEach { find<View>(it) }
+        val heading = find<View>(R.id.albumHeading).parent as View
+        listOf(heading, find(R.id.albumBrowse), find<View>(R.id.albumTableHeader)).forEach {
+            (it.parent as android.view.ViewGroup).removeView(it)
+            top.addView(it)
+        }
+        grid.addHeaderView(top, null, false)
+        grid.itemsCanFocus = true
+        grid.setOnScrollListener(object : android.widget.AbsListView.OnScrollListener {
+            override fun onScrollStateChanged(v: android.widget.AbsListView?, state: Int) = Unit
+            override fun onScroll(v: android.widget.AbsListView?, first: Int, visible: Int, total: Int) = onScroll()
+        })
+        grid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) grid.post { buildAdapter() }
+        }
+    }
 
     private val libraryChanged: () -> Unit = {
         activity.runOnUiThread { if (!activity.isDestroyed && !worker.isShutdown) reload() }
@@ -88,6 +129,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         state?.getStringArrayList("selected")?.let { selected.addAll(it) }
         grid = find(R.id.albumGrid)
 
+        setUpPage()
         val row = find<LinearLayout>(R.id.albumShelves)
         Shelf.values().forEach { s ->
             val chip = TextView(activity).apply {
@@ -113,18 +155,13 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         }
         find<View>(R.id.albumMode).setOnClickListener {
             val modes = ViewMode.values()
-            AlbumRepository.setMode(activity, modes[(AlbumRepository.mode(activity).ordinal + 1) % modes.size])
-            buildAdapter()
+            val current = AlbumRepository.mode(activity)
+            val labels = modes.map { (if (it == current) "✓ " else "") + it.label }.toTypedArray()
+            VailsDialog.Builder(activity).setTitle("Tampilan")
+                .setItems(labels, android.content.DialogInterface.OnClickListener { _, which ->
+                    AlbumRepository.setMode(activity, modes[which]); buildAdapter()
+                }).show()
         }
-        grid.setOnItemClickListener { _, card, pos, _ ->
-            val item = adapter.items[pos]
-            when {
-                selected.isNotEmpty() -> toggle(item)
-                item.missing -> missingSheet(item)
-                else -> openInStage(item, card)
-            }
-        }
-        grid.setOnItemLongClickListener { _, _, pos, _ -> toggle(adapter.items[pos]); true }
         find<View>(R.id.actRename).setOnClickListener { rename() }
         find<View>(R.id.actPin).setOnClickListener {
             val pin = picked().any { !it.pinned }
@@ -175,24 +212,38 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         }
     }
 
+    /** Hanya baris media yang memudar; panel pencarian tetap diam. */
     private fun fadeContent() {
-        grid.animate().cancel()
-        grid.alpha = 0.4f
-        grid.animate().alpha(1f).setDuration(150).start()
+        grid.post {
+            for (i in 0 until grid.childCount) {
+                if (grid.firstVisiblePosition + i < grid.headerViewsCount) continue
+                grid.getChildAt(i).apply { alpha = 0.4f; animate().alpha(1f).setDuration(150).start() }
+            }
+        }
     }
 
     fun buildAdapter() {
         val mode = AlbumRepository.mode(activity)
-        val position = grid.firstVisiblePosition
-        adapter = AlbumAdapter(activity, mode, selected)
-        grid.numColumns = when (mode) { ViewMode.GRID2 -> 2; ViewMode.GRID3 -> 3; else -> 1 }
-        val gap = if (mode == ViewMode.LIST || mode == ViewMode.TABLE) 0 else Ui.dp(activity, 8)
-        grid.horizontalSpacing = gap
-        grid.verticalSpacing = gap
+        val headers = grid.headerViewsCount
+        // Posisi gulir disimpan sebagai indeks item, bukan indeks baris.
+        val first = if (grid.firstVisiblePosition < headers) -1 else (grid.firstVisiblePosition - headers) * columns
+        val top = grid.getChildAt(0)?.top ?: 0
+        val gap = Ui.dp(activity, 6)
+        val width = (if (grid.width > 0) grid.width else activity.resources.displayMetrics.widthPixels - Ui.dp(activity, 24))
+        // Kolom dibatasi agar kartu tidak lebih sempit dari 52dp.
+        columns = mode.columns.coerceAtMost(((width + gap) / (Ui.dp(activity, 52) + gap)).coerceAtLeast(1))
+        adapter = AlbumAdapter(activity, mode, selected, columns, (width - gap * (columns - 1)) / columns,
+            { item, card ->
+                when {
+                    selected.isNotEmpty() -> toggle(item)
+                    item.missing -> missingSheet(item)
+                    else -> openInStage(item, card)
+                }
+            }, { toggle(it) })
         grid.adapter = adapter
-        find<TextView>(R.id.albumMode).text = mode.label
+        find<TextView>(R.id.albumMode).text = mode.label + (if (mode.columns > columns) " → $columns" else "") + " ▾"
         render()
-        grid.setSelection(position)
+        if (first >= 0) grid.setSelection(first / columns + headers) else grid.setSelectionFromTop(0, top)
     }
 
     private fun render(redraw: Boolean = false) {
@@ -205,9 +256,14 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             setHintTextColor(c.muted)
             background = ThemeManager.current.chip()
             setPadding(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0)
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, if (query.isEmpty()) 0 else R.drawable.ic_close, 0)
             compoundDrawableTintList = android.content.res.ColorStateList.valueOf(c.muted)
             compoundDrawablePadding = Ui.dp(activity, 12)
+            setOnTouchListener { _, e ->
+                val clear = query.isNotEmpty() && e.x >= width - Ui.dp(activity, 48)
+                if (clear && e.action == android.view.MotionEvent.ACTION_UP) text.clear()
+                clear
+            }
         }
         find<View>(R.id.albumSelectionBar).background = ThemeManager.current.card(16f)
         find<View>(R.id.albumBrowse).background = t.card(20f)

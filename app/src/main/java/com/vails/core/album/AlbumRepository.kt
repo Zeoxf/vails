@@ -17,7 +17,7 @@ object AlbumRepository {
     }
 
     fun mode(c: Context): ViewMode =
-        ViewMode.values().firstOrNull { it.name == prefs(c).getString("mode", null) } ?: ViewMode.GRID2
+        ViewMode.values().firstOrNull { it.name == prefs(c).getString("mode", null) } ?: ViewMode.GRID3
 
     fun setMode(c: Context, m: ViewMode) = prefs(c).edit().putString("mode", m.name).apply()
 

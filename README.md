@@ -14,6 +14,11 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.24 (versionCode 73)
+- Converter: Pilih Media di urutan pertama, lalu status, mode, preset 2 kolom, dan "Opsi & alat"; satu halaman gulir.
+- Viewer: Grid 2-6 (default Grid 3), header Vails ikut tergulir, tombol hapus pencarian, tanda centang saat memilih.
+- Belum di-build/diuji di perangkat.
+
 ### 1.4.23 (versionCode 72)
 - Antrean: transisi status dan denyut halus saat selesai.
 - Viewer: search, rak, dan jumlah/mode dalam satu kartu; mode pilih diperjelas; foto & sampul audio tidak di-crop di grid.

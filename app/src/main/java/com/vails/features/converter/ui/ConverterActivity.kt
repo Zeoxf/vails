@@ -118,6 +118,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
 
     private lateinit var presetRow: LinearLayout
     private lateinit var engineText: TextView
+    private lateinit var modeRow: LinearLayout
+    private var toolsShown = false
     private lateinit var list: ListView
     private lateinit var status: TextView
     private lateinit var post: LinearLayout
@@ -261,42 +263,44 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         fun text(s: String, size: Float, color: Int) = TextView(activity).apply { text = s; textSize = size; setTextColor(color) }
 
         if (activity is ConverterActivity) content.addView(text("Converter", 18f, c.onBackground)) // beranda: nama sudah di header
-        status = text("", 12f, c.muted).also { content.addView(it) }
-
-        val engineBar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        engineText = text("", 13f, c.onBackground).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
-        engineBar.addView(engineText, LinearLayout.LayoutParams(0, -2, 1f))
-        engineBar.addView(chip("Perbaiki / Diagnostik", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
-        content.addView(engineBar)
-
+        status = text("", 13f, c.onBackground)
+        engineText = text("", 13f, c.muted)
         val upper = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        val card = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = Ui.dp(activity, 12)
-            setPadding(pad, pad, pad, pad)
-            background = cached("media") { it.card(16f) }
-        }
-        card.addView(text("Pilih Media", 15f, c.onBackground))
+
+        // 1. Pilih Media
+        val card = panel().apply { background = cached("media") { it.card(16f) } }
+        card.addView(text("Pilih Media", 17f, c.onBackground))
         val sources = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        sources.addView(chip("Album Vails", false) { librarySheet() })
-        sources.addView(chip("File Perangkat", false) { pick() })
+        sources.addView(chip("Album Vails", false) { librarySheet() }, cell())
+        sources.addView(chip("File Perangkat", false) { pick() }, cell())
         card.addView(sources)
         info = text("", 13f, c.muted).also { card.addView(it) }
         upper.addView(card)
-        val modes = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        ConversionMode.values().forEach { m ->
-            modes.addView(chip(m.name.lowercase().replaceFirstChar { it.uppercase() }, m == mode) { mode = m; if (m != ConversionMode.STUDIO) studio = null; build() })
-        }
-        upper.addView(modes)
+
+        // 2. Status
+        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val facts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; addView(status); addView(engineText) }
+        bar.addView(facts, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(chip("Diagnostik", false) { engineSheet() })
+        bar.addView(chip("Perbaiki", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
+        upper.addView(bar)
+
+        // 3-5. Mode, preset, alat
+        upper.addView(text("Mode", 15f, c.onBackground))
+        modeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        upper.addView(modeRow)
+        upper.addView(text("Preset hasil", 15f, c.onBackground))
         targets = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         upper.addView(targets)
-        presetRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        upper.addView(HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(presetRow) })
-        content.addView(android.widget.ScrollView(activity).apply { addView(upper) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        presetRow = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        upper.addView(presetRow)
 
-        list = ListView(activity).apply { divider = null; adapter = this@ConverterStage.adapter; setOnScrollListener(null) }
+        // Satu halaman gulir: kontrol menjadi header daftar antrean.
+        list = ListView(activity).apply { divider = null; isVerticalScrollBarEnabled = false }
+        list.addHeaderView(upper, null, false)
+        list.adapter = adapter
         list.setOnItemClickListener { _, _, pos, _ ->
-            val item = adapter.getItem(pos)
+            val item = adapter.getItem(pos - list.headerViewsCount)
             if (mode == ConversionMode.BATCH && runner == null && item != null) {
                 if (!selected.remove(item.id)) selected.add(item.id)
                 adapter.notifyDataSetChanged()
@@ -304,16 +308,34 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         }
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        // 6. Aksi
         progress = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; visibility = View.GONE }
         content.addView(progress, LinearLayout.LayoutParams(-1, Ui.dp(activity, 6)))
-        controls = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(activity, 12), 0, Ui.dp(activity, 12), Ui.dp(activity, 8))
-        }
+        post = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        content.addView(post)
+        controls = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         content.addView(controls)
-        post = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        content.addView(HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(post) })
         refresh()
+    }
+
+    private fun panel() = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = Ui.dp(activity, 12)
+        setPadding(pad, pad, pad, pad)
+    }
+
+    private fun cell(height: Int = 48) = LinearLayout.LayoutParams(0, Ui.dp(activity, height), 1f).apply {
+        setMargins(0, Ui.dp(activity, 4), Ui.dp(activity, 6), Ui.dp(activity, 4))
+    }
+
+    /** Baris berkolom tetap: tidak ada tombol yang terpotong ke samping. */
+    private fun grid(into: LinearLayout, views: List<View>, columns: Int, height: Int = 48) {
+        views.chunked(columns).forEach { part ->
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            part.forEach { row.addView(it, cell(height)) }
+            repeat(columns - part.size) { row.addView(View(activity), cell(height)) }
+            into.addView(row)
+        }
     }
 
     /** Target otomatis sesuai jenis berkas aktif. */
@@ -378,24 +400,16 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val first = items.firstOrNull()?.probe
         val choices = targetsFor(first)
         if (first != null && choices.none { it.id == preset.id }) preset = choices.first()
-        choices.chunked(2).forEach { pair ->
-            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            pair.forEach { p ->
-                val engine = first?.let {
-                    when (CapabilityRouter.plan(it, p.targetExt, engines).tier) {
-                        ExecutionTier.NATIVE -> "Native"
-                        ExecutionTier.BRIDGE -> "Bridge"
-                        else -> "FFmpeg"
-                    }
+        grid(targets, choices.map { p ->
+            val engine = first?.let {
+                when (CapabilityRouter.plan(it, p.targetExt, engines).tier) {
+                    ExecutionTier.NATIVE -> "Native"
+                    ExecutionTier.BRIDGE -> "Bridge"
+                    else -> "FFmpeg"
                 }
-                val label = p.label + (engine?.let { "\n$it" } ?: "")
-                row.addView(chip(label, p.id == preset.id) { choose(p) }, LinearLayout.LayoutParams(0, Ui.dp(activity, 52), 1f).apply {
-                    setMargins(0, 0, Ui.dp(activity, 6), Ui.dp(activity, 6))
-                })
             }
-            if (pair.size == 1) row.addView(View(activity), LinearLayout.LayoutParams(0, 1, 1f))
-            targets.addView(row)
-        }
+            chip(p.label + (engine?.let { "\n$it" } ?: ""), p.id == preset.id) { choose(p) }
+        }, 2, 56)
     }
 
     private fun refreshInfo() {
@@ -521,47 +535,59 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     private fun refresh() {
         if (!::presetRow.isInitialized || !::list.isInitialized) return
         val first = items.firstOrNull()?.probe
+        modeRow.removeAllViews()
+        ConversionMode.values().forEach { m ->
+            modeRow.addView(chip(m.name.lowercase().replaceFirstChar { it.uppercase() }, m == mode) {
+                mode = m; if (m != ConversionMode.STUDIO) studio = null; refresh()
+            }, cell())
+        }
         presetRow.removeAllViews()
         refreshTargets()
         refreshInfo()
-        list.visibility = if (items.size > 1) View.VISIBLE else View.GONE
         progress.visibility = if (runner != null) View.VISIBLE else View.GONE
-        if (mode == ConversionMode.STUDIO) presetRow.addView(chip(studio?.let { "Studio · ${it.targetExt}" } ?: "Atur Studio…", studio != null) { studioSheet() })
-        if (mode == ConversionMode.BATCH) presetRow.addView(chip(if (table) "Tabel" else "Kartu", false) { table = !table; adapter.notifyDataSetChanged(); refresh() })
-        if (showOptions && mode != ConversionMode.STUDIO) presetRow.addView(chip("Kualitas: ${listOf("Ringan", "Seimbang", "Tinggi")[quality]}", false) { quality = (quality + 1) % 3; refresh() })
-        // Loudnorm hanya berlaku pada target yang selalu lewat FFmpeg/Bridge.
-        if (showOptions && mode != ConversionMode.STUDIO && preset.targetExt in LOUD_EXT) presetRow.addView(chip(if (normalize) "Normalize ✓" else "Normalize", normalize) { normalize = !normalize; refresh() })
-        if (showOptions && mode != ConversionMode.STUDIO && first?.group?.name in listOf("VIDEO", "AUDIO")) presetRow.addView(chip(if (clipIn != null || clipOut != null) "Trim ✓" else "Trim A-B", clipIn != null || clipOut != null) { trimSheet() })
-        presetRow.addView(chip(if (showOptions) "Opsi ▴" else "Opsi ▾", showOptions) { showOptions = !showOptions; refresh() })
-        if (showOptions) presetRow.addView(chip(if (outName.isEmpty()) "Nama hasil" else "Nama: $outName", outName.isNotEmpty()) { nameSheet() })
-        if (first?.group?.name == "PHOTO") presetRow.addView(chip("Bake Redaksi", false) { mode = ConversionMode.STUDIO; build(); studioSheet() })
-        if (first?.group?.name == "ARCHIVE") presetRow.addView(chip("Ekstrak", false) { openTree() })
-        presetRow.addView(chip("Handoff", false) { handoff() })
-        presetRow.addView(chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() })
-        presetRow.addView(chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") })
+        if (mode == ConversionMode.STUDIO) grid(targets, listOf(chip(studio?.let { "Studio · ${it.targetExt}" } ?: "Atur Studio…", studio != null) { studioSheet() }), 1)
+        if (mode == ConversionMode.BATCH) grid(targets, listOf(chip(if (table) "Tampilan: Tabel" else "Tampilan: Kartu", false) { table = !table; refresh() }), 1)
+
+        presetRow.addView(chip(if (showOptions) "Opsi & alat ▴" else "Opsi & alat ▾", false) { showOptions = !showOptions; refresh() }, LinearLayout.LayoutParams(-1, Ui.dp(activity, 48)))
         val engine = EngineAvailability.check(activity).status
         if (engine == EngineStatus.INSTALLED) probeEngine()
-        val mark = when (engine) {
-            EngineStatus.READY -> "✓"
-            EngineStatus.INSTALLED -> "…"
-            EngineStatus.NOT_INSTALLED -> "✗"
-            else -> "!"
+        if (showOptions) {
+            val tools = ArrayList<View>()
+            if (mode != ConversionMode.STUDIO) {
+                tools += chip("Kualitas: ${listOf("Ringan", "Seimbang", "Tinggi")[quality]}", false) { quality = (quality + 1) % 3; refresh() }
+                tools += chip(if (outName.isEmpty()) "Nama hasil" else "Nama: $outName", outName.isNotEmpty()) { nameSheet() }
+                // Loudnorm hanya berlaku pada target yang selalu lewat FFmpeg/Bridge.
+                if (preset.targetExt in LOUD_EXT) tools += chip(if (normalize) "Normalize ✓" else "Normalize", normalize) { normalize = !normalize; refresh() }
+                if (first?.group?.name in listOf("VIDEO", "AUDIO")) tools += chip(if (clipIn != null || clipOut != null) "Trim ✓" else "Trim A-B", clipIn != null || clipOut != null) { trimSheet() }
+            }
+            if (first?.group?.name == "PHOTO") tools += chip("Bake Redaksi", false) { mode = ConversionMode.STUDIO; refresh(); studioSheet() }
+            if (first?.group?.name == "ARCHIVE") tools += chip("Ekstrak", false) { openTree() }
+            tools += chip("Handoff", false) { handoff() }
+            tools += chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() }
+            tools += chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") }
+            val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            grid(box, tools, 2)
+            presetRow.addView(box)
+            if (!toolsShown) { box.alpha = 0f; box.animate().alpha(1f).setDuration(180).start() }
         }
-        presetRow.addView(chip("FFmpeg $mark", false) { engineSheet() })
-        engineText.text = when (engine) {
-            EngineStatus.READY -> "Mesin: FFmpeg Aktif"
-            EngineStatus.INSTALLED -> "Mesin: menguji FFmpeg…"
-            EngineStatus.NOT_INSTALLED -> "Mesin: Perlu Modul · Native & ZIP tetap bisa"
-            else -> "Mesin: Fallback Native-ZIP · ${engine.label}"
+        toolsShown = showOptions
+        val colors = ThemeManager.current.colors
+        val (dot, label) = when (engine) {
+            EngineStatus.READY -> colors.ok to "FFmpeg aktif"
+            EngineStatus.INSTALLED -> colors.muted to "Menguji FFmpeg…"
+            EngineStatus.NOT_INSTALLED -> colors.warn to "Perlu modul FFmpeg · Native & ZIP tetap bisa"
+            else -> colors.bad to "Fallback Native-ZIP · ${engine.label}"
         }
+        engineText.text = android.text.SpannableString("● $label").apply { setSpan(android.text.style.ForegroundColorSpan(dot), 0, 1, 0) }
 
         val busy = runner != null
-        status.text = "${items.size} berkas · ${if (busy) "berjalan" else "siap"}"
+        status.text = "${items.size} berkas dipilih" + if (busy) " · berjalan" else ""
         controls.removeAllViews()
         if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() }.apply {
             background = cached("primary") { it.gradient(it.spec.gradients.primary, Ui.dp(activity, 24).toFloat()) }
             textSize = 17f
-            layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(activity, 56)).apply { bottomMargin = Ui.dp(activity, 8) }
+            layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(activity, 56)).apply { topMargin = Ui.dp(activity, 6); bottomMargin = Ui.dp(activity, 6) }
+            alpha = if (items.isEmpty()) 0.5f else 1f
         })
         else {
             val paused = runner?.control?.isPaused == true
@@ -576,7 +602,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
 
     private inner class ItemAdapter : BaseAdapter() {
         private val sigs = HashMap<Long, String>()
-        override fun getCount() = items.size + if (table) 1 else 0
+        override fun getCount() = if (items.size > 1) items.size + (if (table) 1 else 0) else 0
         override fun getItem(p: Int) = items.getOrNull(p - if (table) 1 else 0)
         override fun getItemId(p: Int) = if (table && p == 0) 0L else items[p - if (table) 1 else 0].id
         override fun getViewTypeCount() = 2
@@ -633,7 +659,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     /** Ikat ulang hanya baris yang berubah dan sedang terlihat. */
     private fun updateRow(item: Item) {
         val pos = items.indexOf(item) + if (table) 1 else 0
-        val child = list.getChildAt(pos - list.firstVisiblePosition) ?: return
+        val child = list.getChildAt(pos + list.headerViewsCount - list.firstVisiblePosition) ?: return
         adapter.getView(pos, child, list)
     }
 
@@ -779,13 +805,15 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         if (good.isNotEmpty()) {
             val assetId = good.lastOrNull { it.assetId != null }?.assetId
             val router = ModuleRouter(activity)
-            post.addView(action("Buka di Viewer", false) { assetId?.let { Ui.report(activity, router.openAsset(it)) } ?: noAsset() })
-            post.addView(action("Simpan ke Album", false) {
+            val made = ArrayList<View>()
+            made += action("Buka di Viewer", false) { assetId?.let { Ui.report(activity, router.openAsset(it)) } ?: noAsset() }
+            made += action("Simpan ke Album", false) {
                 if (assetId != null) VailsToast.show(activity, "Hasil sudah tersimpan di Album", Severity.SUCCESS) else noAsset()
-            })
-            post.addView(action("Catatan", false) { assetId?.let { Ui.report(activity, router.openNotesFor(it)) } ?: noAsset() })
-            post.addView(action("Export Bundle", false) { bundleOutputs(good) })
-            post.addView(action("Bagikan", false) { share(good) })
+            }
+            made += action("Catatan", false) { assetId?.let { Ui.report(activity, router.openNotesFor(it)) } ?: noAsset() }
+            made += action("Export Bundle", false) { bundleOutputs(good) }
+            made += action("Bagikan", false) { share(good) }
+            grid(post, made, 3)
             post.visibility = View.VISIBLE
         }
     }

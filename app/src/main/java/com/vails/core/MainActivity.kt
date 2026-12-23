@@ -231,9 +231,10 @@ class MainActivity : Activity() {
         val clip = android.graphics.Rect()
         overlay.cameraDistance = 8000 * density
         fun update() {
-            if (activeModule == ModuleId.DOWNLOADER) {
+            if (activeModule == ModuleId.DOWNLOADER || activeModule == ModuleId.VIEWER) {
                 val height = overlay.height.coerceAtLeast(1).toFloat()
-                val y = scroll.scrollY.toFloat().coerceAtLeast(0f)
+                val source = if (activeModule == ModuleId.VIEWER) album?.scrollOffset() ?: 0 else scroll.scrollY
+                val y = source.toFloat().coerceIn(0f, height)
                 val progress = (y / height).coerceIn(0f, 1f)
                 // Skala animator 0 = pengguna mematikan animasi: gulir biasa tanpa zoom/tilt.
                 val motion = android.provider.Settings.Global.getFloat(
@@ -324,7 +325,7 @@ class MainActivity : Activity() {
     private fun showModule(module: ModuleId) {
         activeModule = module
         val inline = module == ModuleId.DOWNLOADER
-        compactHeader(inline)
+        compactHeader(inline || module == ModuleId.VIEWER)
         panel.root.visibility = if (inline) View.VISIBLE else View.GONE
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
         showAlbum(module == ModuleId.VIEWER)
@@ -404,14 +405,15 @@ class MainActivity : Activity() {
         val view = layoutInflater.inflate(R.layout.activity_album, host, false)
         view.fitsSystemWindows = false
         host.addView(view, 1) // di bawah homeOverlay
+        view.setPadding(view.paddingLeft, 0, view.paddingRight, view.paddingBottom)
         val overlay = findViewById<View>(R.id.homeOverlay)
-        fun place() {
-            val p = view.layoutParams as FrameLayout.LayoutParams
-            if (p.topMargin != overlay.bottom) { p.topMargin = overlay.bottom; view.layoutParams = p }
-        }
+        val stage = com.vails.core.album.AlbumStage(this, view).also { album = it }
+        stage.create(albumState)
+        ThemeManager.current.apply(view)
+        stage.onScroll = { updateHeader() }
+        fun place() { stage.setTopSpace(overlay.height); updateHeader() }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { place() } }
         view.post { place() }
-        album = com.vails.core.album.AlbumStage(this, view).also { it.create(albumState); ThemeManager.current.apply(view) }
         albumView = view
         return view
     }
