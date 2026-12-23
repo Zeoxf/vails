@@ -60,31 +60,34 @@ import com.vails.features.converter.probe.MediaProbe
 import com.vails.features.converter.probe.ProbeResult
 import java.io.File
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
+import com.vails.contract.Failures
+import com.vails.core.recovery.Recovery
 import java.util.concurrent.TimeUnit
 
 /** Pembungkus layar penuh untuk handoff dari Viewer/Downloader. */
 class ConverterActivity : Activity() {
-    private lateinit var stage: ConverterStage
+    private var stage: ConverterStage? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val content = LinearLayout(this)
-        setContentView(content)
-        stage = ConverterStage(this, content)
-        stage.create(intent, savedInstanceState)
-        ThemeManager.bind(this, content) { stage.applyTheme() }
+        Recovery.enter(this, "converter") {
+            val content = LinearLayout(this)
+            setContentView(content)
+            val created = ConverterStage(this, content).also { stage = it }
+            created.create(intent, savedInstanceState)
+            ThemeManager.bind(this, content) { created.applyTheme() }
+        }
     }
 
-    override fun onStart() { super.onStart(); stage.start() }
-    override fun onStop() { stage.stop(); super.onStop() }
-    override fun onDestroy() { stage.close(); super.onDestroy() }
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); stage.save(outState) }
+    override fun onStart() { super.onStart(); stage?.start() }
+    override fun onStop() { stage?.stop(); super.onStop() }
+    override fun onDestroy() { stage?.close(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); stage?.save(outState) }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        stage.result(requestCode, resultCode, data)
+        stage?.result(requestCode, resultCode, data)
     }
 }
 
@@ -97,7 +100,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     }
 
     private val ui = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = com.vails.contract.GuardedExecutor("converter")
     private val items = ArrayList<Item>()
     private val logLines = ArrayList<String>()
     private var nextId = 1L
@@ -166,7 +169,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         probing = true
         val app = activity.applicationContext
         Thread {
-            EngineAvailability.probe(app)
+            try { EngineAvailability.probe(app) }
+            catch (e: Exception) { Failures.report("converter", "uji mesin", e) }
             ui.post { probing = false; if (!activity.isDestroyed) refresh() }
         }.start()
     }
@@ -196,7 +200,12 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     override fun start() { ModuleRouter.removeEngineListener(engineChanged); ModuleRouter.addEngineListener(engineChanged); refresh() }
     override fun stop() { ModuleRouter.removeEngineListener(engineChanged) }
 
-    override fun close() { stop(); runner?.control?.cancel(); worker.shutdown() }
+    private var closed = false
+    override fun close() {
+        if (closed) return
+        closed = true
+        stop(); runner?.control?.cancel(); worker.shutdown()
+    }
 
     // ---- Intake ----------------------------------------------------------------------------
 
@@ -697,7 +706,16 @@ class ConverterStage(private val activity: Activity, private val content: Linear
 
     private fun background(label: String, work: () -> String) {
         VailsToast.show(activity, label, Severity.INFO)
-        worker.execute { val msg = work(); ui.post { VailsToast.show(activity, msg, if (msg.startsWith("Ditolak")) Severity.DANGER else Severity.SUCCESS); refresh() } }
+        worker.execute {
+            val msg = try {
+                work()
+            } catch (t: Throwable) {
+                if (!Failures.recoverable(t)) throw t
+                Failures.report("converter", label, t)
+                "Ditolak/gagal: ${t.javaClass.simpleName}"
+            }
+            ui.post { VailsToast.show(activity, msg, if (msg.startsWith("Ditolak")) Severity.DANGER else Severity.SUCCESS); refresh() }
+        }
     }
 
     private fun studioSheet() {
@@ -748,6 +766,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     }
 
     private fun convert() {
+        if (runner != null) return // cegah konversi ganda
         if (items.isEmpty()) { VailsToast.show(activity, "Pilih berkas dulu", Severity.WARNING); return }
         val p = if (mode == ConversionMode.STUDIO) studio ?: run { studioSheet(); return } else withResize(withNormalize(withQuality(preset)))
         items.firstOrNull()?.probe?.let { if (needsFfmpeg(it, p)) { promptFfmpeg(); return } }
@@ -768,8 +787,14 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         r.onDuplicate = ::askDuplicate
         refresh()
         worker.execute {
-            val out = r.run(request, engines) { e -> ui.post { onTrace(e, p, targets) } }
-            ui.post { results = out; runner = null; finished(out) }
+            val out = try {
+                r.run(request, engines) { e -> ui.post { onTrace(e, p, targets) } }
+            } catch (t: Throwable) {
+                if (!Failures.recoverable(t)) throw t
+                Failures.report("converter", "konversi ${p.id}", t)
+                listOf(ConversionResult.Failed("Konversi gagal: ${t.javaClass.simpleName}", false))
+            }
+            ui.post { results = out; runner = null; if (!activity.isDestroyed) finished(out) }
         }
     }
 

@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import com.vails.features.editor.studio.*
 import com.vails.contract.*
 import java.io.File
 
@@ -31,6 +32,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private var shownVideo: Uri? = null
     private var playing = false
     private var root: View? = null
+    private var closed = false
 
     private val status = TextView(activity).apply {
         tag = "vt:text.muted vt:font.mono"
@@ -57,8 +59,13 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         onTool = ::selectTool,
         onTier = ::switchTier,
     )
-    private val panel get() = dock.panel
-    private val topBar = EditorTopBar(activity, { onMenu?.invoke() }, ::switchTier, { session.export() })
+    private var studio = StudioState()
+    private val inspector = StudioInspector(activity, { pick(Pick.MEDIA) }, { edit(EditState()) }) { studio = it; rebuild() }
+    private val panel get() = if (tier == EditorTier.STUDIO) inspector.content else dock.panel
+    private val body = LinearLayout(activity)
+    private val stageColumn = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val topBar = EditorTopBar(activity, { onMenu?.invoke() }, ::switchTier, { session.export() },
+        { session.engine.undo(); rebuild() }, { session.engine.redo(); rebuild() })
     private val previewBar = PreviewBar(activity, ::toggle, ::scrub, ::rebuild)
     private fun syncBar(timeMs: Long = session.timeMs) =
         previewBar.show(timeMs, if (session.isTimed) session.lengthMs else 0L, playing)
@@ -78,7 +85,8 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     override fun create(intent: Intent?, state: Bundle?) {
         intent?.getStringExtra(EditorCapabilities.PARAM_TIERS)?.let { requested = it.split(",") }
         refreshCapabilities()
-        val ui = EditorUi(activity, panel)
+        studio = StudioState.decode(state?.getString("studio"))
+        val ui = EditorUi(activity, dock.panel)
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(12))
@@ -92,9 +100,13 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         canvasBox.addView(handles, FrameLayout.LayoutParams(-1, -1))
         canvasBox.addView(hint, FrameLayout.LayoutParams(-1, -1))
         // Kanvas mengambil semua sisa tinggi; dock dibatasi oleh fitDock().
-        layout.addView(canvasBox, LinearLayout.LayoutParams(-1, 0, 1f))
-        layout.addView(previewBar, LinearLayout.LayoutParams(-1, ui.dp(36)))
-        layout.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        stageColumn.addView(canvasBox, LinearLayout.LayoutParams(-1, 0, 1f))
+        stageColumn.addView(previewBar, LinearLayout.LayoutParams(-1, ui.dp(36)))
+        layout.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        arrange()
+        body.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) body.post { arrange(); fitDock() }
+        }
         canvasBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> canvasBox.post { fitDock() } }
         video.setOnCompletionListener { pause() }
         container.addView(layout)
@@ -114,17 +126,38 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     private fun availableProfiles() = ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(activity))
 
+    private val sideBySide get() = tier == EditorTier.STUDIO && body.width > body.height
+
+    /** Portrait: panel di bawah kanvas. Studio landscape: panel di samping. */
+    private fun arrange() {
+        val side = sideBySide
+        val orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (stageColumn.parent != null && body.orientation == orientation) return
+        body.removeAllViews()
+        body.orientation = orientation
+        body.addView(stageColumn, if (side) LinearLayout.LayoutParams(0, -1, 1f) else LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        body.addView(inspector, if (side) LinearLayout.LayoutParams(0, -1, .8f) else LinearLayout.LayoutParams(-1, -2))
+    }
+
     override fun rebuild() {
-        panel.removeAllViews()
+        dock.panel.removeAllViews()
+        inspector.content.removeAllViews()
+        val inStudio = tier == EditorTier.STUDIO
+        dock.visibility = if (inStudio) View.GONE else View.VISIBLE
+        inspector.visibility = if (inStudio) View.VISIBLE else View.GONE
+        if (studio.section !in studio.sections(caps)) studio = studio.copy(section = studio.sections(caps).firstOrNull() ?: StudioSection.COLOR)
+        arrange()
         val ui = EditorUi(activity, panel)
         when (tier) {
             EditorTier.SIMPLE -> SimplePanel.build(ui, this)
             EditorTier.TIMELINE -> TimelinePanel.build(ui, this, caps)
-            EditorTier.STUDIO -> StudioPanel.build(ui, this, caps)
+            EditorTier.STUDIO -> { inspector.show(studio, caps); StudioPanel.build(ui, this, studio.section) }
         }
         topBar.select(tier, caps.tiers)
         val engine = session.engine
         dock.update(tier, caps.tiers, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
+        topBar.mode(inStudio, engine.canUndo, engine.canRedo)
         canvasBox.post { fitDock() }
         topBar.export.contentDescription = when (session.exportPlan) {
             ExportPlan.PHOTO -> "Ekspor foto · ${session.profile.label}"
@@ -138,6 +171,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     }
 
     private fun fitDock() {
+        if (tier == EditorTier.STUDIO) { inspector.fit(body.height, sideBySide); return }
         root?.let { dock.fit(canvasBox.height, tier != EditorTier.SIMPLE, it.height) }
     }
 
@@ -162,7 +196,15 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         if (session.isTimed && source != shownVideo) { playing = false; video.setVideoURI(source) }
         if (!session.isTimed && shownVideo != null) video.stopPlayback()
         shownVideo = source.takeIf { session.isTimed }
-        val still = session.preview(draft)
+        // Gagal merender (LUT/overlay/memori) tidak menjatuhkan layar; proyek tetap utuh.
+        val still = try {
+            session.preview(draft)
+        } catch (t: Throwable) {
+            if (!Failures.recoverable(t)) throw t
+            Failures.report("editor", "preview", t)
+            status.post { say("preview gagal (memori/berkas); proyek tidak diubah") }
+            null
+        }
         image.setImageBitmap(still)
         image.setBackgroundColor(if (session.isTimed) android.graphics.Color.BLACK else 0)
         image.visibility = if (session.isTimed && (playing || still == null)) View.GONE else View.VISIBLE
@@ -174,7 +216,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         syncBar()
     }
 
-    private fun showFrame(ms: Long) = session.requestFrame(ms) { if (session.frame != null) redraw() }
+    private fun showFrame(ms: Long) = session.requestFrame(ms) { if (!closed && session.frame != null) redraw() }
 
     // Ditunda satu putaran agar view yang sedang disentuh tidak dilepas di tengah callback.
     override fun edit(next: EditState) {
@@ -292,6 +334,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         out.putString("project", session.snapshot(tier).encode())
         out.putString("tiers", requested.joinToString(","))
         out.putInt("tool", simpleTab)
+        out.putString("studio", studio.encode())
     }
 
     override fun start() {
@@ -304,6 +347,19 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     }
 
     override fun stop() { pause() }
-    override fun applyTheme() { root?.let { ModuleRouter.defaultViewStyler?.style(it) } }
-    override fun close() { video.stopPlayback(); container.removeAllViews() }
+    override fun applyTheme() {
+        root?.let { ModuleRouter.defaultViewStyler?.style(it) }
+        inspector.tint()
+        val engine = session.engine
+        topBar.mode(tier == EditorTier.STUDIO, engine.canUndo, engine.canRedo)
+    }
+    override fun close() {
+        if (closed) return
+        closed = true
+        playing = false
+        video.removeCallbacks(stopAtEnd)
+        video.stopPlayback()
+        image.setImageBitmap(null)
+        container.removeAllViews()
+    }
 }

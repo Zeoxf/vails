@@ -14,7 +14,24 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.27 (versionCode 76)
+- Perbaikan: NPE Downloader saat antrean berisi (`leaving` dideklarasikan setelah `init`).
+- Gagal membuat/membuka modul langsung dikarantina dan bertahan setelah restart; versi baru melepasnya.
+- Module Health Center di drawer kanan: status, laporan, coba lagi, tetap nonaktif, hapus riwayat.
+- Menonaktifkan Downloader menjeda semua unduhan; galat render/sambung panel dan callback Editor tidak menjatuhkan aplikasi.
+- Jurnal crash dibatasi per modul.
+- Belum dikompilasi dan belum diuji (unit test maupun perangkat).
+
+### 1.4.26 (versionCode 75)
+- Pemulihan crash-loop: jurnal crash tersanitasi, deteksi sesi terputus, isolasi modul 24 jam, mode aman setelah 3 crash beruntun, dialog Pemulihan.
+- Init dan modul (Downloader, Viewer, Converter, Editor, tema) punya batas kegagalan sendiri; unduhan yang terputus oleh crash dijeda.
+- Data rusak (bookmark, sampah, dedup, staging, registry, proyek editor) dikarantina, tidak ditimpa.
+- Perbaikan: layanan audio/unduhan tidak lagi crash saat gagal start foreground.
+- Dikompilasi dengan kotlinc 1.9.24 + android.jar 34; belum di-build APK lewat Gradle dan belum diuji di perangkat.
+- `release/manifest.json` disamakan ke 1.4.26 (diwajibkan test); jangan rilis sebelum APK diuji di perangkat.
+
 ### 1.4.25 (versionCode 74)
+- Studio: inspector tiga ukuran, navigasi Color/Presets/Layers/Audio/Export, Undo/Redo di bar atas, layout landscape, warna ikut tema.
 - Editor: Simple, Timeline, dan Studio aktif bawaan.
 - Buka tier langsung lewat `ModuleRouter.openEditor` atau `vails://editor?tier=basic|timeline|studio`.
 

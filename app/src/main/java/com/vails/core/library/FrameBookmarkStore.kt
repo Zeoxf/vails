@@ -1,8 +1,10 @@
 package com.vails.core.library
 
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Bookmark/capture pada satu aset (bahan Contact Sheet/Filmstrip). [capturePath]/[thumbPath] null = bookmark waktu saja.
@@ -46,35 +48,37 @@ class JsonBookmarkStore(private val file: File) {
         return hit
     }
 
+    private var writable = true
+
     private fun read(): List<FrameBookmark> {
-        val out = ArrayList<FrameBookmark>()
-        try {
-            if (file.exists()) {
-                val arr = JSONObject(file.readText()).optJSONArray("bookmarks") ?: return out
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id")
-                    val assetId = o.optString("assetId")
-                    if (id.isBlank() || assetId.isBlank()) continue
-                    out += FrameBookmark(
-                        id = id,
-                        assetId = assetId,
-                        positionMs = o.optLong("positionMs", 0L),
-                        label = o.optString("label", ""),
-                        capturePath = o.optString("capturePath", "").takeIf { it.isNotBlank() },
-                        thumbPath = o.optString("thumbPath", "").takeIf { it.isNotBlank() },
-                        captureAssetId = o.optString("captureAssetId", "").takeIf { it.isNotBlank() },
-                        createdAt = o.optLong("createdAt", 0L),
-                    )
-                }
+        val loaded = SafeJsonFile.load(file, { emptyList<FrameBookmark>() }, { writable = true; write(it) }) { text ->
+            val arr = JSONObject(text).getJSONArray("bookmarks")
+            val out = ArrayList<FrameBookmark>()
+            var complete = true
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i)
+                val id = o?.optString("id").orEmpty()
+                val assetId = o?.optString("assetId").orEmpty()
+                if (o == null || id.isBlank() || assetId.isBlank()) { complete = false; continue }
+                out += FrameBookmark(
+                    id = id,
+                    assetId = assetId,
+                    positionMs = o.optLong("positionMs", 0L),
+                    label = o.optString("label", ""),
+                    capturePath = o.optString("capturePath", "").takeIf { it.isNotBlank() },
+                    thumbPath = o.optString("thumbPath", "").takeIf { it.isNotBlank() },
+                    captureAssetId = o.optString("captureAssetId", "").takeIf { it.isNotBlank() },
+                    createdAt = o.optLong("createdAt", 0L),
+                )
             }
-        } catch (e: Exception) {
-            // rusak: mulai kosong
+            SafeJsonFile.Parsed<List<FrameBookmark>>(out, complete)
         }
-        return out
+        writable = loaded.writable
+        return loaded.value
     }
 
     private fun write(list: List<FrameBookmark>) {
+        if (!writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
         val arr = JSONArray()
         list.forEach { b ->
             arr.put(JSONObject().apply {
@@ -85,13 +89,6 @@ class JsonBookmarkStore(private val file: File) {
                 put("createdAt", b.createdAt)
             })
         }
-        val root = JSONObject().put("version", 1).put("bookmarks", arr)
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(root.toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(root.toString())
-            tmp.delete()
-        }
+        SafeJsonFile.writeAtomic(file, JSONObject().put("version", 1).put("bookmarks", arr).toString())
     }
 }

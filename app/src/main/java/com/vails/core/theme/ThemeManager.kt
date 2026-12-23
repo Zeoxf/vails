@@ -47,11 +47,18 @@ object ThemeManager {
     @Volatile
     private var systemNight = false
 
-    fun init(application: Application) {
+    /** [safe] = lewati pack tersimpan (tanpa mengubah pilihan pengguna). */
+    fun init(application: Application, safe: Boolean = false) {
         app = application
         registry = ThemeRegistry(application)
+        if (safe) return useSafeTheme()
         systemNight = isNight(application.resources.configuration)
         applier = build(effectiveEntry())
+    }
+
+    /** Tema bawaan dari kode; preferensi tersimpan tidak disentuh. */
+    fun useSafeTheme() {
+        applier = ThemeApplier(app, VailsThemeDefaults.spec, null)
     }
 
     private fun isNight(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

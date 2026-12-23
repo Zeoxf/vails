@@ -1,6 +1,7 @@
 package com.vails.features.editor
 
 import com.vails.contract.EditorTier
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,12 +21,12 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
             .toString()
     }
 
-    /** Tulis lewat .tmp lalu rename; proyek lama utuh bila gagal. */
+    /** Tulis atomik; proyek lama yang rusak dikarantina dulu, tidak ditimpa begitu saja. */
     fun save(file: File) {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(encode())
-        check(tmp.renameTo(file)) { "rename gagal" }
+        if (file.exists() && runCatching { decode(file.readText()) }.isFailure) {
+            check(SafeJsonFile.quarantine(file) != null) { "karantina proyek lama gagal" }
+        }
+        SafeJsonFile.writeAtomic(file, encode())
     }
 
     private fun keysJson(keys: List<Keyframe>) = JSONArray(keys.map { JSONArray().put(it.timeMs).put(it.value.toDouble()).put(it.ease) })

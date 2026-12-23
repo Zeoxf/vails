@@ -16,7 +16,7 @@ object EditorStatus {
 }
 
 /** Bar atas 52dp: menu, judul, pill Simple|Timeline|Studio, Ekspor. Warna gelap tetap di semua tema. */
-class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) -> Unit, onExport: () -> Unit) : LinearLayout(context) {
+class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) -> Unit, onExport: () -> Unit, onUndo: () -> Unit, onRedo: () -> Unit) : LinearLayout(context) {
     private val d = resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
 
@@ -37,15 +37,42 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
     private val segments: Map<EditorTier, TextView>
     val export: TextView
 
+    private fun iconButton(res: Int, name: String, action: () -> Unit) = com.vails.core.ui.IconChip(context).apply {
+        setIconRes(res, name); setOnClickListener { action() }
+    }
+    private val menuIcon = iconButton(com.vails.core.R.drawable.ic_menu_lines, "Menu", onMenu)
+    private val undo = iconButton(com.vails.core.R.drawable.ic_undo, "Undo", onUndo)
+    private val redo = iconButton(com.vails.core.R.drawable.ic_redo, "Redo", onRedo)
+    private lateinit var menuText: TextView
+    private lateinit var title: TextView
+
+    /** Studio: ikon vektor, Undo/Redo, dan warna tema aktif. Tier lain tampil seperti semula. */
+    fun mode(studio: Boolean, canUndo: Boolean, canRedo: Boolean) {
+        listOf(menuIcon, undo, redo).forEach { it.visibility = if (studio) VISIBLE else GONE }
+        menuText.visibility = if (studio) GONE else VISIBLE
+        title.visibility = if (studio) GONE else VISIBLE
+        undo.isEnabled = canUndo; undo.alpha = if (canUndo) 1f else .4f
+        redo.isEnabled = canRedo; redo.alpha = if (canRedo) 1f else .4f
+        val c = com.vails.core.theme.ThemeManager.current.colors
+        val ink = if (studio) c.onBackground else Color.WHITE
+        (segments.values + menuIcon + undo + redo).forEach { it.setTextColor(ink) }
+        background = round(if (studio) c.surface else Color.argb(225, 18, 22, 34), 18)
+            .apply { setStroke(dp(1), if (studio) c.outline else Color.argb(45, 255, 255, 255)) }
+        segments.values.filter { it.isSelected }.forEach { it.background = round(if (studio) c.surfaceHigh else Color.argb(80, 255, 255, 255), 18) }
+    }
+
     init {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(4), dp(8), dp(4))
         background = round(Color.argb(225, 18, 22, 34), 18).apply { setStroke(dp(1), Color.argb(45, 255, 255, 255)) }
-        addView(label("☰", 20f).apply {
+        addView(label("☰", 20f).also { menuText = it }.apply {
             contentDescription = "Menu"
             setOnClickListener { onMenu() }
         }, LayoutParams(dp(40), -1))
-        addView(label("Editor", 15f), LayoutParams(-2, -1).apply { marginEnd = dp(8) })
+        addView(menuIcon, LayoutParams(dp(40), -1))
+        addView(undo, LayoutParams(dp(40), -1))
+        addView(redo, LayoutParams(dp(40), -1))
+        addView(label("Editor", 15f).also { title = it }, LayoutParams(-2, -1).apply { marginEnd = dp(8) })
         val pill = LinearLayout(context).apply {
             background = round(Color.argb(35, 255, 255, 255), 20)
             setPadding(dp(2), dp(2), dp(2), dp(2))

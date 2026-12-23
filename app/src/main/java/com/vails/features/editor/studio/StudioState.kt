@@ -1,0 +1,34 @@
+package com.vails.features.editor.studio
+
+import com.vails.contract.EditorFeature
+import com.vails.contract.EditorProfile
+
+enum class StudioSection(val label: String, val needs: EditorFeature) {
+    COLOR("Color", EditorFeature.GRADING),
+    PRESETS("Presets", EditorFeature.PRESET_PACK),
+    LAYERS("Layers", EditorFeature.BLEND_MASK),
+    AUDIO("Audio", EditorFeature.AUDIO_MASTER),
+    EXPORT("Export", EditorFeature.EXPORT_PROFILE),
+}
+
+enum class InspectorSize(val fraction: Float) {
+    COLLAPSED(0f), INTERMEDIATE(.28f), EXPANDED(.48f);
+    fun step(up: Boolean) = values()[(ordinal + if (up) 1 else -1).coerceIn(0, 2)]
+    fun cycle() = values()[(ordinal + 1) % 3]
+}
+
+/** State tampilan Studio; bukan state edit (itu tetap milik EditorEngine). */
+data class StudioState(val section: StudioSection = StudioSection.COLOR, val size: InspectorSize = InspectorSize.INTERMEDIATE) {
+    fun encode() = "${section.name}/${size.name}"
+    fun sections(caps: EditorProfile) = StudioSection.values().filter { caps.has(it.needs) }
+
+    companion object {
+        fun decode(text: String?): StudioState {
+            val p = text.orEmpty().split('/')
+            return StudioState(
+                StudioSection.values().firstOrNull { it.name == p[0] } ?: StudioSection.COLOR,
+                InspectorSize.values().firstOrNull { it.name == p.getOrNull(1) } ?: InspectorSize.INTERMEDIATE,
+            )
+        }
+    }
+}

@@ -1,6 +1,8 @@
 package com.vails.core.downloader
 
 import com.vails.core.pkg.PackageImporters
+import com.vails.contract.Failures
+import com.vails.core.recovery.Recovery
 import android.content.Context
 import com.vails.core.downloader.exec.SpeedCap
 import com.vails.contract.TermuxBridgeFactory
@@ -57,10 +59,14 @@ class DownloadEngine private constructor(context: Context) {
 
     init {
         val app = context.applicationContext
-        store = JsonQueueStore(File(app.filesDir, "downloads_queue.json"))
+        store = JsonQueueStore(File(app.filesDir, "downloads_queue.json"), onSaveError = { Failures.report("downloader", "simpan antrean", it) })
 
         val parts = PartStore(app.cacheDir)
-        parts.purgeOrphans(store.list().filter { it.status.isLive }.map { it.id }.toSet())
+        optional("bersihkan .part") {
+            val live = store.list().filter { it.status.isLive }.map { it.id }.toSet()
+            // Antrean yang dikarantina/sebagian terbaca tidak boleh membuat .part ikut terhapus.
+            if (!store.degraded) parts.purgeOrphans(live)
+        }
 
         val transport = HttpTransport()
         settingsStore = PrefsProviderSettingsStore(app)
@@ -119,14 +125,6 @@ class DownloadEngine private constructor(context: Context) {
         )
         scheduler.isPinned = QueuePrefs(app)::isPinned
         scheduler.canStart = { startRules.blockReason() == null }
-        // Cek tiap menit selama proses hidup, agar antrean mulai saat jadwal terbuka / ruang tersedia.
-        val ticker = android.os.Handler(android.os.Looper.getMainLooper())
-        ticker.postDelayed(object : Runnable {
-            override fun run() {
-                scheduler.wake()
-                ticker.postDelayed(this, 60_000L)
-            }
-        }, 60_000L)
         // 1.1.8 part 3: sidecar metadata + Draft Queue Link + log diagnostik. Berjalan di thread pekerja.
         scheduler.addFinishListener { e ->
             DiagLog.downloadFinished(e)
@@ -144,13 +142,37 @@ class DownloadEngine private constructor(context: Context) {
                 }
             }
         }
-        scheduler.start()
-        (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
-            .registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) =
-                    scheduler.networkChanged()
-            })
-        DownloadService.attach(app, store) // foreground service + notifikasi selama ada unduhan aktif
+        // Efek samping dipasang paling akhir dan masing-masing opsional, agar init yang gagal
+        // bisa diulang tanpa pendaftaran ganda.
+        val report = Recovery.report
+        val pauseInterrupted = report.safeMode || (report.crashed && (report.module == null || report.module == "downloader"))
+        optional("mulai antrean") { scheduler.start(pauseInterrupted) }
+        optional("jadwal") {
+            // Cek tiap menit selama proses hidup, agar antrean mulai saat jadwal terbuka / ruang tersedia.
+            val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+            ticker.postDelayed(object : Runnable {
+                override fun run() {
+                    scheduler.wake()
+                    ticker.postDelayed(this, 60_000L)
+                }
+            }, 60_000L)
+        }
+        optional("pantau jaringan") {
+            (app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
+                .registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) =
+                        scheduler.networkChanged()
+                })
+        }
+        optional("layanan unduhan") { DownloadService.attach(app, store) } // foreground service + notifikasi
+    }
+
+    private inline fun optional(operation: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Failures.report("downloader", operation, e)
+        }
     }
 
     companion object {

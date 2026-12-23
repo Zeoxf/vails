@@ -4,14 +4,17 @@ import com.vails.contract.ConverterHost
 import com.vails.contract.LibraryEvents
 import com.vails.contract.MediaAsset
 import com.vails.contract.MediaNote
+import com.vails.contract.SafeJsonFile
 import org.json.JSONObject
 import java.io.File
 
 /** Sambungan core untuk Converter: indeks aset, peta dedup (kunci → id aset), dan Notes. */
 class ConverterHostImpl(private val dedupFile: File) : ConverterHost {
 
-    @Synchronized private fun read(): JSONObject =
-        try { JSONObject(dedupFile.takeIf { it.exists() }?.readText() ?: "{}") } catch (e: Exception) { JSONObject() }
+    @Synchronized private fun load(): SafeJsonFile.Loaded<JSONObject> =
+        SafeJsonFile.load(dedupFile, { JSONObject() }, {}) { SafeJsonFile.Parsed(JSONObject(it)) }
+
+    private fun read(): JSONObject = load().value
 
     @Synchronized override fun findAssetByDedup(dedupKey: String): String? {
         val id = read().optString(dedupKey, "").ifEmpty { return null }
@@ -27,10 +30,9 @@ class ConverterHostImpl(private val dedupFile: File) : ConverterHost {
     @Synchronized override fun commitAsset(asset: MediaAsset, dedupKey: String) {
         // Percobaan ulang tidak boleh menimpa data pengayaan yang sudah ada.
         if (Library.index.record(asset.id) == null) Library.index.put(AssetRecord(asset, checksumStatus = ChecksumStatus.VERIFIED))
-        val map = read().put(dedupKey, asset.id)
-        val tmp = File(dedupFile.path + ".tmp")
-        tmp.writeText(map.toString())
-        if (!tmp.renameTo(dedupFile)) { dedupFile.writeText(map.toString()); tmp.delete() }
+        val loaded = load()
+        // Peta yang tidak terbaca tidak ditimpa; aset tetap masuk indeks.
+        if (loaded.writable) SafeJsonFile.writeAtomic(dedupFile, loaded.value.put(dedupKey, asset.id).toString())
         LibraryEvents.changed()
     }
 

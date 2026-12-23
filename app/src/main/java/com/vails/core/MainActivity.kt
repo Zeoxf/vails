@@ -26,6 +26,9 @@ import com.vails.core.downloader.DownloadSummary
 import com.vails.core.downloader.ui.DownloaderPanel
 import com.vails.core.downloader.ui.ProviderSettingsScreen
 import com.vails.core.pkg.ImportScreen
+import com.vails.core.recovery.HealthCenter
+import com.vails.core.recovery.Recovery
+import com.vails.core.recovery.RecoveryUi
 import com.vails.core.theme.ThemeApplier
 import com.vails.core.theme.ThemeImporter
 import com.vails.core.theme.ThemeManager
@@ -64,9 +67,11 @@ class MainActivity : Activity() {
     private var activeModule = ModuleId.DOWNLOADER
 
     private lateinit var router: ModuleRouter
-    private lateinit var bridge: TermuxBridge
+    private var bridge: TermuxBridge? = null
     private lateinit var drawer: DualEdgeDrawerLayout
-    private lateinit var panel: DownloaderPanel
+    /** null = Downloader gagal/diisolasi; [panelFallback] tampil menggantikannya. */
+    private var panel: DownloaderPanel? = null
+    private var panelFallback: View? = null
     private var updateHeader: () -> Unit = {}
     private var album: com.vails.core.album.AlbumStage? = null
     private var albumView: View? = null
@@ -79,7 +84,7 @@ class MainActivity : Activity() {
     private var editorState: Bundle? = null
     private lateinit var moduleCard: ModuleCardPanel
     private var downloadSummary = DownloadSummary.of(emptyList())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = com.vails.contract.GuardedExecutor("theme")
 
     /** Android 13+: minta izin notifikasi (progres unduhan) satu kali; menolak tidak mengganggu unduhan. */
     private fun askNotificationPermissionOnce() {
@@ -96,28 +101,32 @@ class MainActivity : Activity() {
         albumState = savedInstanceState?.getBundle("album")
         converterState = savedInstanceState?.getBundle("converter")
         editorState = savedInstanceState?.getBundle("editor")
-        askNotificationPermissionOnce()
+        Recovery.guard("app", "izin notifikasi") { askNotificationPermissionOnce() }
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
-        bridge = TermuxBridgeFactory.create(this)
+        Recovery.guard("bridge", "init bridge") { bridge = TermuxBridgeFactory.create(this) }
 
         activeModule = savedInstanceState?.getString(STATE_MODULE)
             ?.let { id -> ModuleId.values().firstOrNull { it.id == id } }
             ?: ModuleId.DOWNLOADER
+        // Jangan otomatis mengulang layar yang baru saja membuat crash; state-nya tetap disimpan.
+        if (activeModule != ModuleId.DOWNLOADER && Recovery.blocksRestore(activeModule.id)) {
+            Recovery.notice = activeModule.id
+            activeModule = ModuleId.DOWNLOADER
+        }
+        // Editor gagal berulang: state-nya dicadangkan ke berkas lalu tidak dipulihkan lagi.
+        if (Recovery.blocked("editor") && editorState != null && keepEditorDraft()) editorState = null
 
         setContentView(R.layout.activity_main)
         drawer = findViewById(R.id.drawerRoot)
 
         // --- Konten default: Downloader
-        panel = DownloaderPanel(this, router) { entries -> onQueueChanged(entries) }
-        findViewById<FrameLayout>(R.id.panelHost).addView(
-            panel.root,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        createPanel()
 
         // --- Kartu modul (untuk modul non-inline)
         moduleCard = ModuleCardPanel(this) { module ->
-            Ui.report(this, if (router.statusOf(module) == ModuleStatus.NOT_INSTALLED) router.openPackageManager() else router.route(module))
+            if (Recovery.blocked(module.id)) showRecovery(module.id)
+            else Ui.report(this, if (router.statusOf(module) == ModuleStatus.NOT_INSTALLED) router.openPackageManager() else router.route(module))
         }
         moduleCard.onDiagnose = ::showModuleDiagnostics
         findViewById<FrameLayout>(R.id.panelHost).addView(
@@ -147,15 +156,109 @@ class MainActivity : Activity() {
         setUpLeftDrawer()
         setUpRightDrawer(mode)
         showModule(activeModule)
-        openRequested(intent)
+        // Saat proses dibuat ulang, intent lama sudah pernah dijalankan: jangan diputar ulang.
+        if (savedInstanceState == null) openRequested(intent)
 
         // Tema: terapkan sekarang + re-render otomatis tiap tema berubah (tag vt:* + bagian dinamis).
-        ThemeManager.bind(this, drawer) { t -> onThemeApplied(t); albumView?.let { t.apply(it); album?.buildAdapter() }; converter?.applyTheme(); editor?.applyTheme() }
+        fun bindTheme() = ThemeManager.bind(this, drawer) { t ->
+            onThemeApplied(t); albumView?.let { t.apply(it); album?.buildAdapter() }; converter?.applyTheme(); editor?.applyTheme()
+        }
+        if (!Recovery.guard("theme", "terapkan tema") { bindTheme() }) {
+            Recovery.guard("theme", "tema aman") { ThemeManager.useSafeTheme(); bindTheme() }
+        }
 
         // Pulihkan drawer yang sedang terbuka (mis. setelah rotasi).
         savedInstanceState?.getString(STATE_DRAWER)
             ?.let { name -> runCatching { Side.valueOf(name) }.getOrNull() }
             ?.let { drawer.openDrawer(it, animate = false) }
+    }
+
+    // ------------------------------------------------------------------ pemulihan
+
+    /** Buat panel Downloader; bila gagal atau diisolasi, beranda tetap tampil dengan tombol coba lagi. */
+    private fun createPanel() {
+        if (panel != null) return
+        val host = findViewById<FrameLayout>(R.id.panelHost)
+        val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        panelFallback?.let(host::removeView)
+        panelFallback = null
+        if (!Recovery.blocked("downloader")) Recovery.guard("downloader", "buat panel", mark = true) {
+            val created = DownloaderPanel(this, router) { entries -> onQueueChanged(entries) }
+            host.addView(created.root, params)
+            panel = created
+        }
+        if (panel == null) {
+            val notice = TextView(this).apply {
+                text = "Downloader dinonaktifkan sementara. Data antrean tidak dihapus.\nKetuk untuk membuka pemulihan."
+                tag = "vt:text"
+                setPadding(Ui.dp(context, 20), Ui.dp(context, 24), Ui.dp(context, 20), Ui.dp(context, 24))
+                setOnClickListener { showRecovery("downloader") }
+            }
+            host.addView(notice, params)
+            panelFallback = notice
+        }
+    }
+
+    private fun showRecovery(module: String?) {
+        Recovery.notice = null
+        Recovery.guard("app", "dialog pemulihan") {
+            RecoveryUi.show(this, module) { retried -> afterRetry(retried) }
+        }
+    }
+
+    /** Inisialisasi ulang saja; unduhan/ekspor/edit terakhir tidak diulang. */
+    private fun afterRetry(retried: List<String>) {
+        if ("theme" in retried) Recovery.guard("theme", "muat ulang tema") { ThemeManager.reload() }
+        if ("downloader" in retried) {
+            createPanel()
+            attachPanel()
+        }
+        showModule(activeModule)
+    }
+
+    private fun showHealthCenter() {
+        Recovery.guard("app", "health center") {
+            HealthCenter.show(
+                this,
+                onRetry = { name ->
+                    ModuleId.values().firstOrNull { it.id == name }?.let { activeModule = it }
+                    afterRetry(listOf(name))
+                },
+                onDisable = { name ->
+                    if (name == "downloader") {
+                        Recovery.guard("downloader", "jeda unduhan") { DownloadEngine.get(this).scheduler.pauseAll() }
+                    }
+                    unloadModule(name)
+                },
+            )
+        }
+    }
+
+    /** Panel yang gagal tersambung dikarantina dan dibongkar, bukan dibiarkan setengah jadi. */
+    private fun attachPanel() {
+        val p = panel ?: return
+        if (!Recovery.guard("downloader", "sambung panel", mark = true) { p.attach() }) unloadModule("downloader")
+    }
+
+    /** Lepas hanya UI milik modul yang dikarantina atau dinonaktifkan. */
+    private fun unloadModule(name: String) {
+        if (name == "downloader") {
+            panel?.let { p ->
+                Recovery.guard("downloader", "bongkar") { p.detach() }
+                detach(p.root)
+                panel = null
+            }
+            createPanel()
+        }
+        showModule(if (activeModule.id == name) ModuleId.DOWNLOADER else activeModule)
+    }
+
+    /** Salinan proyek editor yang belum disimpan, sebagai cadangan bila layar tidak bisa dipulihkan. */
+    private fun keepEditorDraft(): Boolean {
+        val project = editorState?.getString("project") ?: return false
+        return Recovery.guard("app", "cadangkan draf") {
+            com.vails.contract.SafeJsonFile.writeAtomic(File(filesDir, "recovery/editor-draft-${System.currentTimeMillis()}.json"), project)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -180,24 +283,29 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        panel.attach()
-        if (activeModule == ModuleId.VIEWER) album?.reload()
-        bridge = TermuxBridgeFactory.create(this, DownloadEngine.get(this).settingsStore.load().bridgeDir)
-        refreshPackageSummary()
-        refreshProviderSummary()
-        refreshStatus()
+        Recovery.screen(activeModule.id)
+        // Tiap langkah terpisah: kegagalan satu subsistem tidak menjatuhkan beranda.
+        attachPanel()
+        if (activeModule == ModuleId.VIEWER) Recovery.guard("viewer", "muat album") { album?.reload() }
+        if (panel != null) Recovery.guard("bridge", "segarkan bridge") {
+            bridge = TermuxBridgeFactory.create(this, DownloadEngine.get(this).settingsStore.load().bridgeDir)
+        }
+        Recovery.guard("packages", "ringkasan paket") { refreshPackageSummary() }
+        if (panel != null) Recovery.guard("downloader", "ringkasan provider") { refreshProviderSummary() }
+        Recovery.guard("app", "status modul") { refreshStatus() }
+        Recovery.notice?.let { Recovery.notice = null; showRecovery(it) }
     }
 
     override fun onPause() {
-        panel.detach()
+        Recovery.guard("downloader", "lepas panel") { panel?.detach() }
         super.onPause()
     }
 
     override fun onDestroy() {
         worker.shutdown()
-        album?.close()
-        converter?.close()
-        editor?.close()
+        Recovery.guard("viewer", "tutup album") { album?.close() }
+        Recovery.guard("converter", "tutup converter") { converter?.close() }
+        Recovery.guard("editor", "tutup editor") { editor?.close() }
         super.onDestroy()
     }
 
@@ -205,20 +313,32 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         drawer.openSide?.let { outState.putString(STATE_DRAWER, it.name) }
         outState.putString(STATE_MODULE, activeModule.id)
-        val saved = album?.let { a -> Bundle().also { a.save(it) } } ?: albumState
+        // Bila save() modul gagal, state terakhir yang baik dipertahankan.
+        var saved = albumState
+        var edit = editorState
+        var convert = converterState
+        album?.let { a -> Recovery.guard("viewer", "simpan state") { saved = Bundle().also(a::save) } }
+        editor?.let { e -> Recovery.guard("editor", "simpan state") { edit = Bundle().also(e::save) } }
+        converter?.let { c -> Recovery.guard("converter", "simpan state") { convert = Bundle().also(c::save) } }
         outState.putBundle("album", saved)
-        outState.putBundle("editor", editor?.let { e -> Bundle().also { e.save(it) } } ?: editorState)
-        outState.putBundle("converter", converter?.let { c -> Bundle().also { c.save(it) } } ?: converterState)
+        outState.putBundle("editor", edit)
+        outState.putBundle("converter", convert)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
             drawer.isOpen -> drawer.closeDrawers()
-            activeModule == ModuleId.VIEWER && album?.back() == true -> Unit
+            activeModule == ModuleId.VIEWER && albumBack() -> Unit
             activeModule != ModuleId.DOWNLOADER -> showModule(ModuleId.DOWNLOADER) // kembali ke default
             else -> super.onBackPressed()
         }
+    }
+
+    private fun albumBack(): Boolean {
+        var handled = false
+        Recovery.guard("viewer", "kembali") { handled = album?.back() == true }
+        return handled
     }
 
     // ------------------------------------------------------------------ header ciut
@@ -312,7 +432,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.scPasteUrl).setOnClickListener {
             drawer.closeDrawers()
             showModule(ModuleId.DOWNLOADER) // tempel selalu mendarat di Downloader
-            panel.pasteFromClipboard(focus = true)
+            Recovery.guard("downloader", "tempel URL") { panel?.pasteFromClipboard(focus = true) }
         }
         findViewById<View>(R.id.scOpenOutput).setOnClickListener {
             drawer.closeDrawers()
@@ -333,17 +453,61 @@ class MainActivity : Activity() {
     /** Jadikan [module] aktif: ganti konten beranda, tanda aktif di drawer kiri, dan slot ringkasan. */
     private fun showModule(module: ModuleId) {
         activeModule = module
+        Recovery.screen(module.id)
         val inline = module == ModuleId.DOWNLOADER
         compactHeader(inline || module == ModuleId.VIEWER)
-        panel.root.visibility = if (inline) View.VISIBLE else View.GONE
+        panel?.root?.visibility = if (inline) View.VISIBLE else View.GONE
+        panelFallback?.visibility = if (inline) View.VISIBLE else View.GONE
         moduleCard.root.visibility = if (inline) View.GONE else View.VISIBLE
-        showAlbum(module == ModuleId.VIEWER)
-        showConverter(module == ModuleId.CONVERTER && router.statusOf(module) == ModuleStatus.AVAILABLE)
-        showEditor(module == ModuleId.EDITOR)
+        val open = !Recovery.blocked(module.id)
+        // Satu batas per modul; gagal = dibongkar penuh, kartu modul jadi fallback (tidak diulang otomatis).
+        var failed: ModuleId? = null
+        if (!Recovery.guard("viewer", "tampilkan album", mark = open && module == ModuleId.VIEWER) { showAlbum(open && module == ModuleId.VIEWER) }) {
+            dropAlbum(); failed = ModuleId.VIEWER
+        }
+        if (!Recovery.guard("converter", "tampilkan converter", mark = open && module == ModuleId.CONVERTER) {
+                showConverter(open && module == ModuleId.CONVERTER && router.statusOf(module) == ModuleStatus.AVAILABLE)
+            }
+        ) {
+            dropConverter(); failed = ModuleId.CONVERTER
+        }
+        if (!Recovery.guard("editor", "tampilkan editor", mark = open && module == ModuleId.EDITOR) { showEditor(open && module == ModuleId.EDITOR) }) {
+            dropEditor(); failed = ModuleId.EDITOR
+        }
         navRows.forEach { r -> findViewById<View>(r.row).isActivated = r.module == module }
         findViewById<View>(R.id.homeScroll).scrollTo(0, 0)
         updateHeader()
-        refreshSummary()
+        Recovery.guard("app", "ringkasan") { refreshSummary() }
+        when {
+            failed != null -> { showModule(ModuleId.DOWNLOADER); showRecovery(failed.id) }
+            !open && !inline -> showRecovery(module.id)
+        }
+    }
+
+    private fun detach(view: View?) {
+        (view?.parent as? ViewGroup)?.removeView(view)
+    }
+
+    private fun dropAlbum() {
+        Recovery.guard("viewer", "bongkar") { album?.close() }
+        detach(albumView)
+        album = null; albumView = null
+        findViewById<View>(R.id.homeScroll).visibility = View.VISIBLE
+    }
+
+    private fun dropConverter() {
+        Recovery.guard("converter", "bongkar") { converter?.close() }
+        detach(converterView)
+        converter = null; converterView = null
+        findViewById<View>(R.id.homeScroll).visibility = View.VISIBLE
+    }
+
+    private fun dropEditor() {
+        Recovery.guard("editor", "bongkar") { editor?.close() }
+        detach(editorView)
+        editor = null; editorView = null
+        findViewById<View>(R.id.homeOverlay).visibility = View.VISIBLE
+        findViewById<View>(R.id.homeScroll).visibility = View.VISIBLE
     }
 
     /** Album menyatu di beranda, di bawah header (bukan di dalam ScrollView karena memakai GridView). */
@@ -365,18 +529,7 @@ class MainActivity : Activity() {
     }
 
     private fun showEditor(show: Boolean) {
-        if (show && editor == null) {
-            val frame = FrameLayout(this)
-            router.createStage(ModuleId.EDITOR, this, frame)?.let {
-                if (it is com.vails.contract.FullScreenStage) {
-                    it.onMenu = { drawer.openDrawer(Side.LEFT) }
-                    findViewById<FrameLayout>(R.id.contentRoot).addView(frame, 1, FrameLayout.LayoutParams(-1, -1))
-                } else placeStage(frame)
-                it.create(null, editorState)
-                editor = it
-                editorView = frame
-            }
-        }
+        if (show && editor == null) createEditor()
         editorView?.visibility = if (show) View.VISIBLE else View.GONE
         // Header awan hanya disembunyikan bila stage Editor membawa bar atasnya sendiri.
         findViewById<View>(R.id.homeOverlay).visibility =
@@ -387,12 +540,35 @@ class MainActivity : Activity() {
         } else editor?.stop()
     }
 
+    /** View baru dipasang ke beranda setelah stage berhasil dibuat penuh. */
+    private fun createEditor() {
+        val frame = FrameLayout(this)
+        val stage = router.createStage(ModuleId.EDITOR, this, frame) ?: return
+        try {
+            if (stage is com.vails.contract.FullScreenStage) stage.onMenu = { drawer.openDrawer(Side.LEFT) }
+            stage.create(null, editorState)
+        } catch (t: Throwable) {
+            Recovery.guard("editor", "batal buat") { stage.close() }
+            throw t
+        }
+        if (stage is com.vails.contract.FullScreenStage) {
+            findViewById<FrameLayout>(R.id.contentRoot).addView(frame, 1, FrameLayout.LayoutParams(-1, -1))
+        } else placeStage(frame)
+        editor = stage
+        editorView = frame
+    }
+
     /** Gagal dibuat = kartu modul tetap tampil sebagai fallback. */
     private fun createConverter() {
         val frame = FrameLayout(this)
         val stage = router.createStage(ModuleId.CONVERTER, this, frame) ?: return
+        try {
+            stage.create(null, converterState)
+        } catch (t: Throwable) {
+            Recovery.guard("converter", "batal buat") { stage.close() }
+            throw t
+        }
         placeStage(frame)
-        stage.create(null, converterState)
         converter = stage
         converterView = frame
     }
@@ -402,6 +578,7 @@ class MainActivity : Activity() {
         host.addView(view, 1, FrameLayout.LayoutParams(-1, -1))
         val overlay = findViewById<View>(R.id.homeOverlay)
         fun place() {
+            if (view.parent == null) return
             val p = view.layoutParams as FrameLayout.LayoutParams
             if (p.topMargin != overlay.bottom) { p.topMargin = overlay.bottom; view.layoutParams = p }
         }
@@ -413,16 +590,22 @@ class MainActivity : Activity() {
         val host = findViewById<FrameLayout>(R.id.contentRoot)
         val view = layoutInflater.inflate(R.layout.activity_album, host, false)
         view.fitsSystemWindows = false
-        host.addView(view, 1) // di bawah homeOverlay
         view.setPadding(view.paddingLeft, 0, view.paddingRight, view.paddingBottom)
         val overlay = findViewById<View>(R.id.homeOverlay)
-        val stage = com.vails.core.album.AlbumStage(this, view).also { album = it }
-        stage.create(albumState)
-        ThemeManager.current.apply(view)
+        val stage = com.vails.core.album.AlbumStage(this, view)
+        try {
+            stage.create(albumState)
+            ThemeManager.current.apply(view)
+        } catch (t: Throwable) {
+            Recovery.guard("viewer", "batal buat") { stage.close() }
+            throw t
+        }
+        host.addView(view, 1) // di bawah homeOverlay
         stage.onScroll = { updateHeader() }
-        fun place() { stage.setTopSpace(overlay.height); updateHeader() }
+        fun place() { if (view.parent != null) { stage.setTopSpace(overlay.height); updateHeader() } }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> view.post { place() } }
         view.post { place() }
+        album = stage
         albumView = view
         return view
     }
@@ -451,6 +634,10 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.rowTheme).setOnClickListener {
             ThemePickerDialog.show(this) { pickThemeFile() }
+        }
+        findViewById<View>(R.id.rowHealth).setOnClickListener {
+            drawer.closeDrawers()
+            showHealthCenter()
         }
         findViewById<View>(R.id.rowProvider).setOnClickListener {
             drawer.closeDrawers()
@@ -495,7 +682,7 @@ class MainActivity : Activity() {
 
     private fun onQueueChanged(entries: List<DownloadEntry>) {
         downloadSummary = DownloadSummary.of(entries)
-        if (::router.isInitialized && ::bridge.isInitialized) refreshSummary()
+        if (::router.isInitialized && ::moduleCard.isInitialized) refreshSummary()
     }
 
     private fun refreshStatus() {
@@ -509,7 +696,7 @@ class MainActivity : Activity() {
                 text = "● ${badge?.label ?: status.label}"   // IconTextView → ● jadi ikon bertint
             }
         }
-        val reason = bridge.unavailableReason()
+        val reason = bridge.let { if (it == null) "bridge belum siap" else it.unavailableReason() }
         findViewById<TextView>(R.id.tvBridgeShort).text = if (reason == null) "Siap" else "Tidak tersedia"
         findViewById<TextView>(R.id.tvBridgeRight).text =
             if (reason == null) "Siap (inbox/outbox)" else "Tidak tersedia · opsional"
@@ -524,7 +711,7 @@ class MainActivity : Activity() {
         findViewById<com.vails.core.ui.CloudHeaderView>(R.id.cloudHeader).label = activeModule.displayName
         val mode = router.mode.name.lowercase()
         val detail = if (activeModule == ModuleId.DOWNLOADER) {
-            "${downloadSummary.describe()} · ${if (bridge.unavailableReason() == null) "Bridge siap" else "Bridge off"}"
+            "${downloadSummary.describe()} · ${if (bridge?.let { it.unavailableReason() == null } == true) "Bridge siap" else "Bridge off"}"
         } else badge?.label ?: status.label
         findViewById<TextView>(R.id.slotModule).text = android.text.SpannableString("● $detail · $mode · ${filesDir.usableSpace / 1_000_000_000} GB bebas").apply {
             setSpan(android.text.style.ForegroundColorSpan(statusColor), 0, 1, 0)
@@ -557,7 +744,7 @@ class MainActivity : Activity() {
 
         findViewById<TextView>(R.id.tvThemeName).text =
             (if (ThemeManager.followSystem) "Ikuti sistem · " else "") + "${t.spec.name} · ${t.spec.author}"
-        panel.onThemeChanged()
+        panel?.onThemeChanged()
         refreshStatus()
     }
 
@@ -578,8 +765,11 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_THEME_IMPORT) album?.result(requestCode, resultCode, data)
-        if (requestCode != REQ_THEME_IMPORT) run { converter?.result(requestCode, resultCode, data); editor?.result(requestCode, resultCode, data) }
+        if (requestCode != REQ_THEME_IMPORT) {
+            Recovery.guard("viewer", "hasil pemilih") { album?.result(requestCode, resultCode, data) }
+            Recovery.guard("converter", "hasil pemilih") { converter?.result(requestCode, resultCode, data) }
+            Recovery.guard("editor", "hasil pemilih") { editor?.result(requestCode, resultCode, data) }
+        }
         if (requestCode != REQ_THEME_IMPORT || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         com.vails.core.ui.VailsToast.show(this, "Memeriksa theme pack…")
@@ -615,10 +805,12 @@ class MainActivity : Activity() {
         DiagLog.add("modul", report)
         VailsDialog.Builder(this).setTitle("Diagnostik ${module.displayName}").setMessage(report)
             .setNeutralButton("Salin log (disanitasi)") { _, _ -> DiagLog.copySanitized(this) }
-            .setPositiveButton("Tutup", null).show()
+            .setPositiveButton("Tutup", null)
+            .setNegativeButton("Pemulihan") { _, _ -> showRecovery(module.id) }.show()
     }
 
     private fun showBridgeDialog() {
+        val bridge = bridge ?: return com.vails.core.ui.VailsToast.show(this, "Termux Bridge belum siap")
         val reason = bridge.unavailableReason()
         val msg = if (reason == null) {
             "Siap.\n\ninbox: ${bridge.inbox.path}\noutbox: ${bridge.outbox.path}"
@@ -641,6 +833,7 @@ class MainActivity : Activity() {
                 com.vails.core.ui.VailsToast.show(this, if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log")
             }
             .setPositiveButton("OK", null)
+            .setNegativeButton("Pemulihan") { _, _ -> showRecovery(null) }
             .show()
     }
 

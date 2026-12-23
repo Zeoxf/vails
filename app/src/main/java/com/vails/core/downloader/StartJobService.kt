@@ -9,14 +9,17 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.util.Calendar
+import com.vails.core.recovery.Recovery
 
 /** Membangunkan antrean pada awal jendela jadwal, walau proses aplikasi sudah mati. Tidak bertahan setelah reboot. */
 class StartJobService : JobService() {
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onStartJob(params: JobParameters): Boolean {
-        val engine = DownloadEngine.get(this)
-        engine.scheduler.wake()
+        if (Recovery.blocked("downloader")) return false
+        var created: DownloadEngine? = null
+        Recovery.guard("downloader", "jadwal unduhan") { created = DownloadEngine.get(this).also { it.scheduler.wake() } }
+        val engine = created ?: return false
         handler.postDelayed(object : Runnable {
             override fun run() {
                 val running = engine.store.list().any {

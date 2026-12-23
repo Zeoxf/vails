@@ -65,6 +65,7 @@ import com.vails.core.library.DuplicateMatch
 import com.vails.core.library.DuplicateReason
 import com.vails.core.library.Library
 import com.vails.core.notes.ui.NotesScreen
+import com.vails.core.recovery.Recovery
 import com.vails.core.theme.ThemeManager
 import com.vails.core.ui.Ui
 import java.net.URI
@@ -127,6 +128,8 @@ class DownloaderPanel(
     private var unsubscribeStore: (() -> Unit)? = null
     private var unsubscribeFinish: (() -> Unit)? = null
     private val holders = LinkedHashMap<String, RowHolder>()
+    /** Baris yang sedang menutup. WAJIB dideklarasikan sebelum `init`, karena `init` memanggil render(). */
+    private val leaving = HashSet<View>()
 
     private class RowHolder(val view: View) {
         val name: TextView = view.findViewById(R.id.tvName)
@@ -141,7 +144,7 @@ class DownloaderPanel(
 
     private val renderRunnable = Runnable {
         pendingRender = false
-        render(latest)
+        Recovery.guard("downloader", "render antrean") { render(latest) }
     }
 
     init {
@@ -990,8 +993,6 @@ class DownloaderPanel(
         h.dot.scaleY = from
         h.dot.animate().scaleX(1f).scaleY(1f).setDuration(if (done) 320L else ANIM_MS).start()
     }
-
-    private val leaving = HashSet<View>()
 
     /** Memudar lalu menutup tinggi; skala animator 0 membuatnya langsung selesai. */
     private fun collapseRow(h: RowHolder) {

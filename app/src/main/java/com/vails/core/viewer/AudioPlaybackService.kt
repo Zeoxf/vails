@@ -78,6 +78,10 @@ class AudioPlaybackService : Service() {
     private fun refresh() {
         val c = BackgroundBridge.controller
         if (c == null || !c.eligible) {
+            // Dimulai lewat startForegroundService: berhenti tanpa startForeground membuat proses crash.
+            val placeholder = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this))
+                .setSmallIcon(R.drawable.ic_viewer).setContentTitle("Vails").build()
+            show(placeholder)
             stopForeground(true)
             stopSelf()
             return
@@ -111,8 +115,17 @@ class AudioPlaybackService : Service() {
             .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(0, 1))
         open?.let { b.setContentIntent(it) }
         val n = b.build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        else startForeground(NOTIF_ID, n)
+        show(n)
+    }
+
+    private fun show(n: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            else startForeground(NOTIF_ID, n)
+        } catch (e: Exception) {
+            com.vails.contract.Failures.report("viewer", "layanan audio", e)
+            stopSelf()
+        }
     }
 
     private fun action(icon: Int, label: String, act: String): Notification.Action {

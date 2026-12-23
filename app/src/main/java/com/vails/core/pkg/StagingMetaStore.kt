@@ -1,9 +1,12 @@
 package com.vails.core.pkg
 
 import android.content.Context
+import com.vails.contract.Failures
+import com.vails.contract.SafeJsonFile
 import com.vails.contract.SecurityUtils
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 enum class HashStatus {
     VERIFIED, SELF_HASHED, MISMATCH;
@@ -39,13 +42,21 @@ class StagingMetaStore(context: Context) {
         val spec: String? = null,
     )
 
-    private fun all(): JSONObject = try { JSONObject(store.readText()) } catch (e: Exception) { JSONObject() }
+    private var writable = true
+
+    private fun all(): JSONObject {
+        val loaded = SafeJsonFile.load(store, { JSONObject() }, {}) { SafeJsonFile.Parsed(JSONObject(it)) }
+        writable = loaded.writable
+        return loaded.value
+    }
 
     private fun save(value: JSONObject) {
-        store.parentFile?.mkdirs()
-        val tmp = File(store.path + ".tmp")
-        tmp.writeText(value.toString())
-        tmp.renameTo(store)
+        if (!writable) return
+        try {
+            SafeJsonFile.writeAtomic(store, value.toString())
+        } catch (e: IOException) {
+            Failures.report("packages", "simpan staging", e) // cache: bisa dihitung ulang
+        }
     }
 
     @Synchronized

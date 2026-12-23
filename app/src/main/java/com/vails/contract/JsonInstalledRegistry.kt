@@ -21,7 +21,9 @@ class JsonInstalledRegistry(private val file: File) : InstalledRegistry {
     /** Metadata tambahan per paket, di berkas pendamping agar count() tetap benar. */
     fun putMeta(id: String, meta: JSONObject?) = synchronized(LOCK) {
         val side = File(file.parentFile, "installed_meta.json")
-        val all = try { JSONObject(side.readText()) } catch (e: Exception) { JSONObject() }
+        val loaded = SafeJsonFile.load(side, { JSONObject() }, {}) { SafeJsonFile.Parsed(JSONObject(it)) }
+        if (!loaded.writable) throw IOException("${side.name} tidak bisa dibaca; tidak ditimpa")
+        val all = loaded.value
         EngineStore.LEGACY_IDS.forEach { all.remove(it) }
         val key = EngineStore.canonical(id)
         if (meta == null) all.remove(key) else all.put(key, meta)
@@ -38,29 +40,33 @@ class JsonInstalledRegistry(private val file: File) : InstalledRegistry {
         else -> null
     }?.takeIf { it >= 0 }
 
+    /** Berkas rusak dikarantina (nama unik); entri yang selamat dipertahankan. */
     private fun read(): JSONObject {
-        if (!file.exists()) return JSONObject()
-        val raw = try {
-            JSONObject(file.readText())
-        } catch (e: Exception) {
-            // Jangan timpa diam-diam: simpan salinan rusak untuk diagnosis.
-            file.renameTo(File(file.parentFile, file.name + ".corrupt"))
-            return JSONObject()
-        }
-        val clean = JSONObject()
         var changed = false
-        raw.keys().asSequence().toList().forEach { key ->
-            val value = raw.opt(key)
-            val version = versionOf(value)
-            val id = EngineStore.canonical(key)
-            if (id != key || value !is Number) changed = true
-            if (version != null) clean.put(id, maxOf(version, versionOf(clean.opt(id)) ?: 0L))
+        var dropped = false
+        val loaded = SafeJsonFile.load(file, { JSONObject() }, { writable = true; write(file, it) }) { text ->
+            val raw = JSONObject(text)
+            val clean = JSONObject()
+            raw.keys().asSequence().toList().forEach { key ->
+                val value = raw.opt(key)
+                val version = versionOf(value)
+                val id = EngineStore.canonical(key)
+                if (id != key || value !is Number) changed = true
+                if (version != null) clean.put(id, maxOf(version, versionOf(clean.opt(id)) ?: 0L)) else dropped = true
+            }
+            SafeJsonFile.Parsed(clean, !dropped)
         }
-        if (changed) write(file, clean)
-        return clean
+        writable = loaded.writable
+        if (writable && changed && !dropped) {
+            try { write(file, loaded.value) } catch (e: IOException) { Failures.report("packages", "migrasi registry", e) }
+        }
+        return loaded.value
     }
 
+    private var writable = true
+
     private fun write(target: File, obj: JSONObject) {
+        if (target == file && !writable) throw IOException("${target.name} tidak bisa dibaca; tidak ditimpa")
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, target.name + ".tmp")
         tmp.writeText(obj.toString())

@@ -18,7 +18,9 @@ object Library {
     lateinit var trash: TrashStore
         private set
 
+    /** Aman dipanggil ulang: tidak memasang objek atau resolver dua kali. */
     fun init(app: Application) {
+        if (::trash.isInitialized) return
         val dir = VailsFiles.libraryDir(app).also { it.mkdirs() }
         index = JsonAssetIndex(File(dir, "media_index.json"))
         notes = JsonNoteStore(File(dir, "notes.json"))

@@ -82,7 +82,7 @@ import com.vails.core.viewer.glass.GlassStyle
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.UUID
-import java.util.concurrent.Executors
+import com.vails.core.recovery.Recovery
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -98,7 +98,7 @@ import kotlin.math.min
 class ViewerHost : Activity(), PlayerController.Listener {
 
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = com.vails.contract.GuardedExecutor("viewer")
     @Volatile private var generation = 0
 
     private lateinit var router: ModuleRouter
@@ -188,7 +188,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
         active = WeakReference(this)
         router = ModuleRouter(this, RouterPrefs.load(this))
         player = PlayerController(this, this)
+        // Gagal/diisolasi: tutup; onDestroy tetap melepas pemutar & worker.
+        Recovery.enter(this, "viewer") { openStartAsset(savedInstanceState) }
+    }
 
+    private fun openStartAsset(savedInstanceState: Bundle?) {
         val startAsset = resolveStartAsset()
         if (startAsset == null) {
             com.vails.core.ui.VailsToast.show(this, "Berkas tidak ditemukan")
@@ -2431,7 +2435,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
          * terbuka di Viewer; selain itu Failure yang jelas.
          */
         fun requestCapture(assetId: String?, positionMs: Long): ModuleResult {
-            val host = active?.get() ?: return ModuleResult.Failure("Viewer belum terbuka — buka aset dulu")
+            val host = active?.get()?.takeIf { it::asset.isInitialized }
+                ?: return ModuleResult.Failure("Viewer belum terbuka — buka aset dulu")
             if (assetId != null && host.asset.id != assetId) {
                 return ModuleResult.Failure("Aset ini tidak sedang dibuka di Viewer")
             }

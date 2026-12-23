@@ -23,7 +23,13 @@ import java.util.concurrent.CopyOnWriteArrayList
 class JsonQueueStore(
     private val file: File,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    /** Gagal menulis (mis. penyimpanan penuh) dilaporkan di sini; antrean tetap hidup di memori. */
+    private val onSaveError: (IOException) -> Unit = {},
 ) : QueueStore {
+
+    @Volatile
+    override var degraded = false
+        private set
 
     private val lock = Any()
     private var cache: MutableList<DownloadEntry>? = null
@@ -48,6 +54,7 @@ class JsonQueueStore(
         val snapshot: List<DownloadEntry>
         synchronized(lock) {
             val items = items()
+            if (!writable) return AddResult.Invalid("Antrean tidak bisa dibaca; berkas asli dibiarkan utuh")
             val key = UrlRules.normalize(url)
             items.firstOrNull { it.status.isLive && UrlRules.normalize(it.url) == key }
                 ?.let { return AddResult.Duplicate(it) }
@@ -122,7 +129,7 @@ class JsonQueueStore(
         return removed
     }
 
-    override fun recoverInterrupted(): Int {
+    override fun recoverInterrupted(pause: Boolean): Int {
         val count: Int
         val snapshot: List<DownloadEntry>
         synchronized(lock) {
@@ -131,7 +138,9 @@ class JsonQueueStore(
             for (i in items.indices) {
                 val e = items[i]
                 if (e.status == DownloadStatus.RUNNING || e.status == DownloadStatus.RESOLVING || e.status == DownloadStatus.VERIFYING) {
-                    items[i] = e.copy(status = DownloadStatus.QUEUED, nextRetryAt = 0L, updatedAt = clock())
+                    // Setelah crash, item yang terputus dijeda agar tidak otomatis mengulang aksi yang sama.
+                    val next = if (pause) DownloadStatus.PAUSED else DownloadStatus.QUEUED
+                    items[i] = e.copy(status = next, nextRetryAt = 0L, updatedAt = clock())
                     n++
                 }
             }
@@ -166,7 +175,8 @@ class JsonQueueStore(
     private fun items(): MutableList<DownloadEntry> = cache ?: load().also { if (writable) cache = it }
 
     private fun load(): MutableList<DownloadEntry> {
-        val loaded = SafeJsonFile.load(file, { mutableListOf<DownloadEntry>() }, { writable = true; save(it) }) { text ->
+        val existed = file.exists()
+        val loaded = SafeJsonFile.load(file, { mutableListOf<DownloadEntry>().also { if (existed) degraded = true } }, { writable = true; save(it) }) { text ->
             val arr = JSONArray(text)
             val result = mutableListOf<DownloadEntry>()
             var complete = true
@@ -177,8 +187,10 @@ class JsonQueueStore(
                     complete = false
                 }
             }
+            if (!complete) degraded = true
             SafeJsonFile.Parsed(result, complete)
         }
+        if (!loaded.writable) degraded = true
         writable = loaded.writable
         return loaded.value
     }
@@ -240,12 +252,15 @@ class JsonQueueStore(
         return o
     }
 
-    @Throws(IOException::class)
     private fun save(items: List<DownloadEntry>) {
-        if (!writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
-        val arr = JSONArray()
-        items.forEach { arr.put(toJson(it)) }
-        SafeJsonFile.writeAtomic(file, arr.toString())
+        try {
+            if (!writable) throw IOException("${file.name} tidak bisa dibaca/dikarantina; tidak ditimpa")
+            val arr = JSONArray()
+            items.forEach { arr.put(toJson(it)) }
+            SafeJsonFile.writeAtomic(file, arr.toString())
+        } catch (e: IOException) {
+            onSaveError(e)
+        }
     }
 
     companion object {

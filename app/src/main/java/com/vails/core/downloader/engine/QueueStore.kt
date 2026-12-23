@@ -36,7 +36,10 @@ interface QueueStore {
     fun removeFinished(): List<DownloadEntry>
 
     /** Setelah proses mati: RUNNING/VERIFYING -> QUEUED (berkas .part tetap, dilanjutkan dengan Range). */
-    fun recoverInterrupted(): Int
+    fun recoverInterrupted(pause: Boolean = false): Int
+
+    /** true bila berkas antrean rusak/tak terbaca, sehingga daftar mungkin tidak lengkap. */
+    val degraded: Boolean get() = false
 
     fun addListener(listener: Listener): () -> Unit
 }

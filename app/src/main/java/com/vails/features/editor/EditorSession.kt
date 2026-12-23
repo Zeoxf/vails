@@ -92,6 +92,9 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     }
 
     /** Dekode di latar; permintaan beruntun digabung, hanya posisi terakhir yang dikejar. */
+    /** Frame mentah untuk thumbnail preset. */
+    val thumbnailSource: Bitmap? get() = bitmap ?: frame
+
     fun requestFrame(ms: Long, done: () -> Unit) {
         val uri = source?.takeIf { hasVideo } ?: return
         wantedFrame = ms
@@ -129,7 +132,13 @@ class EditorSession(private val context: Context, private val say: (String) -> U
             val result = runCatching(work)
             main.post {
                 busy = false
-                result.onSuccess(done).onFailure { say(failed) }
+                // Galat di callback UI tidak boleh menjatuhkan aplikasi.
+                try {
+                    result.onSuccess(done).onFailure { say(failed) }
+                } catch (t: Throwable) {
+                    if (!Failures.recoverable(t)) throw t
+                    Failures.report("editor", "hasil pekerjaan", t)
+                }
             }
         }.start()
     }

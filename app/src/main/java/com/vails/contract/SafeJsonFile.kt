@@ -20,11 +20,17 @@ object SafeJsonFile {
             file.readText()
         } catch (e: IOException) {
             return Loaded(empty(), false) // gagal baca bukan berarti rusak: jangan sentuh berkasnya
+        } catch (e: OutOfMemoryError) {
+            return Loaded(empty(), false)
         }
         val parsed = try {
             parse(text)
         } catch (e: Exception) {
             return Loaded(empty(), quarantine(file) != null)
+        } catch (e: StackOverflowError) { // JSON bersarang tak wajar = berkas rusak
+            return Loaded(empty(), quarantine(file) != null)
+        } catch (e: OutOfMemoryError) {
+            return Loaded(empty(), false) // memori kurang bukan bukti rusak
         }
         if (parsed.complete) return Loaded(parsed.value, true)
         if (quarantine(file) == null) return Loaded(parsed.value, false)

@@ -15,6 +15,7 @@ import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.vails.core.MainActivity
+import com.vails.core.recovery.Recovery
 import com.vails.core.downloader.engine.QueueStore
 
 /**
@@ -27,21 +28,25 @@ class DownloadService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var unlisten: (() -> Unit)? = null
     private var lastNotifyAt = 0L
-    private lateinit var store: QueueStore
+    private var store: QueueStore? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        ensureChannel(this)
-        store = DownloadEngine.get(this).store
-        unlisten = store.addListener { entries -> onEntries(entries) }
+        Recovery.guard("downloader", "layanan unduhan") {
+            ensureChannel(this)
+            if (!Recovery.blocked("downloader")) store = DownloadEngine.get(this).store.also { s ->
+                unlisten = s.addListener { entries -> onEntries(entries) }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val entries = store.list()
-        startFg(buildNotification(entries))
-        if (!isActive(entries)) stopSelfSoon()
+        val entries = store?.list().orEmpty()
+        // startForeground wajib dipanggil walau engine gagal; bila sistem menolak, berhenti saja.
+        val shown = Recovery.guard("downloader", "notifikasi unduhan") { startFg(buildNotification(entries)) }
+        if (!shown || !isActive(entries)) stopSelfSoon()
         return START_NOT_STICKY
     }
 

@@ -193,6 +193,12 @@ class ModuleRouter(
     } catch (e: SecurityException) {
         logRoute(module.id, e)
         ModuleResult.Failure("Ditolak sistem (izin/signature tidak cocok)", e)
+    } catch (e: RuntimeException) {
+        Failures.report(module.id, "rute ${payload.action}", e)
+        ModuleResult.Failure("Modul ${module.id} gagal dijalankan", e)
+    } catch (e: LinkageError) {
+        Failures.report(module.id, "rute ${payload.action}", e)
+        ModuleResult.Failure("Modul ${module.id} tidak bisa dimuat")
     }
 
     /** Layar Impor Paket milik core; fitur membukanya lewat sini tanpa mengimpor kelas core. */
@@ -244,6 +250,9 @@ class ModuleRouter(
             (Class.forName(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry)
                 ?.also { entries[module] = it }
         } catch (e: ReflectiveOperationException) {
+            null
+        } catch (e: LinkageError) {
+            Failures.report(module.id, "muat entry", e)
             null
         }
     }

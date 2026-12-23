@@ -80,8 +80,8 @@ class DownloadScheduler(
     // ------------------------------------------------------------------ API
 
     /** Panggil sekali saat start: pulihkan RUNNING/VERIFYING yang terputus lalu mulai memproses antrean. */
-    fun start() {
-        store.recoverInterrupted()
+    fun start(pauseInterrupted: Boolean = false) {
+        store.recoverInterrupted(pauseInterrupted)
         pump()
     }
 
@@ -104,6 +104,12 @@ class DownloadScheduler(
             return
         }
         store.update(id) { if (it.status == DownloadStatus.QUEUED) it.copy(status = DownloadStatus.PAUSED, nextRetryAt = 0L, updatedAt = clock()) else it }
+    }
+
+    /** Jeda semua unduhan; antrean dulu agar slot kosong tidak langsung terisi. Lanjutkan secara manual. */
+    fun pauseAll() {
+        store.list().filter { it.status == DownloadStatus.QUEUED }.forEach { pause(it.id) }
+        synchronized(lock) { running.keys.toList() }.forEach { pause(it) }
     }
 
     /** Lanjutkan item PAUSED, atau ulangi item FAILED/CANCELED dari awal hitungan percobaan. */

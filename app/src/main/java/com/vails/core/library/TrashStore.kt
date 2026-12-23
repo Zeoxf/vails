@@ -1,22 +1,32 @@
 package com.vails.core.library
 
+import com.vails.contract.Failures
+import com.vails.contract.SafeJsonFile
 import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 
 /** Sampah lunak: hanya menandai id aset. Berkas & catatan tetap ada sampai dihapus permanen. */
 class TrashStore(private val file: File) {
     private var cache: LinkedHashSet<String>? = null
 
-    private fun ids(): LinkedHashSet<String> = cache ?: LinkedHashSet<String>().also { set ->
-        try {
-            if (file.exists()) {
-                val arr = JSONArray(file.readText())
-                for (i in 0 until arr.length()) set.add(arr.getString(i))
+    private var writable = true
+
+    private fun ids(): LinkedHashSet<String> {
+        cache?.let { return it }
+        // Berkas rusak dikarantina dulu; ID yang masih terbaca dipertahankan.
+        val loaded = SafeJsonFile.load(file, { LinkedHashSet<String>() }, { writable = true; write(it) }) { text ->
+            val arr = JSONArray(text)
+            val set = LinkedHashSet<String>()
+            var complete = true
+            for (i in 0 until arr.length()) {
+                val id = arr.opt(i) as? String
+                if (id.isNullOrBlank()) complete = false else set.add(id)
             }
-        } catch (e: Exception) {
-            // Berkas rusak: anggap sampah kosong; tidak ada media yang hilang.
+            SafeJsonFile.Parsed(set, complete)
         }
-        cache = set
+        writable = loaded.writable
+        return loaded.value.also { if (writable) cache = it }
     }
 
     @Synchronized
@@ -35,13 +45,14 @@ class TrashStore(private val file: File) {
         if (ids().remove(id)) save()
     }
 
+    private fun write(set: Set<String>) = SafeJsonFile.writeAtomic(file, JSONArray(set.toList()).toString())
+
     private fun save() {
-        file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(JSONArray(ids().toList()).toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(tmp.readText())
-            tmp.delete()
+        if (!writable) return
+        try {
+            write(ids())
+        } catch (e: IOException) {
+            Failures.report("library", "simpan sampah", e) // tetap berlaku di memori
         }
     }
 }

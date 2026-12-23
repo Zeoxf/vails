@@ -30,39 +30,41 @@ import com.vails.core.ui.VailsDialog
 import com.vails.core.ui.VailsInputSheet
 import com.vails.core.ui.VailsSheet
 import com.vails.core.ui.VailsToast
-import java.util.concurrent.Executors
+import com.vails.core.recovery.Recovery
 
 /** Beranda Album: hanya aset milik Vails. */
 class AlbumScreen : Activity() {
-    private lateinit var stage: AlbumStage
+    private var stage: AlbumStage? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        setContentView(R.layout.activity_album)
-        val root = findViewById<View>(R.id.albumRoot)
-        stage = AlbumStage(this, root).also { it.create(state) }
-        ThemeManager.bind(this, root) { stage.buildAdapter() }
+        Recovery.enter(this, "viewer") {
+            setContentView(R.layout.activity_album)
+            val root = findViewById<View>(R.id.albumRoot)
+            stage = AlbumStage(this, root).also { it.create(state) }
+            ThemeManager.bind(this, root) { stage?.buildAdapter() }
+        }
     }
 
-    override fun onResume() { super.onResume(); stage.reload() }
-    override fun onDestroy() { stage.close(); super.onDestroy() }
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); stage.save(out) }
+    override fun onResume() { super.onResume(); stage?.reload() }
+    override fun onDestroy() { stage?.close(); super.onDestroy() }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); stage?.save(out) }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (!stage.back()) @Suppress("DEPRECATION") super.onBackPressed()
+        if (stage?.back() != true) @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        stage.result(requestCode, resultCode, data)
+        stage?.result(requestCode, resultCode, data)
     }
 }
 
 /** Isi Album; dipakai AlbumScreen dan stage beranda. */
 class AlbumStage(private val activity: Activity, private val root: View) {
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = com.vails.contract.GuardedExecutor("viewer")
     private val selected = LinkedHashSet<String>()
     private var all: List<AlbumItem> = emptyList()
     private var shelf = Shelf.ALL
