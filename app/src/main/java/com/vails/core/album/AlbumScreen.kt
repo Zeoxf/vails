@@ -260,9 +260,10 @@ class AlbumStage(private val activity: Activity, private val root: View) {
             headerTheme = t
             headerSlot.removeAllViews()
             header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_viewer,
-                if (activity is AlbumScreen) "Viewer" else null, "Lihat dan putar media Vails.").also { headerSlot.addView(it) }
+                if (activity is AlbumScreen) "Viewer" else null, "Lihat dan putar media Vails.",
+                { activity.filesDir }).also { headerSlot.addView(it) }
         }
-        header?.status?.text = "${all.size} media · ${com.vails.core.ui.ModuleHeader.storage(activity.filesDir.usableSpace)}"
+        header?.setExtra("${all.size} media")
         listOf(R.id.albumHeading, R.id.albumSearch, R.id.albumMode, R.id.actRename, R.id.actPin,
             R.id.actExport, R.id.actConvert, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
         find<EditText>(R.id.albumSearch).apply {
@@ -292,7 +293,7 @@ class AlbumStage(private val activity: Activity, private val root: View) {
                     intArrayOf(c.primary, c.accent),
                 ).apply { cornerRadius = Ui.dp(activity, 20).toFloat() } else t.chip()
                 if (on) v.setTextColor(c.onPrimary)
-                else if (s == Shelf.NOTED) v.setTextColor(0xFFFBBF24.toInt())
+                else if (s == Shelf.NOTED) v.setTextColor(c.warn)
                 else v.setTextColor(t.chipTextColors())
             }
         }

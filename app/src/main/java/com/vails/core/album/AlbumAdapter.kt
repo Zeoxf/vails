@@ -101,7 +101,7 @@ class AlbumAdapter(
         text(R.id.albumTitle, (if (on) "✓ " else "") + Redaction.mask(context, a.title), c.onBackground)
         // Tabel: kolom judul | tipe/durasi | status. List & grid: dua badge.
         text(R.id.albumKind, kind, c.muted)
-        text(R.id.albumFlags, flags, if (item.missing) 0xFFFBBF24.toInt() else c.accent)
+        text(R.id.albumFlags, flags, if (item.missing) c.warn else c.accent)
 
         if (grid) {
             val pad = px(if (columns >= 4) 3 else 8)

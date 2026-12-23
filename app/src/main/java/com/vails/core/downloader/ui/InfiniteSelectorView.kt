@@ -48,7 +48,7 @@ class InfiniteSelectorView @JvmOverloads constructor(context: Context, attrs: At
     override fun onDraw(canvas: Canvas) {
         if (items.isEmpty()) return
         val w = width.toFloat()
-        edge.shader = LinearGradient(w * 0.28f, 0f, w * 0.72f, 0f, 0xFF22D3EE.toInt(), 0xFFA855F7.toInt(), Shader.TileMode.CLAMP)
+        edge.shader = LinearGradient(w * 0.28f, 0f, w * 0.72f, 0f, ThemeManager.current.colors.primary, ThemeManager.current.colors.accent, Shader.TileMode.CLAMP)
         canvas.drawRoundRect(w * 0.27f, 4 * dp, w * 0.73f, height - 4 * dp, 20 * dp, 20 * dp, edge)
         text.color = ThemeManager.current.colors.onBackground
         for (offset in -1..1) {

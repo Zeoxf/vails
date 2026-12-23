@@ -196,7 +196,8 @@ class DownloaderPanel(
     private fun buildHeader() {
         val box = root as LinearLayout
         header?.let { box.removeView(it) }
-        header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_download, null, "Unduh media dari tautan.").also {
+        header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_download, null, "Unduh media dari tautan.",
+            { activity.filesDir }).also {
             box.addView(it, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(activity, 12) })
         }
     }
@@ -379,7 +380,7 @@ class DownloaderPanel(
     private fun styleSend() {
         root.findViewById<View>(R.id.btnQueue).background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF22D3EE.toInt(), 0xFFA855F7.toInt()),
+            intArrayOf(theme.colors.primary, theme.colors.accent),
         ).apply { cornerRadius = Ui.dp(activity, 26).toFloat() }
     }
 
@@ -924,7 +925,7 @@ class DownloaderPanel(
     private fun render(entries: List<DownloadEntry>) {
         val all = entries.filterNot { Library.trash.contains("dl-" + it.id) }.sortedByDescending { it.createdAt }
         val summary = DownloadSummary.of(all)
-        header?.status?.text = "${all.size} unduhan · ${com.vails.core.ui.ModuleHeader.storage(activity.filesDir.usableSpace)}"
+        header?.setExtra("${all.size} unduhan")
 
         tvEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         queueTable.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE

@@ -8,6 +8,10 @@ import com.vails.features.converter.exec.PhotoBake
 import com.vails.features.converter.exec.BridgeEngine
 import com.vails.features.converter.exec.FfmpegRuntime
 import com.vails.contract.EngineAvailability
+import com.vails.core.ui.applyState
+import com.vails.core.ui.UiState
+import com.vails.core.ui.ModuleHeader
+import com.vails.core.ui.EngineSheet
 import com.vails.contract.EngineStatus
 import com.vails.features.converter.exec.ResultImporter
 import com.vails.contract.ConverterHostRegistry
@@ -124,7 +128,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     private var results: List<ConversionResult> = emptyList()
 
     private lateinit var presetRow: LinearLayout
-    private lateinit var engineText: TextView
+    private lateinit var header: ModuleHeader
     private lateinit var modeRow: LinearLayout
     private var toolsShown = false
     private lateinit var list: ListView
@@ -180,27 +184,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         }.start()
     }
 
-    private fun engineSheet() {
-        val r = EngineAvailability.check(activity)
-        val message = when (r.status) {
-            EngineStatus.READY -> "Pustaka termuat. Konversi FFmpeg dijalankan di perangkat."
-            EngineStatus.INSTALLED -> "Sedang diuji muat…"
-            EngineStatus.NOT_INSTALLED -> "Pasang lewat menu Impor Paket."
-            EngineStatus.NEEDS_UPDATE, EngineStatus.BROKEN -> "${r.detail ?: r.status.label}. Pasang ulang lewat Impor Paket."
-            EngineStatus.INSTALLED_BLOCKED_BY_OS -> "${r.detail}\n\nAlternatif: aktifkan Termux Bridge (docs/BRIDGE.md), atau bangun APK dengan AAR FFmpegKit sebagai dependensi."
-        }
-        val dialog = VailsDialog.Builder(activity).setTitle("FFmpeg · ${r.status.label}").setMessage(message)
-            .setNegativeButton("Tutup", null)
-            .setNeutralButton("Salin Log Tersensor") { _, _ ->
-                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Diagnostik Vails", EngineAvailability.diagnostics(activity)))
-                VailsToast.show(activity, "Log tersensor disalin", Severity.SUCCESS)
-            }
-        if (r.status == EngineStatus.INSTALLED_BLOCKED_BY_OS) {
-            dialog.setPositiveButton("Pakai Termux") { _, _ -> if (!allowBridge) toggleBridge() }
-        }
-        dialog.show()
-    }
+    private fun engineSheet() = EngineSheet.show(activity, "Pakai Termux" to { if (!allowBridge) toggleBridge() })
 
     override fun start() { ModuleRouter.removeEngineListener(engineChanged); ModuleRouter.addEngineListener(engineChanged); refresh() }
     override fun stop() { ModuleRouter.removeEngineListener(engineChanged) }
@@ -299,14 +283,10 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         status = text("", 13f, c.onBackground)
         val upper = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         // Di beranda nama modul sudah ada di header utama, jadi judul tidak diulang.
-        val header = com.vails.core.ui.ModuleHeader(activity, com.vails.core.R.drawable.ic_converter,
-            if (activity is ConverterActivity) "Converter" else null, "Ubah format video, audio, dan foto.")
-        engineText = header.status
+        header = ModuleHeader(activity, com.vails.core.R.drawable.ic_converter,
+            if (activity is ConverterActivity) "Converter" else null, "Ubah format video, audio, dan foto.",
+            { VailsFiles.convertedDir(activity) }, ::engineSheet)
         upper.addView(header)
-        val bar = LinearLayout(activity)
-        bar.addView(chip("Diagnostik", false) { engineSheet() })
-        bar.addView(chip("Perbaiki", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
-        upper.addView(bar)
 
         // 1. Pilih Media
         val card = panel().apply { background = cached("media") { it.card(16f) } }
@@ -593,14 +573,11 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     } catch (e: Exception) { "Ditolak: ekstrak gagal (${e.message})" }
 
     private fun chip(label: String, on: Boolean, click: () -> Unit) = TextView(activity).apply {
-        val t = ThemeManager.current
         text = label
         textSize = 14f
         gravity = Gravity.CENTER
         setPadding(Ui.dp(activity, 14), Ui.dp(activity, 8), Ui.dp(activity, 14), Ui.dp(activity, 8))
-        background = if (on) android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(t.colors.primary, t.colors.accent))
-            .apply { cornerRadius = Ui.dp(activity, 20).toFloat() } else cached("chip") { it.chip() }
-        setTextColor(if (on) t.colors.onPrimary else t.colors.onBackground)
+        applyState(if (on) UiState.SELECTED else UiState.NORMAL)
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6)) }
     }
@@ -662,15 +639,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             if (!toolsShown) { box.alpha = 0f; box.animate().alpha(1f).setDuration(180).start() }
         }
         toolsShown = showOptions
-        val colors = ThemeManager.current.colors
-        val (dot, label) = when (engine) {
-            EngineStatus.READY -> colors.ok to "FFmpeg aktif"
-            EngineStatus.INSTALLED -> colors.muted to "Menguji FFmpeg…"
-            EngineStatus.NOT_INSTALLED -> colors.warn to "Perlu modul FFmpeg · Native & ZIP tetap bisa"
-            else -> colors.bad to "Fallback Native-ZIP · ${engine.label}"
-        }
-        val free = com.vails.core.ui.ModuleHeader.storage(VailsFiles.convertedDir(activity).usableSpace)
-        engineText.text = android.text.SpannableString("● $label · $free").apply { setSpan(android.text.style.ForegroundColorSpan(dot), 0, 1, 0) }
+        header.refreshEngine(testing = probing)
+        header.setExtra("Native & ZIP tetap bisa".takeIf { engine != EngineStatus.READY && engine != EngineStatus.INSTALLED })
 
         val busy = runner != null
         preview.setImageBitmap(items.firstOrNull()?.thumb)

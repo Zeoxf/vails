@@ -169,8 +169,9 @@ object PixelFx {
 
     /** Tiga box blur berurutan mendekati Gaussian. */
     fun blur(px: IntArray, w: Int, h: Int, sigma: Float) {
-        val r = ((sqrt(1f + 4f * sigma * sigma) - 1f) / 2f).roundToInt()
-        if (r < 1) return
+        if (sigma < .3f) return
+        // Sigma kecil tetap minimal radius 1; tanpa ini blur lemah hilang di preview tetapi muncul di ekspor.
+        val r = maxOf(1, ((sqrt(1f + 4f * sigma * sigma) - 1f) / 2f).roundToInt())
         val tmp = IntArray(px.size)
         repeat(3) {
             box(px, tmp, h, w, w, 1, r)
