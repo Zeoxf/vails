@@ -15,8 +15,8 @@ class EffectCatalogTest {
     }
 
     @Test fun plannedEffectChangesNothing() {
-        assertFalse(effect("glow").available)
-        assertEquals(EditState(), effect("glow").toggle(EditState()))
+        assertFalse(effect("transition").available)
+        assertEquals(EditState(), effect("transition").toggle(EditState()))
     }
 
     @Test fun stackFollowsRenderOrder() {

@@ -27,6 +27,21 @@ class EffectStackTest {
         assertTrue(f.indexOf("unsharp") in 0 until f.indexOf("gblur"))
     }
 
+    @Test fun everyEffectHasPreviewAndExport() {
+        FxStack.TYPES.keys.forEach { type ->
+            val source = IntArray(32 * 32) { 0xFF000000.toInt() or (if (it % 32 < 16) 0x204060 else 0xC08040) + (it % 7) * 0x030303 }
+            val out = source.copyOf().also { PixelFx.apply(type, it, 32, 32, .9f) }
+            assertFalse(type, source.contentEquals(out))
+            assertNotNull(type, FxStack.ffmpeg(type, .9f, 720, "t"))
+        }
+    }
+
+    @Test fun glowLabelsStayUnique() {
+        val twice = FxStack.add(FxStack.add(EditState(), "glow"), "glow")
+        val f = VideoRender.videoFilter(twice, null)
+        assertTrue("[fx0a]" in f && "[fx1a]" in f)
+    }
+
     @Test fun keyframesInterpolate() {
         val fx = Fx(FxStack.BLUR, keys = listOf(Keyframe(0, 0f), Keyframe(1000, 1f)))
         assertEquals(.5f, fx.amountAt(500), .001f)

@@ -49,8 +49,7 @@ class PhotoRenderer(private val context: Context) {
                 val w = out.width; val h = out.height
                 val px = IntArray(w * h)
                 out.getPixels(px, 0, w, 0, 0, w, h)
-                if (node.fx.type == FxStack.BLUR) PixelFx.blur(px, w, h, FxStack.sigma(node.amount, minOf(w, h)))
-                else PixelFx.sharpen(px, w, h, FxStack.unsharp(node.amount))
+                PixelFx.apply(node.fx.type, px, w, h, node.amount)
                 out.setPixels(px, 0, w, 0, 0, w, h)
             }
             is RenderNode.Overlay -> overlay(node.uri)?.let { drawOverlay(out, it, node) }

@@ -97,6 +97,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         var probe: ProbeResult? = null
         var state: JobState = JobState.QUEUED
         var line = ""
+        var thumb: android.graphics.Bitmap? = null
     }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -116,6 +117,9 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     private var normalize = false
     private var outName = ""
     private var showOptions = false
+    private val openSections = HashSet<String>()
+    private var retryOnly: Long? = null
+    private lateinit var preview: android.widget.ImageView
     private var runner: ConversionRunner? = null
     private var results: List<ConversionResult> = emptyList()
 
@@ -233,8 +237,28 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         items += item
         worker.execute {
             val p = MediaProbe.probe(activity, uri, name, withHash = false)
-            ui.post { item.probe = p; item.line = ""; refresh() }
+            val small = runCatching { thumbnail(uri, p.group) }.getOrNull()
+            ui.post { item.probe = p; item.thumb = small; item.line = ""; refresh() }
         }
+    }
+
+    /** Gambar kecil untuk foto dan video; dipanggil di thread kerja. */
+    private fun thumbnail(uri: Uri, group: MediaGroup): android.graphics.Bitmap? {
+        val full = when (group) {
+            MediaGroup.PHOTO -> {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                activity.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+                o.inSampleSize = maxOf(1, maxOf(o.outWidth, o.outHeight) / 192)
+                o.inJustDecodeBounds = false
+                activity.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+            }
+            MediaGroup.VIDEO -> {
+                val r = android.media.MediaMetadataRetriever()
+                try { r.setDataSource(activity, uri); r.getFrameAtTime(0) } finally { r.release() }
+            }
+            else -> null
+        } ?: return null
+        return android.media.ThumbnailUtils.extractThumbnail(full, 144, 144)
     }
 
     private fun queryName(uri: Uri): String = try {
@@ -293,6 +317,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         card.addView(sources)
         info = text("", 13f, c.muted)
         val picked = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        preview = android.widget.ImageView(activity)
+        picked.addView(preview, LinearLayout.LayoutParams(Ui.dp(activity, 56), Ui.dp(activity, 56)).apply { marginEnd = Ui.dp(activity, 10) })
         picked.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         remove = chip("Hapus", false) { clearMedia() }
         picked.addView(remove)
@@ -316,10 +342,18 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         list.adapter = adapter
         list.setOnItemClickListener { _, _, pos, _ ->
             val item = adapter.getItem(pos - list.headerViewsCount)
-            if (mode == ConversionMode.BATCH && runner == null && item != null) {
-                if (!selected.remove(item.id)) selected.add(item.id)
-                adapter.notifyDataSetChanged()
+            if (runner == null && item != null) {
+                if (mode != ConversionMode.BATCH) itemSheet(item)
+                else {
+                    if (!selected.remove(item.id)) selected.add(item.id)
+                    adapter.notifyDataSetChanged()
+                }
             }
+        }
+        list.setOnItemLongClickListener { _, _, pos, _ ->
+            val item = adapter.getItem(pos - list.headerViewsCount)
+            if (item != null && runner == null) itemSheet(item)
+            item != null
         }
         content.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -597,21 +631,33 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val engine = EngineAvailability.check(activity).status
         if (engine == EngineStatus.INSTALLED) probeEngine()
         if (showOptions) {
-            val tools = ArrayList<View>()
+            val size = ArrayList<View>()
+            val audio = ArrayList<View>()
+            val output = ArrayList<View>()
+            val more = ArrayList<View>()
             if (mode != ConversionMode.STUDIO) {
-                tools += chip("Kualitas: ${listOf("Ringan", "Seimbang", "Tinggi")[quality]}", false) { quality = (quality + 1) % 3; refresh() }
-                tools += chip(if (outName.isEmpty()) "Nama hasil" else "Nama: $outName", outName.isNotEmpty()) { nameSheet() }
+                size += chip("Kualitas: ${listOf("Ringan", "Seimbang", "Tinggi")[quality]}", false) { quality = (quality + 1) % 3; refresh() }
+                if (preset.id == "photo_resize") size += chip("Ukuran & kualitas", resize != null) { resizeSheet() }
+                output += chip(if (outName.isEmpty()) "Nama hasil" else "Nama: $outName", outName.isNotEmpty()) { nameSheet() }
                 // Loudnorm hanya berlaku pada target yang selalu lewat FFmpeg/Bridge.
-                if (preset.targetExt in LOUD_EXT) tools += chip(if (normalize) "Normalize ✓" else "Normalize", normalize) { normalize = !normalize; refresh() }
-                if (first?.group?.name in listOf("VIDEO", "AUDIO")) tools += chip(if (clipIn != null || clipOut != null) "Trim ✓" else "Trim A-B", clipIn != null || clipOut != null) { trimSheet() }
+                if (preset.targetExt in LOUD_EXT) audio += chip(if (normalize) "Normalize ✓" else "Normalize", normalize) { normalize = !normalize; refresh() }
+                if (first?.group?.name in listOf("VIDEO", "AUDIO")) output += chip(if (clipIn != null || clipOut != null) "Trim ✓" else "Trim A-B", clipIn != null || clipOut != null) { trimSheet() }
             }
-            if (first?.group?.name == "PHOTO") tools += chip("Bake Redaksi", false) { mode = ConversionMode.STUDIO; refresh(); studioSheet() }
-            if (first?.group?.name == "ARCHIVE") tools += chip("Ekstrak", false) { openTree() }
-            tools += chip("Handoff", false) { handoff() }
-            tools += chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() }
-            tools += chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") }
+            if (first?.group?.name == "PHOTO") more += chip("Bake Redaksi", false) { mode = ConversionMode.STUDIO; refresh(); studioSheet() }
+            if (first?.group?.name == "ARCHIVE") more += chip("Ekstrak", false) { openTree() }
+            more += chip("Handoff", false) { handoff() }
+            more += chip(if (allowBridge) "Termux ✓" else "Termux", allowBridge) { toggleBridge() }
+            more += chip("Impor hasil", false) { openFile(PICK_RESULT, "*/*") }
             val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-            grid(box, tools, 2)
+            listOf("Resolusi & kualitas" to size, "Audio" to audio, "Nama & potong" to output, "Alat lain" to more)
+                .filter { it.second.isNotEmpty() }.forEach { (title, tools) ->
+                    val open = title in openSections
+                    box.addView(chip(title + if (open) " ▴" else " ▾", false) {
+                        if (!openSections.remove(title)) openSections.add(title)
+                        refresh()
+                    }, LinearLayout.LayoutParams(-1, Ui.dp(activity, 48)))
+                    if (open) grid(box, tools, 2)
+                }
             presetRow.addView(box)
             if (!toolsShown) { box.alpha = 0f; box.animate().alpha(1f).setDuration(180).start() }
         }
@@ -627,6 +673,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         engineText.text = android.text.SpannableString("● $label · $free").apply { setSpan(android.text.style.ForegroundColorSpan(dot), 0, 1, 0) }
 
         val busy = runner != null
+        preview.setImageBitmap(items.firstOrNull()?.thumb)
+        preview.visibility = if (items.firstOrNull()?.thumb == null) View.GONE else View.VISIBLE
         remove.visibility = if (items.isEmpty() || busy) View.GONE else View.VISIBLE
         status.text = "${items.size} berkas dipilih" + if (busy) " · berjalan" else ""
         controls.removeAllViews()
@@ -646,6 +694,15 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     }
 
     private fun action(label: String, main: Boolean, click: () -> Unit) = chip(label, main, click)
+
+    private fun itemSheet(item: Item) {
+        VailsDialog.Builder(activity).setTitle(com.vails.core.ui.Redaction.name(activity, item.name))
+            .setItems(arrayOf("Konversi berkas ini lagi", "Hapus dari antrean"), DialogInterface.OnClickListener { _, which ->
+                if (runner != null) return@OnClickListener
+                if (which == 0) { retryOnly = item.id; convert(); retryOnly = null }
+                else { items.remove(item); selected.remove(item.id); refresh() }
+            }).show()
+    }
 
     private inner class ItemAdapter : BaseAdapter() {
         private val sigs = HashMap<Long, String>()
@@ -667,9 +724,14 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             val item = getItem(p)
             val index = p - if (table) 1 else 0
             val sig = if (item == null) "head|$table|${System.identityHashCode(t)}" else
-                "${item.id}|${item.state}|${item.line}|${item.probe?.group}|$table|$index|${mode == ConversionMode.BATCH && item.id in selected}|${System.identityHashCode(t)}"
+                "${item.id}|${item.state}|${item.line}|${item.probe?.group}|$table|$index|${item.thumb != null}|${preset.targetExt}|${mode == ConversionMode.BATCH && item.id in selected}|${System.identityHashCode(t)}"
             if (tv.tag == sig) return tv
             tv.tag = sig
+            val picture = item?.thumb?.takeIf { !table }?.let {
+                android.graphics.drawable.BitmapDrawable(activity.resources, it).apply { setBounds(0, 0, Ui.dp(activity, 48), Ui.dp(activity, 48)) }
+            }
+            tv.setCompoundDrawables(picture, null, null, null)
+            tv.compoundDrawablePadding = Ui.dp(activity, 10)
             if (item == null) {
                 tv.text = "Berkas | Jenis | Status"
                 tv.setTextColor(c.onBackground)
@@ -678,7 +740,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
                 val kind = item.probe?.group?.name?.lowercase() ?: "…"
                 val size = item.probe?.let { " · ${it.sizeBytes / 1024} KB" } ?: ""
                 tv.text = if (table) "${item.name} | $kind | ${item.state.name.lowercase()}"
-                else "${item.name}\n$kind$size · ${item.state.name.lowercase()}${if (item.line.isNotEmpty()) "\n${item.line}" else ""}"
+                else QueueText.row(item.name, if (mode == ConversionMode.STUDIO) studio?.targetExt ?: "?" else preset.targetExt,
+                    item.state.name.lowercase() + size, item.line)
                 if (mode == ConversionMode.BATCH && item.id in selected) tv.text = "✓ ${tv.text}"
                 tv.setTextColor(c.onBackground)
                 tv.background = if (table) cached("tr${index % 2}${index == items.size - 1}") { it.tableRow(index, index == items.size - 1) }
@@ -809,7 +872,11 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val p = if (mode == ConversionMode.STUDIO) studio ?: run { studioSheet(); return } else withResize(withNormalize(withQuality(preset)))
         items.firstOrNull()?.probe?.let { if (needsFfmpeg(it, p)) { promptFfmpeg(); return } }
         if (p.id.startsWith("trim_") && clipIn == null && clipOut == null) { trimSheet(); return }
-        val targets = if (mode == ConversionMode.BATCH && selected.isNotEmpty()) items.filter { it.id in selected } else items.toList()
+        val targets = when {
+            retryOnly != null -> items.filter { it.id == retryOnly }
+            mode == ConversionMode.BATCH && selected.isNotEmpty() -> items.filter { it.id in selected }
+            else -> items.toList()
+        }
         // Jangan pernah mengekspor tanpa redaksi/watermark yang diminta.
         val edits = listOf("redact", "crop", "rotate", "watermark").any { it in p.params }
         if (edits && (p.targetExt !in listOf("jpg", "jpeg", "png", "webp") || targets.any { it.probe?.group != MediaGroup.PHOTO })) {
@@ -819,7 +886,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val request = try {
             ConversionRequest(targets.map { ConversionInput(it.uri, it.name, it.assetId) }, named, clipIn, clipOut, bakeRedaction = "redact" in p.params)
         } catch (e: IllegalArgumentException) { VailsToast.show(activity, e.message ?: "Permintaan tidak valid", Severity.DANGER); return }
-        items.forEach { it.state = JobState.QUEUED; it.line = "" }
+        targets.forEach { it.state = JobState.QUEUED; it.line = "" }
         logLines.clear(); post.visibility = View.GONE
         val r = ConversionRunner(activity).also { runner = it }
         r.onDuplicate = ::askDuplicate

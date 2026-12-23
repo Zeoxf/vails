@@ -1,7 +1,7 @@
 package com.vails.features.editor
 
 enum class EffectCategory(val label: String) {
-    COLOR("Color"), LIGHT("Light"), BLUR("Blur"), SHARPEN("Sharpen"), FILM("Film"), MOTION("Motion")
+    COLOR("Color"), LIGHT("Light"), BLUR("Blur"), SHARPEN("Sharpen"), FILM("Film"), MOTION("Motion"), DISTORTION("Distortion"), TEXTURE("Texture"), TRANSITION("Transition")
 }
 
 /** Efek katalog. [filter] atau [vignette] menunjuk kemampuan engine; keduanya kosong = belum dibuat. */
@@ -32,9 +32,14 @@ object EffectCatalog {
         Effect("invert", "Negatif", EffectCategory.COLOR, filter = "invert"),
         Effect("vignette", "Vignette", EffectCategory.LIGHT, vignette = true),
         Effect("gaussian_blur", "Gaussian Blur", EffectCategory.BLUR, fx = FxStack.BLUR),
-        Effect("motion_blur", "Motion Blur", EffectCategory.MOTION),
-        Effect("glow", "Glow", EffectCategory.LIGHT),
-        Effect("lens_flare", "Lens Flare", EffectCategory.LIGHT),
+        Effect("motion_blur", "Motion Blur", EffectCategory.MOTION, fx = "motion"),
+        Effect("glow", "Glow", EffectCategory.LIGHT, fx = "glow"),
+        Effect("lens_flare", "Lens Flare", EffectCategory.LIGHT, fx = "flare"),
+        Effect("pixelate", "Pixelate", EffectCategory.DISTORTION, fx = "pixel"),
+        Effect("lens", "Distorsi Lensa", EffectCategory.DISTORTION, fx = "lens"),
+        Effect("grain", "Film Grain", EffectCategory.TEXTURE, fx = "grain"),
+        Effect("hue", "Hue", EffectCategory.COLOR, fx = "hue"),
+        Effect("transition", "Transisi antarklip", EffectCategory.TRANSITION),
         Effect("sharpen", "Sharpen", EffectCategory.SHARPEN, fx = FxStack.SHARPEN),
     )
 

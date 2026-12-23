@@ -90,12 +90,9 @@ object VideoRender {
         }
         if (state.filter == "invert") out.add("negate")
         if (lut != null) out.add("lut3d=file=$lut")
+        var label = 0
         state.fx.filter { it.on }.forEach { fx ->
-            fun one(a: Float) = when {
-                a <= .001f -> null
-                fx.type == FxStack.BLUR -> "gblur=sigma=" + n(FxStack.sigma(a, shortSide))
-                else -> "unsharp=5:5:" + n(FxStack.unsharp(a))
-            }
+            fun one(a: Float) = FxStack.ffmpeg(fx.type, a, shortSide, "fx${label++}")
             if (fx.keys.isEmpty() || lengthMs <= 0) one(fx.amount)?.let { out.add(it) }
             else {
                 val parts = segments(lengthMs) { t, q -> quantize(fx.amountAt(state.inMs + t), q) }

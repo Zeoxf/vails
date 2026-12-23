@@ -1,5 +1,8 @@
 package com.vails.features.editor
 
+import com.vails.contract.EditorPresets
+import com.vails.contract.VailsFiles
+
 /** Inspector stack efek; dipakai Simple (tab Efek) dan Studio (tab Effects). */
 object FxPanel {
     fun build(ui: EditorUi, host: EditorHost) {
@@ -8,6 +11,16 @@ object FxPanel {
         val s = session.engine.state
         val now = session.timeMs
         ui.chips(FxStack.TYPES.map { (type, label) -> Chip("+ $label") { host.edit(FxStack.add(s, type)) } })
+        val packed = EditorPresets.loadEffects(VailsFiles.packsDir(ui.context))
+        if (packed.isNotEmpty()) {
+            ui.text("Efek dari paket")
+            ui.chips(packed.map { p ->
+                Chip(p.label) {
+                    if (s.fx.size + p.stack.size > FxStack.MAX) host.say("stack penuh")
+                    else host.edit(s.copy(fx = s.fx + p.stack.map { (type, amount) -> Fx(type, amount) }))
+                }
+            })
+        }
         s.fx.forEachIndexed { i, fx ->
             fun set(next: Fx) = FxStack.replace(s, i, next)
             fun amount(v: Float) = set(
@@ -23,7 +36,7 @@ object FxPanel {
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
                 Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
-            ui.compactSlider("Kekuatan", 0f, 1f, fx.amountAt(now), { "${(it * 100).toInt()}%" }, { host.preview(amount(it)) }) {
+            ui.compactSlider("Kekuatan", 0f, 1f, fx.amountAt(now), { if (fx.type == "hue") "${FxStack.degrees(it).toInt()}°" else "${(it * 100).toInt()}%" }, { host.preview(amount(it)) }) {
                 host.edit(amount(it))
             }
             if (session.isTimed) ui.chips(

@@ -14,6 +14,15 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.34 (versionCode 83)
+- Efek baru di preview dan ekspor: Motion Blur, Glow, Lens Flare, Pixelate, Distorsi Lensa, Film Grain, Hue. Paket efek: engine 2.
+- Belum dikompilasi dan belum diuji.
+
+### 1.4.33 (versionCode 82)
+- Converter: thumbnail, opsi lanjutan berkelompok, baris antrean (format, status, galat), konversi ulang dan hapus per berkas.
+- Paket efek lewat paket preset editor (`effects`); contoh di docs/examples/effects-pack.json.
+- Laporan: docs/REMODEL_1.4.md. Belum dikompilasi dan belum diuji.
+
 ### 1.4.32 (versionCode 81)
 - Gaussian Blur dan Sharpen di preview dan ekspor.
 - Effect Stack: urutkan, duplikat, matikan, hapus, kekuatan, keyframe.

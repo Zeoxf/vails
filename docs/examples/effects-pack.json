@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "presets": [],
+  "effects": [
+    { "id": "soft-focus", "label": "Soft Focus", "minEngine": 1,
+      "stack": [ { "type": "blur", "amount": 0.2 }, { "type": "sharpen", "amount": 0.35 } ] }
+  ]
+}

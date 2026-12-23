@@ -14,11 +14,42 @@ object FxStack {
     const val BLUR = "blur"
     const val SHARPEN = "sharpen"
     const val MAX = 8
-    val TYPES = linkedMapOf(BLUR to "Gaussian Blur", SHARPEN to "Sharpen")
+    val TYPES = linkedMapOf(
+        BLUR to "Gaussian Blur", SHARPEN to "Sharpen", "motion" to "Motion Blur", "glow" to "Glow", "flare" to "Lens Flare",
+        "pixel" to "Pixelate", "lens" to "Distorsi Lensa", "grain" to "Film Grain", "hue" to "Hue",
+    )
 
     /** Sigma relatif terhadap sisi pendek agar preview kecil dan ekspor besar tampak sama. */
     fun sigma(amount: Float, shortSide: Int) = amount * .02f * shortSide
     fun unsharp(amount: Float) = amount * 2f
+    fun motionRadius(amount: Float, shortSide: Int) = (amount * .04f * shortSide).roundToInt()
+    fun block(amount: Float, shortSide: Int) = (amount * .06f * shortSide).roundToInt().coerceIn(1, 1024)
+    fun glowSigma(shortSide: Int) = .015f * shortSide
+    fun lensK(amount: Float) = amount * .3f
+    fun grain(amount: Float) = (amount * 40).roundToInt()
+    fun degrees(amount: Float) = amount * 360f - 180f
+
+    /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
+    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String): String? {
+        fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
+        if (type != "hue" && amount <= .001f) return null
+        return when (type) {
+            BLUR -> "gblur=sigma=" + n(sigma(amount, shortSide))
+            SHARPEN -> "unsharp=5:5:" + n(unsharp(amount))
+            "motion" -> motionRadius(amount, shortSide).takeIf { it >= 1 }?.let { "avgblur=sizeX=$it:sizeY=1" }
+            "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide))}[${tag}c];" +
+                "[${tag}a][${tag}c]blend=all_mode=screen:all_opacity=${n(amount)}"
+            "flare" -> {
+                val light = "${n(amount * 255)}*exp(-(pow(X-W*0.3,2)+pow(Y-H*0.3,2))/(2*pow(0.15*min(W,H),2)))"
+                "format=gbrp,geq=r='r(X,Y)+$light':g='g(X,Y)+0.85*$light':b='b(X,Y)+0.6*$light'"
+            }
+            "pixel" -> block(amount, shortSide).takeIf { it >= 2 }?.let { "pixelize=w=$it:h=$it" }
+            "lens" -> "lenscorrection=k1=" + n(lensK(amount))
+            "grain" -> grain(amount).takeIf { it >= 1 }?.let { "noise=alls=$it:allf=t+u" }
+            "hue" -> "hue=h=" + n(degrees(amount))
+            else -> null
+        }
+    }
 
     fun add(s: EditState, type: String) = if (s.fx.size >= MAX || type !in TYPES) s else s.copy(fx = s.fx + Fx(type))
     fun remove(s: EditState, i: Int) = s.copy(fx = s.fx.filterIndexed { n, _ -> n != i })
@@ -35,6 +66,107 @@ object FxStack {
 
 /** Kernel piksel ARGB murni, tanpa Android, agar bisa diuji. */
 object PixelFx {
+    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float) {
+        if (type != "hue" && amount <= .001f) return
+        val side = minOf(w, h)
+        when (type) {
+            FxStack.BLUR -> blur(px, w, h, FxStack.sigma(amount, side))
+            FxStack.SHARPEN -> sharpen(px, w, h, FxStack.unsharp(amount))
+            "motion" -> motion(px, w, h, FxStack.motionRadius(amount, side))
+            "glow" -> glow(px, w, h, FxStack.glowSigma(side), amount)
+            "flare" -> flare(px, w, h, amount)
+            "pixel" -> pixelate(px, w, h, FxStack.block(amount, side))
+            "lens" -> lens(px, w, h, FxStack.lensK(amount))
+            "grain" -> grain(px, FxStack.grain(amount))
+            "hue" -> hue(px, FxStack.degrees(amount))
+        }
+    }
+
+    private fun rgb(p: Int, r: Int, g: Int, b: Int) =
+        (p and 0xFF000000.toInt()) or (r.coerceIn(0, 255) shl 16) or (g.coerceIn(0, 255) shl 8) or b.coerceIn(0, 255)
+
+    fun motion(px: IntArray, w: Int, h: Int, r: Int) {
+        if (r < 1) return
+        val tmp = IntArray(px.size)
+        box(px, tmp, h, w, w, 1, r)
+        box(tmp, px, w, h, 1, w, 1)
+    }
+
+    fun glow(px: IntArray, w: Int, h: Int, sigma: Float, opacity: Float) {
+        val soft = px.copyOf().also { blur(it, w, h, sigma) }
+        for (i in px.indices) {
+            val a = px[i]; val b = soft[i]
+            fun c(shift: Int): Int {
+                val x = a shr shift and 255
+                val screen = 255 - (255 - x) * (255 - (b shr shift and 255)) / 255
+                return x + ((screen - x) * opacity).roundToInt()
+            }
+            px[i] = rgb(a, c(16), c(8), c(0))
+        }
+    }
+
+    fun flare(px: IntArray, w: Int, h: Int, amount: Float) {
+        val cx = w * .3f; val cy = h * .3f
+        val spread = 2f * (.15f * minOf(w, h)) * (.15f * minOf(w, h))
+        for (y in 0 until h) for (x in 0 until w) {
+            val light = amount * 255f * kotlin.math.exp(-((x - cx) * (x - cx) + (y - cy) * (y - cy)) / spread)
+            val i = y * w + x; val p = px[i]
+            px[i] = rgb(p, (p shr 16 and 255) + light.toInt(), (p shr 8 and 255) + (light * .85f).toInt(), (p and 255) + (light * .6f).toInt())
+        }
+    }
+
+    fun pixelate(px: IntArray, w: Int, h: Int, size: Int) {
+        if (size < 2) return
+        for (top in 0 until h step size) for (left in 0 until w step size) {
+            val bottom = minOf(top + size, h); val right = minOf(left + size, w)
+            var r = 0; var g = 0; var b = 0
+            for (y in top until bottom) for (x in left until right) {
+                val p = px[y * w + x]
+                r += p shr 16 and 255; g += p shr 8 and 255; b += p and 255
+            }
+            val count = (bottom - top) * (right - left)
+            for (y in top until bottom) for (x in left until right) px[y * w + x] = rgb(px[y * w + x], r / count, g / count, b / count)
+        }
+    }
+
+    /** Model radial yang sama dengan `lenscorrection` FFmpeg (k2 = 0). */
+    fun lens(px: IntArray, w: Int, h: Int, k1: Float) {
+        val src = px.copyOf()
+        val cx = w / 2f; val cy = h / 2f
+        val norm = 4f / (w.toFloat() * w + h.toFloat() * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - cx; val dy = y - cy
+            val m = 1f + k1 * (dx * dx + dy * dy) * norm
+            val sx = (cx + dx * m).roundToInt(); val sy = (cy + dy * m).roundToInt()
+            px[y * w + x] = if (sx in 0 until w && sy in 0 until h) src[sy * w + sx] else 0xFF000000.toInt()
+        }
+    }
+
+    fun grain(px: IntArray, strength: Int) {
+        if (strength < 1) return
+        val random = java.util.Random(1)
+        for (i in px.indices) {
+            val d = random.nextInt(strength + 1) - strength / 2
+            val p = px[i]
+            px[i] = rgb(p, (p shr 16 and 255) + d, (p shr 8 and 255) + d, (p and 255) + d)
+        }
+    }
+
+    fun hue(px: IntArray, degrees: Float) {
+        val a = Math.toRadians(degrees.toDouble())
+        val cos = kotlin.math.cos(a).toFloat(); val sin = kotlin.math.sin(a).toFloat()
+        for (i in px.indices) {
+            val p = px[i]
+            val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255
+            val y = .299f * r + .587f * g + .114f * b
+            val u = .564f * (b - y); val v = .713f * (r - y)
+            val nu = cos * u - sin * v; val nv = sin * u + cos * v
+            val nr = y + 1.403f * nv; val nb = y + 1.773f * nu
+            val ng = (y - .299f * nr - .114f * nb) / .587f
+            px[i] = rgb(p, nr.roundToInt(), ng.roundToInt(), nb.roundToInt())
+        }
+    }
+
     /** Tiga box blur berurutan mendekati Gaussian. */
     fun blur(px: IntArray, w: Int, h: Int, sigma: Float) {
         val r = ((sqrt(1f + 4f * sigma * sigma) - 1f) / 2f).roundToInt()
