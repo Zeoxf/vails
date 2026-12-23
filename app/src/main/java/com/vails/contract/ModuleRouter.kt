@@ -98,6 +98,16 @@ class ModuleRouter(
         )
     }
 
+    /** Buka Editor langsung pada [tier]; [uri] opsional. */
+    fun openEditor(tier: String?, uri: Uri? = null): ModuleResult = route(
+        ModuleId.EDITOR,
+        ModulePayload(
+            ModuleActions.EDIT,
+            listOfNotNull(uri),
+            tier?.let { mapOf(EditorCapabilities.PARAM_TIER to it) } ?: emptyMap(),
+        ),
+    )
+
     /** Serahkan aset ke Converter/Editor/Art atau chooser Bagikan. */
     fun handoffToFeature(id: String, target: HandoffTarget): ModuleResult {
         val (asset, fail) = assetOrFailure(id)

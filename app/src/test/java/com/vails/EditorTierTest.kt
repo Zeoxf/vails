@@ -16,19 +16,36 @@ class EditorTierTest {
             val picked = all.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
             // Tiap tier datang dari sumber terpisah, seperti modul/paket berbeda.
             val profile = EditorCapabilities.resolve(*picked.map { listOf(" ${it.name.lowercase()} ") }.toTypedArray())
-            val expected = picked.toSet() + EditorTier.SIMPLE
+            val expected = EditorTier.values().toSet() // ketiganya bawaan
             assertEquals("mask $mask", expected, profile.tiers)
             assertEquals("mask $mask", expected.flatMap { it.features }.toSet(), profile.features)
         }
     }
 
-    @Test fun duplicatesAndUnknownNamesFallBackToSimple() {
-        val p = EditorCapabilities.resolve(listOf("PRO", ""), listOf("studio", "STUDIO"))
-        assertEquals(setOf(EditorTier.SIMPLE, EditorTier.STUDIO), p.tiers)
-        assertFalse(p.has(EditorFeature.KEYFRAME))
-        assertEquals(EditorTier.SIMPLE, EditorCapabilities.fallback(EditorTier.TIMELINE, p.tiers))
-        assertEquals(EditorTier.STUDIO, EditorCapabilities.fallback(EditorTier.STUDIO, p.tiers))
-        assertEquals(EditorTier.SIMPLE, EditorCapabilities.fallback(null, p.tiers))
+    @Test fun basicTimelineAndStudioOpen() {
+        val open = EditorCapabilities.resolve().tiers
+        mapOf("BASIC" to EditorTier.SIMPLE, "timeline" to EditorTier.TIMELINE, " Studio " to EditorTier.STUDIO).forEach { (name, tier) ->
+            assertEquals(tier, EditorCapabilities.requested(name, EditorTier.SIMPLE, open))
+        }
+        assertEquals(EditorTier.SIMPLE, EditorCapabilities.requested("PRO", EditorTier.STUDIO, open))
+        assertEquals(EditorTier.STUDIO, EditorCapabilities.requested(null, EditorTier.STUDIO, open))
+    }
+
+    @Test fun switchingTierKeepsStateAndHistory() {
+        val engine = EditorEngine()
+        engine.apply(EditState(filter = "mono"))
+        engine.apply(EditState(filter = "sepia"))
+        engine.undo()
+        val before = engine.state
+        val open = EditorCapabilities.resolve().tiers
+        var tier = EditorTier.SIMPLE
+        for (name in listOf("TIMELINE", "STUDIO", "BASIC")) {
+            tier = EditorCapabilities.requested(name, tier, open)
+            val project = EditorProject("content://a", tier, engine.state)
+            assertEquals(project, EditorProject.decode(project.encode()))
+            assertEquals(before, engine.state)
+            assertTrue(engine.canUndo && engine.canRedo)
+        }
     }
 
     @Test fun eachFeatureBelongsToExactlyOneTier() {

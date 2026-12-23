@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.25 (versionCode 74)
+- Editor: Simple, Timeline, dan Studio aktif bawaan.
+- Buka tier langsung lewat `ModuleRouter.openEditor` atau `vails://editor?tier=basic|timeline|studio`.
+
 ### 1.4.24 (versionCode 73)
 - Converter: Pilih Media di urutan pertama, lalu status, mode, preset 2 kolom, dan "Opsi & alat"; satu halaman gulir.
 - Viewer: Grid 2-6 (default Grid 3), header Vails ikut tergulir, tombol hapus pencarian, tanda centang saat memilih.

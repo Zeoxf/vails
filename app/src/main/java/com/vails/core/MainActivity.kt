@@ -164,6 +164,15 @@ class MainActivity : Activity() {
     }
 
     private fun openRequested(i: Intent?) {
+        // Deep link vails://editor?tier=studio; sengaja tidak menerima media dari luar.
+        val link = i?.data?.takeIf { it.scheme == "vails" && it.host == "editor" }
+        if (link != null) {
+            i.data = null
+            val tier = runCatching { link.getQueryParameter("tier") }.getOrNull()
+            com.vails.contract.EditorInbox.tier = tier?.takeIf { it.isNotBlank() } ?: "BASIC"
+            showModule(ModuleId.EDITOR)
+            return
+        }
         if (i?.getStringExtra(com.vails.contract.EditorInbox.EXTRA_SHOW) != ModuleId.EDITOR.id) return
         i.removeExtra(com.vails.contract.EditorInbox.EXTRA_SHOW)
         showModule(ModuleId.EDITOR)

@@ -9,7 +9,7 @@ import java.nio.file.Files
 
 class EditorTest {
     @Test fun combinesTiersWithSimpleFallback() {
-        assertEquals(setOf(EditorTier.SIMPLE), EditorCapabilities.effectiveTiers(listOf("???")))
+        assertEquals(EditorTier.values().toSet(), EditorCapabilities.effectiveTiers(listOf("???"))) // tier bawaan
         val all = EditorCapabilities.effectiveTiers(listOf("studio"), listOf("TIMELINE"))
         assertEquals(EditorTier.values().toSet(), all)
         assertEquals(EditorFeature.values().toSet(), EditorCapabilities.effectiveCapabilities(all))

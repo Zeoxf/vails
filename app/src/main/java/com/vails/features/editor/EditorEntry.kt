@@ -22,6 +22,7 @@ class EditorEntry : ModuleEntry, com.vails.contract.StageProvider {
         try {
             EditorInbox.uri = payload.inputUris.firstOrNull()?.toString()
             EditorInbox.tiers = payload.params[com.vails.contract.EditorCapabilities.PARAM_TIERS]
+            EditorInbox.tier = payload.params[com.vails.contract.EditorCapabilities.PARAM_TIER]
             val i = android.content.Intent()
                 .setClassName(context.packageName, "com.vails.core.MainActivity")
                 .putExtra(EditorInbox.EXTRA_SHOW, moduleId.id)

@@ -20,11 +20,33 @@ data class EditorProfile(val tiers: Set<EditorTier>, val features: Set<EditorFea
 object EditorCapabilities {
     /** Param [ModulePayload]: daftar tier dipisah koma, mis. "TIMELINE,STUDIO". */
     const val PARAM_TIERS = "editorTiers"
+    /** Tier yang langsung dibuka: BASIC (alias SIMPLE), TIMELINE, atau STUDIO. */
+    const val PARAM_TIER = "editorTier"
 
-    /** Gabungan aditif semua sumber (modul/pack aktif); SIMPLE selalu ada, nama asing diabaikan. */
+    const val BASIC_ENABLED = true
+    const val TIMELINE_ENABLED = true
+    const val STUDIO_ENABLED = true
+
+    private val builtIn: List<EditorTier> = listOfNotNull(
+        EditorTier.SIMPLE.takeIf { BASIC_ENABLED },
+        EditorTier.TIMELINE.takeIf { TIMELINE_ENABLED },
+        EditorTier.STUDIO.takeIf { STUDIO_ENABLED },
+    )
+
+    /** null = nama tidak dikenal atau kosong. */
+    fun parseTier(name: String?): EditorTier? = name?.trim().let { n ->
+        if (n.equals("BASIC", true)) EditorTier.SIMPLE
+        else EditorTier.values().firstOrNull { it.name.equals(n, true) }
+    }
+
+    /** Tanpa permintaan: tier sekarang dipertahankan. Permintaan tidak valid atau terkunci: SIMPLE. */
+    fun requested(name: String?, current: EditorTier, open: Set<EditorTier>): EditorTier =
+        if (name.isNullOrBlank()) current else fallback(parseTier(name), open)
+
+    /** Tier bawaan ditambah semua sumber (modul/pack aktif); SIMPLE selalu ada, nama asing diabaikan. */
     fun effectiveTiers(vararg sources: Collection<String>): Set<EditorTier> =
         sources.flatMap { it }.mapNotNull { n -> EditorTier.values().firstOrNull { it.name.equals(n.trim(), true) } }
-            .plus(EditorTier.SIMPLE).toSortedSet()
+            .plus(builtIn).plus(EditorTier.SIMPLE).toSortedSet()
 
     fun effectiveCapabilities(tiers: Set<EditorTier>): Set<EditorFeature> =
         (tiers + EditorTier.SIMPLE).flatMap { it.features }.toSet()
@@ -73,4 +95,6 @@ object EditorInbox {
     @Volatile var uri: String? = null
     /** Nilai [EditorCapabilities.PARAM_TIERS] dari pemanggil; diambil sekali oleh stage. */
     @Volatile var tiers: String? = null
+    /** Nilai [EditorCapabilities.PARAM_TIER]; diambil sekali oleh stage. */
+    @Volatile var tier: String? = null
 }

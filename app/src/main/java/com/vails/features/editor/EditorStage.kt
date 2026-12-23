@@ -297,6 +297,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     override fun start() {
         EditorInbox.tiers?.let { EditorInbox.tiers = null; requested = requested + it.split(",") }
         refreshCapabilities()
+        EditorInbox.tier?.let { EditorInbox.tier = null; tier = EditorCapabilities.requested(it, tier, caps.tiers) }
         val incoming = EditorInbox.uri
         EditorInbox.uri = null
         if (incoming == null) rebuild() else { rebuild(); open(Uri.parse(incoming)) }
