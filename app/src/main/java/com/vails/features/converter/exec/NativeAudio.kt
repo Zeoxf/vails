@@ -26,18 +26,31 @@ internal class PcmSource(
         private set
 
     init {
-        extractor.setDataSource(ctx.context, ctx.inputs.first().uri, null)
-        val track = (0 until extractor.trackCount).firstOrNull {
-            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: throw EngineFailure("Tidak ada trek audio")
-        extractor.selectTrack(track)
-        val fmt = extractor.getTrackFormat(track)
-        sampleRate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        if (inUs > 0) extractor.seekTo(inUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-        decoder = try {
-            MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!).also { it.configure(fmt, null, null, 0); it.start() }
-        } catch (e: Exception) { throw EngineFailure("Codec audio tidak didukung perangkat ini: ${e.message}") }
+        // Gagal di sini berarti use {} tidak pernah dimasuki: lepas sendiri.
+        try {
+            extractor.setDataSource(ctx.context, ctx.inputs.first().uri, null)
+            val track = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: throw EngineFailure("Tidak ada trek audio")
+            extractor.selectTrack(track)
+            val fmt = extractor.getTrackFormat(track)
+            sampleRate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            if (inUs > 0) extractor.seekTo(inUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            decoder = try {
+                // Disimpan sebelum configure agar ikut dilepas bila configure/start gagal.
+                MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+                    .also { decoder = it; it.configure(fmt, null, null, 0); it.start() }
+            } catch (e: Exception) { throw EngineFailure("Codec audio tidak didukung perangkat ini: ${e.message}") }
+        } catch (t: Throwable) {
+            release()
+            throw t
+        }
+    }
+
+    private fun release() {
+        if (::decoder.isInitialized) runCatching { decoder.release() }
+        runCatching { extractor.release() }
     }
 
     /** Potongan PCM berikutnya, atau null bila selesai. */
@@ -79,7 +92,7 @@ internal class PcmSource(
 
     override fun close() {
         try { decoder.stop() } catch (e: Exception) { }
-        decoder.release(); extractor.release()
+        release()
     }
 }
 
@@ -172,9 +185,10 @@ internal object NativeAudio {
                 drain(true)
             } finally {
                 try { encoder?.stop() } catch (e: Exception) { }
-                encoder?.release()
+                runCatching { encoder?.release() }
                 try { muxer?.stop() } catch (e: Exception) { }
-                muxer?.release(); out?.close()
+                runCatching { muxer?.release() }
+                out?.close()
             }
         }
     }

@@ -18,4 +18,10 @@ class StudioStateTest {
         assertEquals(InspectorSize.COLLAPSED, InspectorSize.EXPANDED.cycle())
         assertEquals(5, StudioState().sections(EditorCapabilities.resolve()).size)
     }
+
+    @Test fun dragSnapsToNearestSize() {
+        assertEquals(InspectorSize.COLLAPSED, InspectorSize.nearest(-.2f))
+        assertEquals(InspectorSize.INTERMEDIATE, InspectorSize.nearest(.3f))
+        assertEquals(InspectorSize.EXPANDED, InspectorSize.nearest(.9f))
+    }
 }

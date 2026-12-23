@@ -49,12 +49,19 @@ class PreviewBar(context: Context, onToggle: () -> Unit, scrub: (Long) -> Unit, 
         addView(seek, LayoutParams(0, -1, 1f))
     }
 
+    /** Studio memakai ikon vektor; Simple dan Timeline tampil seperti semula. */
+    var vector = false
+
     fun show(timeMs: Long, lengthMs: Long, playing: Boolean) {
         val timed = lengthMs > 0
         toggle.isEnabled = timed
         seek.isEnabled = timed
         alpha = if (timed) 1f else .45f
-        toggle.text = if (playing) "❚❚" else "▶"
+        toggle.text = if (vector) "" else if (playing) "❚❚" else "▶"
+        val icon = if (!vector) 0 else if (playing) com.vails.core.R.drawable.ic_pause else com.vails.core.R.drawable.ic_play
+        toggle.setPadding(if (vector) dp(10) else 0, 0, 0, 0)
+        toggle.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0)
+        toggle.compoundDrawableTintList = toggle.textColors
         toggle.contentDescription = if (playing) "Jeda" else "Putar"
         seek.max = lengthMs.toInt()
         seek.progress = timeMs.coerceIn(0, lengthMs).toInt()

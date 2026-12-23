@@ -25,6 +25,11 @@ class StudioInspector(
     private val nav = LinearLayout(context)
     private var state = StudioState()
     private var startY = 0f
+    private var startHeight = 0
+    private var dragging = false
+    private var body = 0
+    private var scrollLimit = 0
+    private var landscape = false
 
     private fun icon(res: Int, name: String, action: () -> Unit) = IconChip(context).apply {
         setIconRes(res, name); tag = "vt:btn.ghost vt:text"; setOnClickListener { action() }
@@ -38,13 +43,36 @@ class StudioInspector(
         contentDescription = "Ubah tinggi panel"
         setOnClickListener { onState(state.copy(size = state.size.cycle())) }
         setOnTouchListener { v, e ->
-            if (e.action == MotionEvent.ACTION_DOWN) startY = e.rawY
-            if (e.action == MotionEvent.ACTION_UP) {
-                val dy = e.rawY - startY
-                if (kotlin.math.abs(dy) < dp(16)) v.performClick() else onState(state.copy(size = state.size.step(dy < 0)))
+            val dy = e.rawY - startY
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startY = e.rawY
+                    startHeight = if (content.visibility == View.VISIBLE) scroll.height else 0
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> if (!landscape && (dragging || kotlin.math.abs(dy) >= dp(8))) {
+                    dragging = true
+                    content.visibility = View.VISIBLE
+                    setScrollHeight((startHeight - dy.toInt()).coerceIn(0, scrollLimit))
+                }
+                MotionEvent.ACTION_UP -> {
+                    val moved = dragging
+                    dragging = false
+                    when {
+                        moved && body > 0 -> onState(state.copy(size = InspectorSize.nearest((startHeight - dy) / body)))
+                        kotlin.math.abs(dy) < dp(16) -> v.performClick()
+                        else -> onState(state.copy(size = state.size.step(dy < 0)))
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> { dragging = false; onState(state) }
             }
             true
         }
+    }
+
+    private fun setScrollHeight(value: Int) {
+        val p = scroll.layoutParams
+        if (p.height != value) { p.height = value; scroll.layoutParams = p }
     }
 
     init {
@@ -54,7 +82,7 @@ class StudioInspector(
         val head = LinearLayout(context)
         head.addView(icon(R.drawable.ic_folder_open, "Buka Media", onOpen), LayoutParams(dp(48), dp(48)))
         head.addView(handle, LayoutParams(0, dp(48), 1f))
-        head.addView(icon(R.drawable.ic_cancel, "Reset edit", onReset), LayoutParams(dp(48), dp(48)))
+        head.addView(icon(R.drawable.ic_reset, "Reset edit", onReset), LayoutParams(dp(48), dp(48)))
         addView(head, LayoutParams(-1, -2))
         addView(scroll, LayoutParams(-1, 0))
         addView(nav, LayoutParams(-1, dp(56)))
@@ -76,10 +104,10 @@ class StudioInspector(
                 setPadding(0, dp(6), 0, dp(4))
                 setCompoundDrawablesWithIntrinsicBounds(0, when (s) {
                     StudioSection.COLOR -> R.drawable.ic_palette
-                    StudioSection.PRESETS -> R.drawable.ic_bookmark
+                    StudioSection.PRESETS -> R.drawable.ic_sparkles
                     StudioSection.LAYERS -> R.drawable.ic_layers
                     StudioSection.AUDIO -> R.drawable.ic_audio
-                    StudioSection.EXPORT -> R.drawable.ic_send
+                    StudioSection.EXPORT -> R.drawable.ic_export
                 }, 0, 0)
                 setOnClickListener {
                     onState(state.copy(section = s, size = if (state.size == InspectorSize.COLLAPSED) InspectorSize.INTERMEDIATE else state.size))
@@ -102,10 +130,13 @@ class StudioInspector(
 
     /** [body] ukuran area kerja; kanvas selalu disisakan minimal 160dp pada portrait. */
     fun fit(body: Int, landscape: Boolean) {
+        this.body = body
+        this.landscape = landscape
         val fixed = dp(48 + 56 + 6)
-        val height = if (landscape) (if (state.size == InspectorSize.COLLAPSED) 0 else body - fixed)
-            else minOf((body * state.size.fraction).toInt(), body - fixed - dp(36 + 160))
-        val p = scroll.layoutParams
-        if (p.height != height.coerceAtLeast(0)) { p.height = height.coerceAtLeast(0); scroll.layoutParams = p }
+        scrollLimit = (if (landscape) body - fixed
+            else minOf((body * InspectorSize.EXPANDED.fraction).toInt(), body - fixed - dp(36 + 160))).coerceAtLeast(0)
+        if (dragging) return // tata letak kanvas berubah saat diseret; jangan lawan jari pengguna
+        // Landscape: tinggi tetap penuh walau collapsed agar navigasi tidak naik.
+        setScrollHeight(if (landscape) scrollLimit else minOf((body * state.size.fraction).toInt(), scrollLimit))
     }
 }

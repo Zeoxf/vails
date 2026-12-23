@@ -15,6 +15,11 @@ enum class InspectorSize(val fraction: Float) {
     COLLAPSED(0f), INTERMEDIATE(.28f), EXPANDED(.48f);
     fun step(up: Boolean) = values()[(ordinal + if (up) 1 else -1).coerceIn(0, 2)]
     fun cycle() = values()[(ordinal + 1) % 3]
+
+    companion object {
+        /** Ukuran terdekat dengan porsi tinggi hasil seretan. */
+        fun nearest(fraction: Float) = values().minByOrNull { kotlin.math.abs(it.fraction - fraction) }!!
+    }
 }
 
 /** State tampilan Studio; bukan state edit (itu tetap milik EditorEngine). */

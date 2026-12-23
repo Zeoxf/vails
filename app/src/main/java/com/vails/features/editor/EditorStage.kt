@@ -154,6 +154,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             EditorTier.TIMELINE -> TimelinePanel.build(ui, this, caps)
             EditorTier.STUDIO -> { inspector.show(studio, caps); StudioPanel.build(ui, this, studio.section) }
         }
+        previewBar.vector = inStudio
         topBar.select(tier, caps.tiers)
         val engine = session.engine
         dock.update(tier, caps.tiers, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
@@ -206,7 +207,11 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             null
         }
         image.setImageBitmap(still)
-        image.setBackgroundColor(if (session.isTimed) android.graphics.Color.BLACK else 0)
+        image.setBackgroundColor(
+            if (!session.isTimed) 0
+            else if (tier == EditorTier.STUDIO) com.vails.core.theme.ThemeManager.current.colors.background
+            else android.graphics.Color.BLACK,
+        )
         image.visibility = if (session.isTimed && (playing || still == null)) View.GONE else View.VISIBLE
         handles.show(still?.width ?: 0, still?.height ?: 0)
         handles.visibility = image.visibility
@@ -350,6 +355,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     override fun applyTheme() {
         root?.let { ModuleRouter.defaultViewStyler?.style(it) }
         inspector.tint()
+        syncBar()
         val engine = session.engine
         topBar.mode(tier == EditorTier.STUDIO, engine.canUndo, engine.canRedo)
     }

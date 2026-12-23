@@ -20,6 +20,8 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 - Module Health Center di drawer kanan: status, laporan, coba lagi, tetap nonaktif, hapus riwayat.
 - Menonaktifkan Downloader menjeda semua unduhan; galat render/sambung panel dan callback Editor tidak menjatuhkan aplikasi.
 - Jurnal crash dibatasi per modul.
+- Studio: ikon Presets/Export/Reset/Play vektor, gagang mengikuti jari, grid preset 2–3 kolom, navigasi landscape tetap di bawah, warna pill dan latar preview ikut tema, kartu Export tidak menawarkan render video untuk audio.
+- Konversi audio: codec dan extractor dilepas juga saat pembukaan atau pembersihan gagal.
 - Belum dikompilasi dan belum diuji (unit test maupun perangkat).
 
 ### 1.4.26 (versionCode 75)

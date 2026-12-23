@@ -29,13 +29,14 @@ object StudioPanel {
         fun percent(v: Float) = "${(v * 100).toInt()}%"
         fun slider(label: String, min: Float, max: Float, value: Float, apply: (Float) -> EditState) =
             ui.compactSlider(label, min, max, value, ::percent, { host.preview(apply(it)) }) { host.edit(apply(it)) }
-        ui.text("Basic adjustments")
+        ui.text("Basic adjustments", muted = false)
         slider("Exposure", -.5f, .5f, s.exposure) { s.copy(exposure = it) }
         slider("Contrast", .5f, 1.5f, s.contrast) { s.copy(contrast = it) }
-        ui.text("Color adjustments")
+        ui.text("Color adjustments", muted = false)
         slider("Saturation", 0f, 2f, s.saturation) { s.copy(saturation = it) }
         ui.chips(listOf("none" to "Netral", "warm" to "Warm", "cool" to "Cool")
             .map { (id, label) -> Chip(label, s.grade == id) { host.edit(s.copy(grade = id)) } })
+        ui.text("LUT", muted = false)
         ui.text(if (s.lut.isEmpty()) "LUT: tidak aktif" else "LUT aktif: ${Uri.parse(s.lut).lastPathSegment?.substringAfterLast('/')}")
         ui.chips(listOf(Chip("Impor LUT .cube") { host.pick(Pick.LUT) }) +
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("Lepas LUT") { host.edit(s.copy(lut = "")) }))
@@ -50,7 +51,10 @@ object StudioPanel {
             val k = 160f / maxOf(b.width, b.height)
             Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
         } }
-        presets.chunked(3).forEach { part ->
+        val screen = ui.context.resources.configuration
+        val panelDp = if (screen.screenWidthDp > screen.screenHeightDp) screen.screenWidthDp * 4 / 9 else screen.screenWidthDp
+        val columns = if (panelDp >= 360) 3 else 2
+        presets.chunked(columns).forEach { part ->
             val row = LinearLayout(ui.context)
             part.forEach { p ->
                 val next = s.copy(exposure = p.exposure, contrast = p.contrast, saturation = p.saturation,
@@ -81,7 +85,7 @@ object StudioPanel {
                 })
                 row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)) })
             }
-            repeat(3 - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
+            repeat(columns - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
             ui.add(row)
         }
     }
@@ -118,10 +122,12 @@ object StudioPanel {
         val session = host.session
         if (!session.isTimed) { ui.text("Buka video atau audio untuk analisis dan mastering."); return }
         val meter = session.meter
-        ui.text(meter?.let { "Peak %.1f dB · RMS %.1f dB".format(it.peakDb, it.rmsDb) } ?: "Level belum dianalisis", muted = false)
+        ui.text("Audio analyzer", muted = false)
+        ui.text(meter?.let { "Peak %.1f dB · RMS %.1f dB".format(it.peakDb, it.rmsDb) } ?: "Level belum dianalisis")
         meter?.let { ui.view(MeterView(ui.context, it), 110) }
+        ui.chips(Chip("Analisis level") { session.analyze { host.rebuild() } })
+        ui.text("Master WAV dan fade", muted = false)
         ui.chips(
-            Chip("Analisis level") { session.analyze { host.rebuild() } },
             Chip("Master WAV") { session.master(0) },
             Chip("Master + fade 2 dtk") { session.master(2000) },
         )
@@ -133,12 +139,20 @@ object StudioPanel {
         ui.text("Profil")
         ui.chips((ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(ui.context)))
             .map { q -> Chip(q.label, p == q) { session.profile = q; host.rebuild() } })
-        val video = session.isTimed
+        val video = session.hasVideo
+        val audioOnly = session.isTimed && !video
+        fun group(title: String, value: String) { ui.text(title, muted = false); ui.text(value) }
         val side = if (video) p.videoHeight else p.maxSide
-        ui.text("Resolusi: " + if (side == 0) "asli" else if (video) "tinggi maks. $side px" else "sisi maks. $side px", muted = false)
-        ui.text(if (video) "Frame rate: ditentukan renderer · Bitrate: ${p.videoBitrate}" else "Kualitas: ${p.quality}", muted = false)
-        ui.text("Format: " + if (video) "MP4 (render) / sesuai jalur ekspor" else p.ext.uppercase(), muted = false)
+        if (!audioOnly) {
+            group("Resolusi", if (side == 0) "Asli" else if (video) "Tinggi maks. $side px" else "Sisi maks. $side px")
+        }
+        if (video) {
+            group("Frame rate", "Ditentukan renderer")
+            group("Bitrate", p.videoBitrate)
+        } else if (!audioOnly) group("Kualitas", p.quality.toString())
+        group("Format", if (video) "MP4 (render) / sesuai jalur ekspor" else if (audioOnly) "Sesuai jalur ekspor audio" else p.ext.uppercase())
+        ui.text("Render", muted = false)
         if (video) ui.chips(Chip("Render video") { session.renderVideo() })
-        else ui.text("Ketuk Ekspor di bar atas untuk menyimpan foto.")
+        else ui.text("Ketuk Ekspor di bar atas untuk menyimpan.")
     }
 }

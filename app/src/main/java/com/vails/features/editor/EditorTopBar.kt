@@ -45,6 +45,7 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
     private val redo = iconButton(com.vails.core.R.drawable.ic_redo, "Redo", onRedo)
     private lateinit var menuText: TextView
     private lateinit var title: TextView
+    private lateinit var pill: LinearLayout
 
     /** Studio: ikon vektor, Undo/Redo, dan warna tema aktif. Tier lain tampil seperti semula. */
     fun mode(studio: Boolean, canUndo: Boolean, canRedo: Boolean) {
@@ -56,6 +57,7 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
         val c = com.vails.core.theme.ThemeManager.current.colors
         val ink = if (studio) c.onBackground else Color.WHITE
         (segments.values + menuIcon + undo + redo).forEach { it.setTextColor(ink) }
+        pill.background = round(if (studio) c.background else Color.argb(35, 255, 255, 255), 20)
         background = round(if (studio) c.surface else Color.argb(225, 18, 22, 34), 18)
             .apply { setStroke(dp(1), if (studio) c.outline else Color.argb(45, 255, 255, 255)) }
         segments.values.filter { it.isSelected }.forEach { it.background = round(if (studio) c.surfaceHigh else Color.argb(80, 255, 255, 255), 18) }
@@ -73,7 +75,7 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
         addView(undo, LayoutParams(dp(40), -1))
         addView(redo, LayoutParams(dp(40), -1))
         addView(label("Editor", 15f).also { title = it }, LayoutParams(-2, -1).apply { marginEnd = dp(8) })
-        val pill = LinearLayout(context).apply {
+        pill = LinearLayout(context).apply {
             background = round(Color.argb(35, 255, 255, 255), 20)
             setPadding(dp(2), dp(2), dp(2), dp(2))
         }
