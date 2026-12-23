@@ -128,12 +128,17 @@ object ConverterRules {
     }.mapValues { Redactor.text(it.value) }
 
     /** Kunci dedup: isi sumber + preset + opsi (urut stabil), jadi hasil identik → kunci identik. */
-    fun dedupKey(sourceSha256: String, preset: ConversionPreset, clipInMs: Long? = null, clipOutMs: Long? = null): String {
+    fun dedupKey(
+        sourceSha256: String, preset: ConversionPreset, clipInMs: Long? = null, clipOutMs: Long? = null,
+        stripMetadata: Boolean = true,
+    ): String {
         val canonical = buildString {
             append(sourceSha256.lowercase(Locale.ROOT)).append('|')
             append(preset.id).append('|').append(preset.targetExt).append('|')
             preset.params.toSortedMap().forEach { (k, v) -> append(k).append('=').append(v).append(';') }
             append(clipInMs ?: -1).append('|').append(clipOutMs ?: -1)
+            // Hanya ditambahkan bila metadata disimpan, agar kunci lama tetap sama.
+            if (!stripMetadata) append("|meta")
         }
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray())
             .joinToString("") { "%02x".format(it) }

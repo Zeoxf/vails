@@ -14,6 +14,11 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.36 (versionCode 85)
+- Converter: Pengaturan Lanjutan (resolusi, FPS, bitrate video/audio, kualitas, normalisasi, ukuran, nama, metadata); hanya yang dipakai engine yang tampil.
+- Converter: kartu antrean dengan gambar kecil, format, status, progres, galat, Ulangi, dan Hapus.
+- Pilihan metadata masuk kunci duplikat. Belum dikompilasi dan belum diuji.
+
 ### 1.4.35 (versionCode 84)
 - Token UI bersama (`Tokens`, `UiState`); header modul dengan menu diagnostik, status FFmpeg, dan penyimpanan di Downloader, Viewer, Converter.
 - Diagnostik Converter pindah ke menu header. Warna tetap di Downloader dan Viewer diganti warna tema.

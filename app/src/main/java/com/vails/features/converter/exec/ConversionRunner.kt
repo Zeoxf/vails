@@ -78,7 +78,7 @@ class ConversionRunner(
 
         // Kunci dedup dari isi sumber + preset (+ klip); untuk bundel, gabungan hash terurut.
         val sourceHash = inputs.map { it.sha256 ?: "" }.sorted().joinToString("+")
-        val dedupKey = ConverterRules.dedupKey(sourceHash, req.preset, req.clipInMs, req.clipOutMs)
+        val dedupKey = ConverterRules.dedupKey(sourceHash, req.preset, req.clipInMs, req.clipOutMs, req.stripMetadata)
         var asCopy = false
         val host = ConverterHostRegistry.host
         host?.findAssetByDedup(dedupKey)?.let { existing ->

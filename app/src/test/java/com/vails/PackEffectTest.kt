@@ -31,6 +31,6 @@ class PackEffectTest {
     }
 
     @Test fun queueRow() {
-        assertEquals("a.mov\nMOV → MP4 · done", QueueText.row("a.mov", "mp4", "done", ""))
+        assertEquals("MOV → MP4", QueueText.formats("a.mov", "mp4"))
     }
 }
