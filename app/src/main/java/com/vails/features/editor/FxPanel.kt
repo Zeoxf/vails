@@ -38,17 +38,22 @@ object FxPanel {
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
                 Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
-            val param = FxStack.param(fx.type)
-            FxParams.extras(fx.type).forEach { p ->
-                ui.adjust(p.label, p.min, p.max, fx.paramAt(p, now), p.default, { "${Math.round(it * 100)}${p.unit}" },
-                    { host.preview(set(fx.with(p, it, now))) }) { host.edit(set(fx.with(p, it, now))) }
+            val format = FxStack.param(fx.type).format
+            val primary = FxParams.primary(fx.type)
+            FxParams.all(fx.type).forEach { p ->
+                val main = p.id == primary.id
+                fun next(v: Float) = if (main) amount(p.clean(v)) else set(fx.with(p, v, now))
+                ui.adjust(p.label, p.min, p.max, if (main) fx.amountAt(now) else fx.paramAt(p, now), p.default,
+                    if (main) format else { v -> "${Math.round(v * 100)}${p.unit}" },
+                    { host.preview(next(it)) }) { host.edit(next(it)) }
+                if (session.isTimed && p.keyframable) {
+                    val count = fx.keysOf(p).size
+                    ui.chips(
+                        Chip("+ Key ${p.label}") { host.edit(set(fx.key(p, now))) },
+                        Chip("Hapus key ${p.label} ($count)") { host.edit(set(fx.unkey(p, now))) },
+                    )
+                }
             }
-            if (session.isTimed) ui.text(if (fx.keys.isEmpty()) "Keyframe tersedia" else "${fx.keys.size} keyframe")
-            ui.adjust(param.label, 0f, 1f, fx.amountAt(now), .5f, param.format, { host.preview(amount(it)) }) { host.edit(amount(it)) }
-            if (session.isTimed) ui.chips(
-                Chip("+ Key di playhead") { host.edit(set(fx.keyAll(now))) },
-                Chip("Hapus key (${fx.keys.size})") { host.edit(set(fx.clearKeys(now))) },
-            )
         }
         if (s.fx.any { it.on }) ui.chips(
             Chip("Sebelum (tanpa efek)") { host.preview(s.copy(fx = emptyList())) },

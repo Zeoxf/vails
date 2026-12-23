@@ -14,7 +14,10 @@ data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true,
         return p.clean(EditState(exposure = v.value, exposureKeys = v.keys).exposureAt(t))
     }
     fun blendAt(t: Long) = if (FxParams.BLEND in FxParams.extras(type)) paramAt(FxParams.BLEND, t) else 1f
-    val animated get() = keys.isNotEmpty() || params.values.any { it.keys.isNotEmpty() }
+    val animated get() = allKeys.isNotEmpty()
+    /** Keyframe yang benar-benar dirender: parameter tak dikenal tidak ikut. */
+    val allKeys get() = keys + FxParams.extras(type).flatMap { params[it.id]?.keys.orEmpty() }
+    fun keysOf(p: FxParam) = if (p.id == FxParams.primary(type).id) keys else params[p.id]?.keys.orEmpty()
 
     /** Ubah parameter tambahan; bila sudah ber-keyframe, nilai ditulis sebagai key di [t]. */
     fun with(p: FxParam, v: Float, t: Long): Fx {
@@ -23,16 +26,18 @@ data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true,
             else old.copy(keys = (old.keys.filter { it.timeMs != t } + Keyframe(t, p.clean(v))).sortedBy { it.timeMs })
         return copy(params = params + (p.id to next))
     }
-    /** Key di [t] untuk semua parameter yang mendukung keyframe. */
-    fun keyAll(t: Long): Fx {
-        fun add(list: List<Keyframe>, v: Float) = (list.filter { it.timeMs != t } + Keyframe(t, v)).sortedBy { it.timeMs }
-        return copy(keys = add(keys, amountAt(t)), params = params + FxParams.extras(type).filter { it.keyframable }.associate { p ->
-            val old = params[p.id] ?: ParamValue(p.default)
-            p.id to old.copy(keys = add(old.keys, paramAt(p, t)))
-        })
+    /** Tambah atau ganti keyframe satu parameter di [t] dengan nilainya saat itu. */
+    fun key(p: FxParam, t: Long): Fx {
+        if (!p.keyframable) return this
+        fun add(v: Float) = (keysOf(p).filter { it.timeMs != t } + Keyframe(t, v)).sortedBy { it.timeMs }
+        if (p.id == FxParams.primary(type).id) return copy(keys = add(amountAt(t)))
+        val old = params[p.id] ?: ParamValue(p.default)
+        return copy(params = params + (p.id to old.copy(keys = add(paramAt(p, t)))))
     }
-    fun clearKeys(t: Long) = copy(amount = amountAt(t), keys = emptyList(),
-        params = params.mapValues { (id, v) -> ParamValue(FxParams.extras(type).firstOrNull { it.id == id }?.let { paramAt(it, t) } ?: v.value) })
+    /** Hapus keyframe satu parameter; nilainya dibekukan pada posisi [t]. */
+    fun unkey(p: FxParam, t: Long) =
+        if (p.id == FxParams.primary(type).id) copy(amount = amountAt(t), keys = emptyList())
+        else copy(params = params + (p.id to ParamValue(paramAt(p, t))))
 }
 
 /** Operasi stack; urutan daftar = urutan render di preview dan ekspor. */

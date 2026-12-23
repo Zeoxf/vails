@@ -60,12 +60,15 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
                         a!!.getJSONArray(i).let { row ->
                             val type = row.getString(0)
                             val extra = row.optJSONObject(4)
-                            Fx(type, row.getDouble(1).toFloat(), row.getBoolean(2), keys(row.getJSONArray(3)),
-                                FxParams.extras(type).mapNotNull { p ->
-                                    extra?.optJSONObject(p.id)?.let { o ->
-                                        p.id to ParamValue(p.clean(o.optDouble("v").toFloat()), keys(o.optJSONArray("k")))
-                                    }
-                                }.toMap())
+                            // Id yang belum dikenal (mis. dari versi lebih baru) dipertahankan, tidak dirender.
+                            val known = FxParams.extras(type).associateBy { it.id }
+                            val params = extra?.keys()?.asSequence()?.mapNotNull { id ->
+                                val o = extra.optJSONObject(id) ?: return@mapNotNull null
+                                val raw = o.optDouble("v").toFloat()
+                                val v = known[id]?.clean(raw) ?: raw.takeIf { it.isFinite() } ?: return@mapNotNull null
+                                id to ParamValue(v, keys(o.optJSONArray("k")))
+                            }?.toMap().orEmpty()
+                            Fx(type, row.getDouble(1).toFloat(), row.getBoolean(2), keys(row.getJSONArray(3)), params)
                         }
                     }.filter { it.type in FxStack.TYPES }
                 },

@@ -82,7 +82,7 @@ class TimelineView(
         if (session.isTimed) bar(canvas, 3, from, to, theme.ok)
         if (st.track2.isNotEmpty()) bar(canvas, 3, st.track2OffsetMs, length, theme.warn)
         (st.exposureKeys + st.contrastKeys + st.saturationKeys).forEach { diamond(canvas, x(it.timeMs), lane * 1.5f, theme.onBackground) }
-        st.fx.flatMap { f -> f.keys + f.params.values.flatMap { it.keys } }.forEach { diamond(canvas, x(it.timeMs), lane * 1.8f, theme.warn) }
+        st.fx.flatMap { it.allKeys }.forEach { diamond(canvas, x(it.timeMs), lane * 1.8f, theme.warn) }
         paint.color = theme.bad
         canvas.drawRect(x(session.timeMs) - d, 0f, x(session.timeMs) + d, height.toFloat(), paint)
         canvas.drawCircle(x(session.timeMs), 5 * d, 5 * d, paint)
