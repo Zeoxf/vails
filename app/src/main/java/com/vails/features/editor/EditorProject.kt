@@ -18,7 +18,11 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
             .put("track2", s.track2).put("t2vol", s.track2Volume.toDouble()).put("t2off", s.track2OffsetMs)
             .put("keys", keysJson(s.exposureKeys)).put("ckeys", keysJson(s.contrastKeys)).put("skeys", keysJson(s.saturationKeys))
             .put("clips", JSONArray(s.clips.map { JSONArray().put(it.uri).put(it.durationMs).put(it.inMs).put(it.outMs) }))
-            .put("fx", JSONArray(s.fx.map { JSONArray().put(it.type).put(it.amount.toDouble()).put(it.on).put(keysJson(it.keys)) }))
+            .put("fx", JSONArray(s.fx.map { JSONArray().put(it.type).put(it.amount.toDouble()).put(it.on).put(keysJson(it.keys)).also { row ->
+                if (it.params.isNotEmpty()) row.put(JSONObject().also { o ->
+                    it.params.forEach { (id, p) -> o.put(id, JSONObject().put("v", p.value.toDouble()).put("k", keysJson(p.keys))) }
+                })
+            } }))
             .toString()
     }
 
@@ -53,7 +57,16 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
                 List(clips?.length() ?: 0) { i -> clips!!.getJSONArray(i).let { Clip(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3)) } },
                 j.optJSONArray("fx").let { a ->
                     List(a?.length() ?: 0) { i ->
-                        a!!.getJSONArray(i).let { Fx(it.getString(0), it.getDouble(1).toFloat(), it.getBoolean(2), keys(it.getJSONArray(3))) }
+                        a!!.getJSONArray(i).let { row ->
+                            val type = row.getString(0)
+                            val extra = row.optJSONObject(4)
+                            Fx(type, row.getDouble(1).toFloat(), row.getBoolean(2), keys(row.getJSONArray(3)),
+                                FxParams.extras(type).mapNotNull { p ->
+                                    extra?.optJSONObject(p.id)?.let { o ->
+                                        p.id to ParamValue(p.clean(o.optDouble("v").toFloat()), keys(o.optJSONArray("k")))
+                                    }
+                                }.toMap())
+                        }
                     }.filter { it.type in FxStack.TYPES }
                 },
             )

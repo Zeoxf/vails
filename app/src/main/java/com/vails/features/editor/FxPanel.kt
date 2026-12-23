@@ -10,12 +10,14 @@ object FxPanel {
         if (session.isTimed && !session.hasVideo) return
         val s = session.engine.state
         val now = session.timeMs
-        if (add) ui.chips(FxStack.TYPES.map { (type, label) -> Chip("+ $label") { host.edit(FxStack.add(s, type)) } })
-        val packed = EditorPresets.loadEffects(VailsFiles.packsDir(ui.context))
-        if (add && packed.isNotEmpty()) {
-            ui.text("Efek dari paket")
-            ui.chips(packed.map { p ->
-                Chip(p.label) {
+        val art = { ui.context.getDrawable(com.vails.core.R.drawable.ic_sparkles)?.mutate() }
+        val packed = if (add) EditorPresets.loadEffects(VailsFiles.packsDir(ui.context)) else emptyList()
+        if (add) {
+            ui.header("Tambah efek")
+            ui.tiles(FxStack.TYPES.map { (type, label) ->
+                Tile(label, s.fx.any { it.type == type }, art()) { host.edit(FxStack.add(s, type)) }
+            } + packed.map { p ->
+                Tile("${p.label} (paket)", art = art()) {
                     if (s.fx.size + p.stack.size > FxStack.MAX) host.say("stack penuh")
                     else host.edit(s.copy(fx = s.fx + p.stack.map { (type, amount) -> Fx(type, amount) }))
                 }
@@ -36,20 +38,16 @@ object FxPanel {
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
                 Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
-            ui.text(FxStack.range(fx.type) + when {
-                !session.isTimed -> ""
-                fx.keys.isEmpty() -> " · keyframe tersedia"
-                else -> " · ${fx.keys.size} keyframe"
-            })
-            ui.compactSlider("Kekuatan", 0f, 1f, fx.amountAt(now), { if (fx.type == "hue") "${FxStack.degrees(it).toInt()}°" else "${(it * 100).toInt()}%" }, { host.preview(amount(it)) }) {
-                host.edit(amount(it))
+            val param = FxStack.param(fx.type)
+            FxParams.extras(fx.type).forEach { p ->
+                ui.adjust(p.label, p.min, p.max, fx.paramAt(p, now), p.default, { "${Math.round(it * 100)}${p.unit}" },
+                    { host.preview(set(fx.with(p, it, now))) }) { host.edit(set(fx.with(p, it, now))) }
             }
+            if (session.isTimed) ui.text(if (fx.keys.isEmpty()) "Keyframe tersedia" else "${fx.keys.size} keyframe")
+            ui.adjust(param.label, 0f, 1f, fx.amountAt(now), .5f, param.format, { host.preview(amount(it)) }) { host.edit(amount(it)) }
             if (session.isTimed) ui.chips(
-                Chip("+ Key di playhead") {
-                    val keys = fx.keys.filter { it.timeMs != now } + Keyframe(now, fx.amountAt(now))
-                    host.edit(set(fx.copy(keys = keys.sortedBy { it.timeMs })))
-                },
-                Chip("Hapus key (${fx.keys.size})") { host.edit(set(fx.copy(amount = fx.amountAt(now), keys = emptyList()))) },
+                Chip("+ Key di playhead") { host.edit(set(fx.keyAll(now))) },
+                Chip("Hapus key (${fx.keys.size})") { host.edit(set(fx.clearKeys(now))) },
             )
         }
         if (s.fx.any { it.on }) ui.chips(

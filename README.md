@@ -14,6 +14,11 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.39 (versionCode 88)
+- Editor: bar atas bertema dengan Undo/Redo; Simple memakai grid kartu, kartu adjustment, dan thumbnail filter selebar panel.
+- Parameter efek dengan nama dan satuan per efek; landscape berdampingan di semua tier. docs/REDESIGN_1.5.md.
+- Belum dikompilasi dan belum diuji.
+
 ### 1.4.38 (versionCode 87)
 - Effect library: 12 kategori, kartu dengan sumber (bawaan/paket), favorit, Pratinjau dan Pasang.
 - Inspector: rentang dan nilai bawaan, status keyframe, Sebelum/Sesudah.

@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.media.ThumbnailUtils
 import android.view.Gravity
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -19,18 +18,18 @@ object Filters {
 }
 
 /**
- * Deretan thumbnail filter. Satu bitmap kecil dipakai bersama; tiap filter hanya ColorMatrix
- * (matriks yang sama dengan preview/ekspor). Instans dipertahankan sehingga posisi gulir tidak hilang.
+ * Baris thumbnail filter selebar panel (tanpa gulir). Satu bitmap kecil dipakai bersama; tiap filter hanya ColorMatrix
+ * (matriks yang sama dengan preview/ekspor). Instans dipertahankan agar thumbnail tidak dibuat ulang.
  */
-class FilterStrip(context: Context, onPick: (String) -> Unit) : HorizontalScrollView(context) {
+class FilterStrip(context: Context, onPick: (String) -> Unit) : LinearLayout(context) {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private val side = dp(56)
+    private val side = dp(64)
     private var source: Bitmap? = null
     private val sample: Bitmap by lazy {
         Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also {
             Canvas(it).drawPaint(Paint().apply {
                 shader = LinearGradient(0f, 0f, side.toFloat(), side.toFloat(),
-                    intArrayOf(0xFF4EE6D8.toInt(), 0xFF7C8CFF.toInt(), 0xFFF2A65A.toInt()), null, Shader.TileMode.CLAMP)
+                    com.vails.core.theme.ThemeManager.current.colors.let { c -> intArrayOf(c.primary, c.accent, c.warn) }, null, Shader.TileMode.CLAMP)
             })
         }
     }
@@ -38,8 +37,6 @@ class FilterStrip(context: Context, onPick: (String) -> Unit) : HorizontalScroll
     private val items: List<Pair<String, LinearLayout>>
 
     init {
-        isHorizontalScrollBarEnabled = false
-        val line = LinearLayout(context)
         items = Filters.ALL.map { (id, label) ->
             val image = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -51,8 +48,8 @@ class FilterStrip(context: Context, onPick: (String) -> Unit) : HorizontalScroll
                 gravity = Gravity.CENTER_HORIZONTAL
                 tag = "vt:chip"
                 contentDescription = "Filter $label"
-                setPadding(dp(5), dp(5), dp(5), dp(3))
-                addView(image, LinearLayout.LayoutParams(side, side))
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                addView(image, LayoutParams(-1, side))
                 addView(TextView(context).apply {
                     text = label
                     textSize = 11f
@@ -61,10 +58,9 @@ class FilterStrip(context: Context, onPick: (String) -> Unit) : HorizontalScroll
                 })
                 setOnClickListener { onPick(id) }
             }
-            line.addView(item, LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, dp(4), dp(6), dp(4)) })
+            addView(item, LayoutParams(0, -2, 1f).apply { setMargins(dp(2), dp(4), dp(2), dp(4)) })
             id to item
         }
-        addView(line)
         images.forEach { it.setImageBitmap(sample) }
     }
 

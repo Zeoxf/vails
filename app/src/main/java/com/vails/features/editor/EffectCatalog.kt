@@ -77,6 +77,15 @@ object EffectCatalog {
             stack = p.stack, source = "Paket ${p.pack}", preview = p.preview)
     }
 
+    /** Setiap kata harus ada pada nama, kategori, atau sumber; kosong = semua. */
+    fun search(items: List<Effect>, query: String): List<Effect> {
+        val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return items.filter { e ->
+            val text = "${e.label} ${e.category.label} ${e.source}"
+            words.all { text.contains(it, ignoreCase = true) }
+        }
+    }
+
     /** [selection] kosong = semua, [FAVORITES], atau nama [EffectCategory]. */
     fun filtered(items: List<Effect>, selection: String, favorites: Set<String>) = sorted(favorites, items).filter {
         selection.isEmpty() || (if (selection == FAVORITES) it.id in favorites else it.category.name == selection)

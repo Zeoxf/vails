@@ -45,21 +45,12 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private val video = VideoView(activity)
     private val handles = CanvasHandles(activity)
     private val hint = TextView(activity).apply {
-        text = "Buka Media untuk mulai"
+        text = "Ketuk untuk membuka media"
         tag = "vt:text.muted"
         gravity = Gravity.CENTER
     }
     private val canvasBox = FrameLayout(activity)
-    private val dock = EditorDock(
-        activity,
-        onOpen = { pick(Pick.MEDIA) },
-        onUndo = { session.engine.undo(); rebuild() },
-        onRedo = { session.engine.redo(); rebuild() },
-        // Reset = satu langkah edit biasa, jadi bisa di-Undo tanpa dialog konfirmasi.
-        onReset = { edit(EditState()) },
-        onTool = ::selectTool,
-        onExport = { session.export() },
-    )
+    private val dock = EditorDock(activity, onTool = ::selectTool, onExport = { session.export() })
     private var studio = StudioState()
     private val inspector = StudioInspector(activity, { pick(Pick.MEDIA) }, { edit(EditState()) }) { studio = it; rebuild() }
     private val panel get() = if (tier == EditorTier.STUDIO) inspector.content else dock.panel
@@ -99,6 +90,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         canvasBox.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         canvasBox.addView(image, FrameLayout.LayoutParams(-1, -1))
         canvasBox.addView(handles, FrameLayout.LayoutParams(-1, -1))
+        hint.setOnClickListener { pick(Pick.MEDIA) }
         canvasBox.addView(hint, FrameLayout.LayoutParams(-1, -1))
         // Kanvas mengambil semua sisa tinggi; dock dibatasi oleh fitDock().
         stageColumn.addView(canvasBox, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -128,9 +120,9 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     private fun availableProfiles() = ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(activity))
 
-    private val sideBySide get() = tier == EditorTier.STUDIO && body.width > body.height
+    private val sideBySide get() = body.width > body.height
 
-    /** Portrait: panel di bawah kanvas. Studio landscape: panel di samping. */
+    /** Portrait: panel di bawah kanvas. Landscape: panel di samping. */
     private fun arrange() {
         val side = sideBySide
         val orientation = if (side) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -138,7 +130,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         body.removeAllViews()
         body.orientation = orientation
         body.addView(stageColumn, if (side) LinearLayout.LayoutParams(0, -1, 1f) else LinearLayout.LayoutParams(-1, 0, 1f))
-        body.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        body.addView(dock, if (side) LinearLayout.LayoutParams(0, -1, .8f) else LinearLayout.LayoutParams(-1, -2))
         body.addView(inspector, if (side) LinearLayout.LayoutParams(0, -1, .8f) else LinearLayout.LayoutParams(-1, -2))
     }
 
@@ -161,8 +153,8 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         // Di Simple, Ekspor ada di dock.
         topBar.export.visibility = if (tier == EditorTier.SIMPLE) View.GONE else View.VISIBLE
         val engine = session.engine
-        dock.update(tier, simpleTab, engine.canUndo, engine.canRedo, engine.state != EditState())
-        topBar.mode(inStudio, engine.canUndo, engine.canRedo)
+        dock.update(tier, simpleTab)
+        topBar.mode(engine.canUndo, engine.canRedo)
         canvasBox.post { fitDock() }
         topBar.export.contentDescription = when (session.exportPlan) {
             ExportPlan.PHOTO -> "Ekspor foto · ${session.profile.label}"
@@ -177,7 +169,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     private fun fitDock() {
         if (tier == EditorTier.STUDIO) { inspector.fit(body.height, sideBySide); return }
-        root?.let { dock.fit(canvasBox.height, tier != EditorTier.SIMPLE, it.height) }
+        root?.let { dock.fit(canvasBox.height, tier != EditorTier.SIMPLE, it.height, sideBySide) }
     }
 
     /** Tab alat selalu kembali ke Simple; proyek dan riwayat tidak disentuh. */
@@ -362,7 +354,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         inspector.tint()
         syncBar()
         val engine = session.engine
-        topBar.mode(tier == EditorTier.STUDIO, engine.canUndo, engine.canRedo)
+        topBar.mode(engine.canUndo, engine.canRedo)
     }
     override fun close() {
         if (closed) return

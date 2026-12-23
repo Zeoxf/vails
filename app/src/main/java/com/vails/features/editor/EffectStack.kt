@@ -4,9 +4,35 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Satu efek di stack. [amount] 0..1; [keys] (bila ada) menggantikannya sepanjang waktu. */
-data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true, val keys: List<Keyframe> = emptyList()) {
+data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true, val keys: List<Keyframe> = emptyList(),
+              val params: Map<String, ParamValue> = emptyMap()) {
     fun amountAt(t: Long) = EditState(exposure = amount, exposureKeys = keys).exposureAt(t).coerceIn(0f, 1f)
     val label get() = FxStack.TYPES[type] ?: type
+
+    fun paramAt(p: FxParam, t: Long): Float {
+        val v = params[p.id] ?: return p.default
+        return p.clean(EditState(exposure = v.value, exposureKeys = v.keys).exposureAt(t))
+    }
+    fun blendAt(t: Long) = if (FxParams.BLEND in FxParams.extras(type)) paramAt(FxParams.BLEND, t) else 1f
+    val animated get() = keys.isNotEmpty() || params.values.any { it.keys.isNotEmpty() }
+
+    /** Ubah parameter tambahan; bila sudah ber-keyframe, nilai ditulis sebagai key di [t]. */
+    fun with(p: FxParam, v: Float, t: Long): Fx {
+        val old = params[p.id] ?: ParamValue(p.default)
+        val next = if (old.keys.isEmpty()) old.copy(value = p.clean(v))
+            else old.copy(keys = (old.keys.filter { it.timeMs != t } + Keyframe(t, p.clean(v))).sortedBy { it.timeMs })
+        return copy(params = params + (p.id to next))
+    }
+    /** Key di [t] untuk semua parameter yang mendukung keyframe. */
+    fun keyAll(t: Long): Fx {
+        fun add(list: List<Keyframe>, v: Float) = (list.filter { it.timeMs != t } + Keyframe(t, v)).sortedBy { it.timeMs }
+        return copy(keys = add(keys, amountAt(t)), params = params + FxParams.extras(type).filter { it.keyframable }.associate { p ->
+            val old = params[p.id] ?: ParamValue(p.default)
+            p.id to old.copy(keys = add(old.keys, paramAt(p, t)))
+        })
+    }
+    fun clearKeys(t: Long) = copy(amount = amountAt(t), keys = emptyList(),
+        params = params.mapValues { (id, v) -> ParamValue(FxParams.extras(type).firstOrNull { it.id == id }?.let { paramAt(it, t) } ?: v.value) })
 }
 
 /** Operasi stack; urutan daftar = urutan render di preview dan ekspor. */
@@ -29,15 +55,36 @@ object FxStack {
     fun grain(amount: Float) = (amount * 40).roundToInt()
     fun degrees(amount: Float) = amount * 360f - 180f
 
-    /** Rentang dan nilai bawaan parameter Kekuatan, untuk inspector. */
-    fun range(type: String) = if (type == "hue") "-180° s.d. 180° · bawaan 0°" else "0 s.d. 100% · bawaan 50%"
+    /** Arti satu-satunya parameter tiap efek; nilai tampil diturunkan dari rumus engine di atas. */
+    class Param(val label: String, val format: (Float) -> String)
+
+    private fun decimal(pattern: String, v: Float) = String.format(java.util.Locale.US, pattern, v)
+
+    fun param(type: String) = when (type) {
+        BLUR -> Param("Radius") { decimal("%.1f%% sisi", sigma(it, 100)) }
+        SHARPEN -> Param("Ketajaman") { decimal("%.2f×", unsharp(it)) }
+        "motion" -> Param("Panjang gerak") { decimal("%.1f%% sisi", it * 4f) }
+        "glow" -> Param("Intensitas") { "${(it * 100).roundToInt()}%" }
+        "flare" -> Param("Cahaya") { "${(it * 100).roundToInt()}%" }
+        "pixel" -> Param("Ukuran blok") { decimal("%.1f%% sisi", it * 6f) }
+        "lens" -> Param("Distorsi") { decimal("k1 %.2f", lensK(it)) }
+        "grain" -> Param("Noise") { "${grain(it)}" }
+        "hue" -> Param("Sudut") { "${degrees(it).toInt()}°" }
+        else -> Param("Kekuatan") { "${(it * 100).roundToInt()}%" }
+    }
 
     /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
-    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String): String? {
+    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f): String? {
         fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
         if (type != "hue" && amount <= .001f) return null
         return when (type) {
-            BLUR -> "gblur=sigma=" + n(sigma(amount, shortSide))
+            BLUR -> when {
+                blend >= .999f -> "gblur=sigma=" + n(sigma(amount, shortSide))
+                blend <= .001f -> null
+                // Asli jadi input pertama: saat enable=false, blend meloloskan gambar asli.
+                else -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(sigma(amount, shortSide))}[${tag}c];" +
+                    "[${tag}a][${tag}c]blend=all_mode=normal:all_opacity=${n(1f - blend)}"
+            }
             SHARPEN -> "unsharp=5:5:" + n(unsharp(amount))
             "motion" -> motionRadius(amount, shortSide).takeIf { it >= 1 }?.let { "avgblur=sizeX=$it:sizeY=1" }
             "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide))}[${tag}c];" +
@@ -69,8 +116,9 @@ object FxStack {
 
 /** Kernel piksel ARGB murni, tanpa Android, agar bisa diuji. */
 object PixelFx {
-    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float) {
-        if (type != "hue" && amount <= .001f) return
+    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f) {
+        if (type != "hue" && amount <= .001f || blend <= .001f) return
+        val original = if (blend < .999f) px.copyOf() else null
         val side = minOf(w, h)
         when (type) {
             FxStack.BLUR -> blur(px, w, h, FxStack.sigma(amount, side))
@@ -82,6 +130,14 @@ object PixelFx {
             "lens" -> lens(px, w, h, FxStack.lensK(amount))
             "grain" -> grain(px, FxStack.grain(amount))
             "hue" -> hue(px, FxStack.degrees(amount))
+        }
+        if (original != null) for (i in px.indices) {
+            val a = original[i]; val b = px[i]
+            fun mix(shift: Int): Int {
+                val from = a ushr shift and 255
+                return Math.round(from + ((b ushr shift and 255) - from) * blend) shl shift
+            }
+            px[i] = mix(24) or mix(16) or mix(8) or mix(0)
         }
     }
 

@@ -107,6 +107,9 @@ object StudioPanel {
         library(ui, host, saved)
     }
 
+    /** Disimpan di sini agar tidak hilang saat panel dibangun ulang (pasang/favorit). */
+    private var query = ""
+
     private fun library(ui: EditorUi, host: EditorHost, saved: android.content.SharedPreferences) {
         val s = host.session.engine.state
         val favorites = saved.getStringSet("favoriteEffects", emptySet()).orEmpty().toSet()
@@ -132,13 +135,21 @@ object StudioPanel {
         ui.chips(filters.map { (id, label) ->
             Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
         })
-        val shown = EffectCatalog.filtered(items, selected, favorites)
-        if (shown.isEmpty()) ui.text(when (selected) {
-            EffectCatalog.FAVORITES -> "Belum ada favorit. Ketuk ☆ pada kartu efek."
-            EffectCategory.COMPOSITING.name -> "Overlay, blend, dan mask ada di Studio · Layers."
-            else -> "Belum tersedia di kategori ini."
-        })
-
+        val search = android.widget.EditText(ui.context).apply {
+            hint = "Cari efek..."
+            contentDescription = "Cari efek"
+            setText(query)
+            setSingleLine()
+            textSize = 14f
+            tag = "vt:chip vt:text"
+            minHeight = ui.dp(48)
+            setPadding(ui.dp(12), 0, ui.dp(12), 0)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        }
+        ui.add(search)
+        // Hanya hasil yang digambar ulang saat mengetik, agar fokus dan keyboard tetap.
+        val results = LinearLayout(ui.context).apply { orientation = LinearLayout.VERTICAL }
         val raw = host.session.thumbnailSource
         val source = raw?.let { b ->
             val k = 160f / maxOf(b.width, b.height)
@@ -154,7 +165,20 @@ object StudioPanel {
                 if (file != null) decodePreview(file) else source?.let { host.session.renderer.render(it, look, 0) }
             }.getOrNull()?.also { thumbs.put(key, it) }
         }
-        shown.chunked(2).forEach { part ->
+        fun render() {
+            results.removeAllViews()
+            val shown = EffectCatalog.search(EffectCatalog.filtered(items, selected, favorites), query)
+            if (shown.isEmpty()) results.addView(TextView(ui.context).apply {
+                text = when {
+                    query.isNotBlank() -> "Tidak ada efek yang cocok dengan \"${query.trim()}\"."
+                    selected == EffectCatalog.FAVORITES -> "Belum ada favorit. Ketuk ☆ pada kartu efek."
+                    selected == EffectCategory.COMPOSITING.name -> "Overlay, blend, dan mask ada di Studio · Layers."
+                    else -> "Belum tersedia di kategori ini."
+                }
+                tag = "vt:text.muted"; textSize = 13f
+                setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8))
+            })
+            shown.chunked(2).forEach { part ->
             val row = LinearLayout(ui.context)
             part.forEach { e ->
                 val on = e.isOn(s)
@@ -172,7 +196,7 @@ object StudioPanel {
                 }
                 val line = LinearLayout(ui.context).apply { gravity = Gravity.CENTER_VERTICAL }
                 line.addView(TextView(ui.context).apply {
-                    text = "${e.label}\n${e.category.label} · ${e.source}"
+                    text = "${e.label}\n${e.category.label} · ${e.source}" + if (on) "\n● Terpasang" else ""
                     tag = "vt:text"; textSize = 12f
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 val favorite = e.id in favorites
@@ -197,8 +221,20 @@ object StudioPanel {
                 row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)) })
             }
             repeat(2 - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
-            ui.add(row)
+            results.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            com.vails.core.theme.ThemeManager.current.apply(results)
         }
+        render()
+        ui.add(results)
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(t: android.text.Editable) {
+                query = t.toString()
+                render()
+            }
+        })
         ui.text("Belum tersedia: " + EffectCatalog.ALL.filterNot { it.available }.joinToString { it.label })
     }
 

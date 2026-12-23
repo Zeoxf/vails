@@ -16,13 +16,9 @@ object DockSpec {
     fun panelHeight(preview: Int, panel: Int, want: Int) = minOf(want, (preview + panel) / 2).coerceAtLeast(0)
 }
 
-/** Dock bawah: strip aksi, tab alat, lalu isi tier aktif di [panel]. Tidak menyimpan state edit. */
+/** Dock bawah: kartu alat (Simple), lalu isi tier aktif di [panel]. Tidak menyimpan state edit. */
 class EditorDock(
     context: Context,
-    onOpen: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onReset: () -> Unit,
     onTool: (Int) -> Unit,
     onExport: () -> Unit,
 ) : LinearLayout(context) {
@@ -44,11 +40,6 @@ class EditorDock(
 
     private fun cell() = LayoutParams(0, -1, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
 
-    private val open = button("Buka Media", "vt:btn.ghost vt:text", onOpen)
-    private val undo = button("Undo", "vt:btn.ghost vt:text", onUndo)
-    private val redo = button("Redo", "vt:btn.ghost vt:text", onRedo)
-    private val reset = button("Reset", "vt:btn.ghost vt:text", onReset)
-
     private fun tab(label: String, icon: Int, action: () -> Unit) = button(label, "vt:chip", action).also {
         it.textSize = 11f
         it.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
@@ -69,22 +60,11 @@ class EditorDock(
         orientation = VERTICAL
         tag = "vt:card"
         setPadding(dp(6), dp(6), dp(6), dp(6))
-        val actions = LinearLayout(context)
-        listOf(open, undo, redo, reset).forEach { actions.addView(it, cell()) }
-        addView(actions, LayoutParams(-1, dp(44)))
-        addView(tabRow, LayoutParams(-1, dp(58)))
-        addView(scroll, LayoutParams(-1, dp(176)))
+        addView(tabRow, LayoutParams(-1, dp(64)))
+        addView(scroll, LayoutParams(-1, dp(200)))
     }
 
-    private fun enable(v: TextView, on: Boolean) {
-        v.isEnabled = on
-        v.alpha = if (on) 1f else .4f
-    }
-
-    fun update(tier: EditorTier, tool: Int, canUndo: Boolean, canRedo: Boolean, canReset: Boolean) {
-        enable(undo, canUndo)
-        enable(redo, canRedo)
-        enable(reset, canReset)
+    fun update(tier: EditorTier, tool: Int) {
         tabRow.visibility = if (tier == EditorTier.SIMPLE) VISIBLE else GONE
         tools.forEachIndexed { i, view -> view.isSelected = i == tool }
         // Ikon diwarnai setelah tema diterapkan.
@@ -96,14 +76,16 @@ class EditorDock(
         }
     }
 
-    /** Dipanggil setelah layout: [previewPx] tinggi kanvas, [rootPx] tinggi layar Editor. */
-    fun fit(previewPx: Int, workspace: Boolean, rootPx: Int) {
-        if (previewPx + scroll.height <= 0) return
-        val want = if (workspace) (rootPx * .34f).toInt() else dp(176)
-        val height = DockSpec.panelHeight(previewPx, scroll.height, want)
-        val params = scroll.layoutParams
-        if (params.height != height) {
+    /** Dipanggil setelah layout. [side] = panel di samping kanvas (landscape), mengisi sisa tinggi. */
+    fun fit(previewPx: Int, workspace: Boolean, rootPx: Int, side: Boolean) {
+        if (!side && previewPx + scroll.height <= 0) return
+        val want = if (workspace) (rootPx * .36f).toInt() else dp(200)
+        val height = if (side) 0 else DockSpec.panelHeight(previewPx, scroll.height, want)
+        val weight = if (side) 1f else 0f
+        val params = scroll.layoutParams as LayoutParams
+        if (params.height != height || params.weight != weight) {
             params.height = height
+            params.weight = weight
             scroll.layoutParams = params
         }
     }
