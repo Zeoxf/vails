@@ -11,8 +11,8 @@ android {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 34
-        versionCode = 76
-        versionName = "1.4.27"
+        versionCode = 77
+        versionName = "1.4.28"
     }
 
     buildTypes {

@@ -283,4 +283,34 @@ class RecoveryTest {
         assertEquals(CrashJournal.MAX_ENTRIES, all.count { it.module == "downloader" })
         assertTrue(all.last().stack.contains("d${CrashJournal.MAX_ENTRIES * 2 - 1}"))
     }
+
+    @Test fun quarantiningOneModuleLeavesEveryOtherUsable() {
+        val modules = listOf("downloader", "viewer", "converter", "editor", "art", "theme", "library")
+        modules.forEachIndexed { i, broken ->
+            val s = StartupRecovery(File(tmp.root, "m$i.json"), "1.4.28") { now }
+            s.onProcessStart(Exit.BENIGN)
+            s.recordFailure(broken)
+            s.quarantine(broken, "open")
+            modules.forEach { assertEquals("$broken -> $it", it == broken, s.isBlocked(it)) }
+        }
+    }
+
+    @Test fun corruptRegistryStillStartsAndCanQuarantine() {
+        val f = File(tmp.root, "session.json").apply { writeText("{rusak") }
+        val s = session()
+        s.onProcessStart(Exit.BENIGN)
+        assertFalse(s.isBlocked("downloader"))
+        s.quarantine("downloader", "x")
+        assertTrue(session().isBlocked("downloader"))
+        assertEquals(1, quarantined(f).size)
+    }
+
+    @Test fun disabledModuleStaysDisabledUntilRetried() {
+        session().apply { onProcessStart(Exit.BENIGN); disable("viewer") }
+        val next = session()
+        next.onProcessStart(Exit.BENIGN)
+        assertTrue(next.isBlocked("viewer"))
+        next.retry("viewer")
+        assertFalse(next.isBlocked("viewer"))
+    }
 }

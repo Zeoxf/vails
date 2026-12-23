@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.28 (versionCode 77)
+- Test tambahan: isolasi antar-modul, registry rusak, modul nonaktif. Tidak ada perubahan perilaku aplikasi.
+- Belum dijalankan.
+
 ### 1.4.27 (versionCode 76)
 - Perbaikan: NPE Downloader saat antrean berisi (`leaving` dideklarasikan setelah `init`).
 - Gagal membuat/membuka modul langsung dikarantina dan bertahan setelah restart; versi baru melepasnya.
