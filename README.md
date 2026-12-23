@@ -14,6 +14,14 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.30 (versionCode 79)
+- `ModuleHeader` dipakai juga di Downloader dan Viewer.
+- Belum dikompilasi dan belum diuji.
+
+### 1.4.29 (versionCode 78)
+- Remodel tahap 1: komponen `ModuleHeader` (ikon, deskripsi, status FFmpeg, penyimpanan), Converter dengan kartu Mode dan Preset berikon, tombol Hapus media.
+- Belum dikompilasi dan belum diuji.
+
 ### 1.4.28 (versionCode 77)
 - Test tambahan: isolasi antar-modul, registry rusak, modul nonaktif. Tidak ada perubahan perilaku aplikasi.
 - Belum dijalankan.

@@ -129,6 +129,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
     private lateinit var controls: LinearLayout
     private val adapter = ItemAdapter()
     private lateinit var info: TextView
+    private lateinit var remove: TextView
     private lateinit var targets: LinearLayout
     private lateinit var progress: android.widget.ProgressBar
 
@@ -271,10 +272,17 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         content.removeAllViews()
         fun text(s: String, size: Float, color: Int) = TextView(activity).apply { text = s; textSize = size; setTextColor(color) }
 
-        if (activity is ConverterActivity) content.addView(text("Converter", 18f, c.onBackground)) // beranda: nama sudah di header
         status = text("", 13f, c.onBackground)
-        engineText = text("", 13f, c.muted)
         val upper = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        // Di beranda nama modul sudah ada di header utama, jadi judul tidak diulang.
+        val header = com.vails.core.ui.ModuleHeader(activity, com.vails.core.R.drawable.ic_converter,
+            if (activity is ConverterActivity) "Converter" else null, "Ubah format video, audio, dan foto.")
+        engineText = header.status
+        upper.addView(header)
+        val bar = LinearLayout(activity)
+        bar.addView(chip("Diagnostik", false) { engineSheet() })
+        bar.addView(chip("Perbaiki", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
+        upper.addView(bar)
 
         // 1. Pilih Media
         val card = panel().apply { background = cached("media") { it.card(16f) } }
@@ -283,16 +291,14 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         sources.addView(chip("Album Vails", false) { librarySheet() }, cell())
         sources.addView(chip("File Perangkat", false) { pick() }, cell())
         card.addView(sources)
-        info = text("", 13f, c.muted).also { card.addView(it) }
+        info = text("", 13f, c.muted)
+        val picked = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+        picked.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        remove = chip("Hapus", false) { clearMedia() }
+        picked.addView(remove)
+        card.addView(picked)
+        card.addView(status)
         upper.addView(card)
-
-        // 2. Status
-        val bar = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val facts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; addView(status); addView(engineText) }
-        bar.addView(facts, LinearLayout.LayoutParams(0, -2, 1f))
-        bar.addView(chip("Diagnostik", false) { engineSheet() })
-        bar.addView(chip("Perbaiki", false) { Ui.report(activity, ModuleRouter(activity).openPackageManager()) })
-        upper.addView(bar)
 
         // 3-5. Mode, preset, alat
         upper.addView(text("Mode", 15f, c.onBackground))
@@ -345,6 +351,31 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             repeat(columns - part.size) { row.addView(View(activity), cell(height)) }
             into.addView(row)
         }
+    }
+
+    private fun clearMedia() {
+        if (runner != null) return
+        items.clear(); selected.clear(); results = emptyList()
+        clipIn = null; clipOut = null; outName = ""
+        post.visibility = View.GONE
+        refresh()
+    }
+
+    /** Kartu pilihan: ikon di atas label, status terpilih mengikuti tema. */
+    private fun tile(label: String, icon: Int, on: Boolean, click: () -> Unit) = chip(label, on, click).apply {
+        textSize = 12f
+        maxLines = 3
+        setPadding(Ui.dp(activity, 4), Ui.dp(activity, 8), Ui.dp(activity, 4), Ui.dp(activity, 6))
+        isSelected = on
+        setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+        compoundDrawableTintList = textColors
+    }
+
+    private fun iconFor(ext: String) = when (ext) {
+        "zip" -> com.vails.core.R.drawable.ic_package
+        "mp3", "m4a", "aac", "wav", "ogg", "opus", "flac" -> com.vails.core.R.drawable.ic_audio
+        "jpg", "png", "webp", "gif" -> com.vails.core.R.drawable.ic_picture
+        else -> com.vails.core.R.drawable.ic_play
     }
 
     /** Target otomatis sesuai jenis berkas aktif. */
@@ -417,8 +448,8 @@ class ConverterStage(private val activity: Activity, private val content: Linear
                     else -> "FFmpeg"
                 }
             }
-            chip(p.label + (engine?.let { "\n$it" } ?: ""), p.id == preset.id) { choose(p) }
-        }, 2, 56)
+            tile(p.label + (engine?.let { "\n$it" } ?: ""), iconFor(p.targetExt), p.id == preset.id) { choose(p) }
+        }, 3, 92)
     }
 
     private fun refreshInfo() {
@@ -546,9 +577,14 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         val first = items.firstOrNull()?.probe
         modeRow.removeAllViews()
         ConversionMode.values().forEach { m ->
-            modeRow.addView(chip(m.name.lowercase().replaceFirstChar { it.uppercase() }, m == mode) {
+            val (hint, icon) = when (m) {
+                ConversionMode.QUICK -> "Cepat" to com.vails.core.R.drawable.ic_send
+                ConversionMode.STUDIO -> "Kontrol" to com.vails.core.R.drawable.ic_settings
+                ConversionMode.BATCH -> "Massal" to com.vails.core.R.drawable.ic_layers
+            }
+            modeRow.addView(tile(m.name.lowercase().replaceFirstChar { it.uppercase() } + "\n" + hint, icon, m == mode) {
                 mode = m; if (m != ConversionMode.STUDIO) studio = null; refresh()
-            }, cell())
+            }, cell(80))
         }
         presetRow.removeAllViews()
         refreshTargets()
@@ -587,9 +623,11 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             EngineStatus.NOT_INSTALLED -> colors.warn to "Perlu modul FFmpeg · Native & ZIP tetap bisa"
             else -> colors.bad to "Fallback Native-ZIP · ${engine.label}"
         }
-        engineText.text = android.text.SpannableString("● $label").apply { setSpan(android.text.style.ForegroundColorSpan(dot), 0, 1, 0) }
+        val free = com.vails.core.ui.ModuleHeader.storage(VailsFiles.convertedDir(activity).usableSpace)
+        engineText.text = android.text.SpannableString("● $label · $free").apply { setSpan(android.text.style.ForegroundColorSpan(dot), 0, 1, 0) }
 
         val busy = runner != null
+        remove.visibility = if (items.isEmpty() || busy) View.GONE else View.VISIBLE
         status.text = "${items.size} berkas dipilih" + if (busy) " · berjalan" else ""
         controls.removeAllViews()
         if (!busy) controls.addView(action("Konversi Sekarang", true) { convert() }.apply {

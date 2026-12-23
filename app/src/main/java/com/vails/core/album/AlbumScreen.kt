@@ -82,6 +82,9 @@ class AlbumStage(private val activity: Activity, private val root: View) {
     private fun <T : View> find(id: Int): T = views.getOrPut(id) { root.findViewById(id)!! } as T
 
     private lateinit var spacer: View
+    private lateinit var headerSlot: android.widget.FrameLayout
+    private var headerTheme: Any? = null
+    private var header: com.vails.core.ui.ModuleHeader? = null
     private var columns = 0
     var onScroll: () -> Unit = {}
 
@@ -102,6 +105,8 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         val top = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         spacer = View(activity)
         top.addView(spacer, LinearLayout.LayoutParams(-1, 0))
+        headerSlot = android.widget.FrameLayout(activity)
+        top.addView(headerSlot, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(activity, 8) })
         listOf(R.id.albumShelves, R.id.albumSearch, R.id.albumMode, R.id.albumStatus).forEach { find<View>(it) }
         val heading = find<View>(R.id.albumHeading).parent as View
         listOf(heading, find(R.id.albumBrowse), find<View>(R.id.albumTableHeader)).forEach {
@@ -143,9 +148,8 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         }
         find<TextView>(R.id.albumHeading).apply {
             text = "Viewer"
-            visibility = View.VISIBLE
-            // Di beranda, header awan sudah memberi judul: baris ini dilepas agar media lebih banyak.
-            if (activity !is AlbumScreen) (parent as View).visibility = View.GONE
+            // Judul dan deskripsi kini ada di ModuleHeader.
+            (parent as View).visibility = View.GONE
         }
         find<EditText>(R.id.albumSearch).apply {
             setText(query)
@@ -252,6 +256,13 @@ class AlbumStage(private val activity: Activity, private val root: View) {
         val t = ThemeManager.current
         val c = t.colors
         find<View>(R.id.albumRoot).setBackgroundColor(c.background)
+        if (headerTheme !== t) {
+            headerTheme = t
+            headerSlot.removeAllViews()
+            header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_viewer,
+                if (activity is AlbumScreen) "Viewer" else null, "Lihat dan putar media Vails.").also { headerSlot.addView(it) }
+        }
+        header?.status?.text = "${all.size} media · ${com.vails.core.ui.ModuleHeader.storage(activity.filesDir.usableSpace)}"
         listOf(R.id.albumHeading, R.id.albumSearch, R.id.albumMode, R.id.actRename, R.id.actPin,
             R.id.actExport, R.id.actConvert, R.id.actDelete, R.id.actCancel).forEach { find<TextView>(it).setTextColor(c.onBackground) }
         find<EditText>(R.id.albumSearch).apply {

@@ -94,6 +94,8 @@ class DownloaderPanel(
     private val prefs = DownloadPrefs(activity)
     private val queuePrefs = QueuePrefs(activity)
     private var query = ""
+    // Dideklarasikan sebelum `init`, karena `init` memakainya.
+    private var header: com.vails.core.ui.ModuleHeader? = null
     private var filter = QueueFilter.ALL
 
     private enum class QueueFilter(val label: String) { ALL("Semua"), ACTIVE("Aktif"), DONE("Selesai"), FAILED("Gagal") }
@@ -186,7 +188,17 @@ class DownloaderPanel(
             }
         }
         latest = store.list()
+        buildHeader()
         render(latest)
+    }
+
+    /** Dibuat ulang saat tema berganti. Nama modul sudah ada di header layar, jadi tanpa judul. */
+    private fun buildHeader() {
+        val box = root as LinearLayout
+        header?.let { box.removeView(it) }
+        header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_download, null, "Unduh media dari tautan.").also {
+            box.addView(it, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(activity, 12) })
+        }
     }
 
     // ------------------------------------------------------------------ siklus hidup
@@ -245,6 +257,7 @@ class DownloaderPanel(
 
     /** Tema berubah: tag `vt:*` sudah diterapkan binder; bangun ulang bagian dinamis (chip & tabel). */
     fun onThemeChanged() {
+        buildHeader()
         styleSend()
         buildTargetSelector()
         buildSourceBadges()
@@ -911,6 +924,7 @@ class DownloaderPanel(
     private fun render(entries: List<DownloadEntry>) {
         val all = entries.filterNot { Library.trash.contains("dl-" + it.id) }.sortedByDescending { it.createdAt }
         val summary = DownloadSummary.of(all)
+        header?.status?.text = "${all.size} unduhan · ${com.vails.core.ui.ModuleHeader.storage(activity.filesDir.usableSpace)}"
 
         tvEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
         queueTable.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
