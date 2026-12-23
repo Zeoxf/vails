@@ -17,10 +17,13 @@ object SimplePanel {
                 ui.compactSlider("Saturasi", 0f, 2f, s.saturation, times, { host.preview(s.copy(saturation = it)) }) { host.edit(s.copy(saturation = it)) }
                 ui.chips(Chip("Reset warna") { host.edit(s.copy(exposure = 0f, contrast = 1f, saturation = 1f)) })
             }
-            2 -> ui.chips(
-                Chip("Vignette", s.vignette) { host.edit(s.copy(vignette = !s.vignette)) },
-                Chip("Putar 90°", s.rotation != 0) { host.edit(s.copy(rotation = (s.rotation + 90) % 360)) },
-            )
+            2 -> {
+                ui.chips(
+                    Chip("Vignette", s.vignette) { host.edit(s.copy(vignette = !s.vignette)) },
+                    Chip("Putar 90°", s.rotation != 0) { host.edit(s.copy(rotation = (s.rotation + 90) % 360)) },
+                )
+                FxPanel.build(ui, host)
+            }
             else -> {
                 ui.chips(listOf("none", "1:1", "4:5", "16:9", "9:16").map { r ->
                     Chip(if (r == "none") "Utuh" else r, s.crop == r) { host.edit(s.copy(crop = r)) }

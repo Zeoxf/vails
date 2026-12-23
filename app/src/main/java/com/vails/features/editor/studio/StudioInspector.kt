@@ -104,10 +104,10 @@ class StudioInspector(
                 setPadding(0, dp(6), 0, dp(4))
                 setCompoundDrawablesWithIntrinsicBounds(0, when (s) {
                     StudioSection.COLOR -> R.drawable.ic_palette
-                    StudioSection.PRESETS -> R.drawable.ic_sparkles
+                    StudioSection.EFFECTS -> R.drawable.ic_sparkles
                     StudioSection.LAYERS -> R.drawable.ic_layers
                     StudioSection.AUDIO -> R.drawable.ic_audio
-                    StudioSection.EXPORT -> R.drawable.ic_export
+                    StudioSection.TOOLS -> R.drawable.ic_settings
                 }, 0, 0)
                 setOnClickListener {
                     onState(state.copy(section = s, size = if (state.size == InspectorSize.COLLAPSED) InspectorSize.INTERMEDIATE else state.size))

@@ -5,10 +5,10 @@ import com.vails.contract.EditorProfile
 
 enum class StudioSection(val label: String, val needs: EditorFeature) {
     COLOR("Color", EditorFeature.GRADING),
-    PRESETS("Presets", EditorFeature.PRESET_PACK),
+    EFFECTS("Effects", EditorFeature.GRADING),
     LAYERS("Layers", EditorFeature.BLEND_MASK),
     AUDIO("Audio", EditorFeature.AUDIO_MASTER),
-    EXPORT("Export", EditorFeature.EXPORT_PROFILE),
+    TOOLS("Tools", EditorFeature.EXPORT_PROFILE),
 }
 
 enum class InspectorSize(val fraction: Float) {
@@ -31,7 +31,7 @@ data class StudioState(val section: StudioSection = StudioSection.COLOR, val siz
         fun decode(text: String?): StudioState {
             val p = text.orEmpty().split('/')
             return StudioState(
-                StudioSection.values().firstOrNull { it.name == p[0] } ?: StudioSection.COLOR,
+                StudioSection.values().firstOrNull { it.name == if (p[0] == "EXPORT") "TOOLS" else p[0] } ?: StudioSection.COLOR,
                 InspectorSize.values().firstOrNull { it.name == p.getOrNull(1) } ?: InspectorSize.INTERMEDIATE,
             )
         }

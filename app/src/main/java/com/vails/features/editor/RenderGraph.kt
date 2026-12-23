@@ -6,15 +6,17 @@ sealed class RenderNode {
     data class Color(val timeMs: Long) : RenderNode()
     data class Lut(val uri: String) : RenderNode()
     data class Overlay(val uri: String, val opacity: Float, val blend: String, val mask: String) : RenderNode()
+    data class Effect(val fx: Fx, val amount: Float) : RenderNode()
     object Vignette : RenderNode()
 }
 
 /** Dipakai bersama oleh preview dan ekspor, sehingga hasilnya tidak mungkin berbeda urutan. */
 object RenderGraph {
-    fun build(s: EditState, timeMs: Long): List<RenderNode> = listOfNotNull(
+    fun build(s: EditState, timeMs: Long): List<RenderNode> = listOfNotNull<RenderNode>(
         RenderNode.Transform(s.rotation, s.crop),
         RenderNode.Color(timeMs),
         s.lut.takeIf { it.isNotEmpty() }?.let { RenderNode.Lut(it) },
+    ) + s.fx.filter { it.on }.map { RenderNode.Effect(it, it.amountAt(timeMs)) } + listOfNotNull(
         s.overlay.takeIf { it.isNotEmpty() }?.let { RenderNode.Overlay(it, s.opacity, s.blend, s.mask) },
         RenderNode.Vignette.takeIf { s.vignette },
     )

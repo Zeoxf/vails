@@ -37,6 +37,7 @@ data class EditState(
     val contrastKeys: List<Keyframe> = emptyList(),
     val saturationKeys: List<Keyframe> = emptyList(),
     val clips: List<Clip> = emptyList(),
+    val fx: List<Fx> = emptyList(),
 ) {
     fun keys(p: KeyParam) = when (p) { KeyParam.EXPOSURE -> exposureKeys; KeyParam.CONTRAST -> contrastKeys; KeyParam.SATURATION -> saturationKeys }
 
@@ -52,7 +53,7 @@ data class EditState(
     val needsRender get() = exposure != 0f || contrast != 1f || saturation != 1f || filter != "none" || vignette ||
         crop != "none" || grade != "none" || lut.isNotEmpty() || overlay.isNotEmpty() || rotation != 0 ||
         exposureKeys.isNotEmpty() || track2.isNotEmpty() ||
-        contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() || clips.isNotEmpty()
+        contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() || clips.isNotEmpty() || fx.any { it.on }
 
     /** Blend/Mask dipakai: overlay menutupi seluruh bingkai; selain itu video memakai sisipan pojok. */
     val overlayFullFrame get() = overlay.isNotEmpty() && (blend != "normal" || mask != "none")

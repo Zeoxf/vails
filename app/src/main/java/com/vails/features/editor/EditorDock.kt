@@ -66,7 +66,7 @@ class EditorDock(
         val actions = LinearLayout(context)
         listOf(open, undo, redo, reset).forEach { actions.addView(it, cell()) }
         addView(actions, LayoutParams(-1, dp(44)))
-        addView(tabRow, LayoutParams(-1, dp(44)))
+        addView(tabRow, LayoutParams(-1, dp(58)))
         addView(scroll, LayoutParams(-1, dp(176)))
     }
 
@@ -85,11 +85,22 @@ class EditorDock(
             tabRow.removeAllViews()
             tabs = wanted.map { tab ->
                 val view = button(tab.label, "vt:chip") { tab.tier?.let(onTier) ?: onTool(tab.tool ?: 0) }
+                view.textSize = 11f
+                view.setCompoundDrawablesWithIntrinsicBounds(0, when (tab.tool) {
+                    0 -> com.vails.core.R.drawable.ic_palette
+                    1 -> com.vails.core.R.drawable.ic_settings
+                    2 -> com.vails.core.R.drawable.ic_sparkles
+                    3 -> com.vails.core.R.drawable.ic_editor
+                    else -> com.vails.core.R.drawable.ic_layers
+                }, 0, 0)
                 tabRow.addView(view, cell())
                 tab to view
             }
         }
-        tabs.forEach { (tab, view) -> view.isSelected = DockSpec.selected(tab, tier, tool) }
+        tabs.forEach { (tab, view) ->
+            view.isSelected = DockSpec.selected(tab, tier, tool)
+            view.post { view.compoundDrawableTintList = view.textColors } // setelah tema diterapkan
+        }
         val key = "$tier/$tool"
         if (key != shown) {
             shown = key

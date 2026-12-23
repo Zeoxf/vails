@@ -49,7 +49,7 @@ object VideoRender {
     private fun offsets(m: FloatArray) =
         "lutrgb=" + listOf("r", "g", "b").mapIndexed { i, c -> "$c='clip(val+(${n(m[i * 5 + 4])}),0,255)'" }.joinToString(":")
 
-    fun videoFilter(state: EditState, lut: String?, maxHeight: Int = 0, lengthMs: Long = 0): String {
+    fun videoFilter(state: EditState, lut: String?, maxHeight: Int = 0, lengthMs: Long = 0, shortSide: Int = 720): String {
         // Negatif diterapkan setelah matriks, karena mixer memotong nilai minus.
         val base = if (state.filter == "invert") state.copy(filter = "none") else state
         val m = base.matrix(state.inMs)
@@ -90,6 +90,18 @@ object VideoRender {
         }
         if (state.filter == "invert") out.add("negate")
         if (lut != null) out.add("lut3d=file=$lut")
+        state.fx.filter { it.on }.forEach { fx ->
+            fun one(a: Float) = when {
+                a <= .001f -> null
+                fx.type == FxStack.BLUR -> "gblur=sigma=" + n(FxStack.sigma(a, shortSide))
+                else -> "unsharp=5:5:" + n(FxStack.unsharp(a))
+            }
+            if (fx.keys.isEmpty() || lengthMs <= 0) one(fx.amount)?.let { out.add(it) }
+            else {
+                val parts = segments(lengthMs) { t, q -> quantize(fx.amountAt(state.inMs + t), q) }
+                parts.forEachIndexed { i, (from, to, v) -> one(v)?.let { out.add(it + window(i, parts.size, from, to)) } }
+            }
+        }
         if (state.vignette) out.add("vignette")
         if (maxHeight > 0) out.add("scale=-2:'min($maxHeight,ih)'")
         out.add("crop=trunc(iw/2)*2:trunc(ih/2)*2")
@@ -137,7 +149,8 @@ object VideoRender {
             next = segments.size
             total += clips.sumOf { it.outMs - it.inMs }
         }
-        var graph = join + videoIn + videoFilter(state, lut, profile.videoHeight, total)
+        val source = frameSize(state, size, 0)
+        var graph = join + videoIn + videoFilter(state, lut, profile.videoHeight, total, minOf(source.first, source.second))
         graph += if (overlay != null && state.overlayFullFrame) {
             a.addAll(listOf("-i", overlay))
             // scale2ref menjamin ukuran lapisan persis sama dengan dasar (syarat filter blend).

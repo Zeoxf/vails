@@ -10,7 +10,11 @@ object TimelinePanel {
         val session = host.session
         val s = session.engine.state
         val timeline = TimelineView(ui.context, session, { host.scrub(it) }, { host.rebuild() })
-        ui.view(timeline, 144)
+        ui.view(timeline, 168)
+        if (session.isTimed) ui.chips(
+            Chip("Mulai di playhead") { host.edit(s.withIn(session.timeMs, session.durationMs)) },
+            Chip("Akhiri di playhead") { host.edit(s.withOut(session.timeMs, session.durationMs)) },
+        )
 
         val now = session.timeMs
         val param = host.keyParam

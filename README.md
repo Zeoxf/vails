@@ -14,6 +14,17 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.32 (versionCode 81)
+- Gaussian Blur dan Sharpen di preview dan ekspor.
+- Effect Stack: urutkan, duplikat, matikan, hapus, kekuatan, keyframe.
+- Timeline: warna tema, jalur Video/Overlay/Audio, potong di playhead. Simple: tab berikon.
+- Belum dikompilasi dan belum diuji.
+
+### 1.4.31 (versionCode 80)
+- Studio: tab Color, Effects, Layers, Audio, Tools. Preset warna pindah ke Color; profil ekspor pindah ke Tools.
+- Effect Library awal: Mono, Sepia, Fade, Negatif, Vignette, dengan favorit dan stack (urutan render tetap).
+- Belum dikompilasi dan belum diuji.
+
 ### 1.4.30 (versionCode 79)
 - `ModuleHeader` dipakai juga di Downloader dan Viewer.
 - Belum dikompilasi dan belum diuji.

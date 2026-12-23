@@ -18,10 +18,10 @@ object StudioPanel {
 
     fun build(ui: EditorUi, host: EditorHost, section: StudioSection) = when (section) {
         StudioSection.COLOR -> color(ui, host)
-        StudioSection.PRESETS -> presets(ui, host)
+        StudioSection.EFFECTS -> effects(ui, host)
         StudioSection.LAYERS -> layers(ui, host)
         StudioSection.AUDIO -> audio(ui, host)
-        StudioSection.EXPORT -> export(ui, host)
+        StudioSection.TOOLS -> tools(ui, host)
     }
 
     private fun color(ui: EditorUi, host: EditorHost) {
@@ -40,6 +40,8 @@ object StudioPanel {
         ui.text(if (s.lut.isEmpty()) "LUT: tidak aktif" else "LUT aktif: ${Uri.parse(s.lut).lastPathSegment?.substringAfterLast('/')}")
         ui.chips(listOf(Chip("Impor LUT .cube") { host.pick(Pick.LUT) }) +
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("Lepas LUT") { host.edit(s.copy(lut = "")) }))
+        ui.text("Color presets", muted = false)
+        presets(ui, host)
     }
 
     private fun presets(ui: EditorUi, host: EditorHost) {
@@ -88,6 +90,80 @@ object StudioPanel {
             repeat(columns - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
             ui.add(row)
         }
+    }
+
+    private fun effects(ui: EditorUi, host: EditorHost) {
+        val s = host.session.engine.state
+        val saved = ui.context.getSharedPreferences("studio", android.content.Context.MODE_PRIVATE)
+        val favorites = saved.getStringSet("favoriteEffects", emptySet()).orEmpty().toSet()
+
+        ui.text("Effect stack", muted = false)
+        val stack = EffectCatalog.stack(s)
+        if (stack.isEmpty() && s.lut.isEmpty()) { if (s.fx.isEmpty()) ui.text("Belum ada efek aktif.") }
+        else ui.chips(stack.map { e -> Chip("${e.label} ✕", true) { host.edit(e.toggle(s)) } } +
+            if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) }))
+
+        FxPanel.build(ui, host)
+        ui.text("Effect library", muted = false)
+        val raw = host.session.thumbnailSource
+        val source = raw?.let { b ->
+            val k = 160f / maxOf(b.width, b.height)
+            Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+        }
+        EffectCatalog.sorted(favorites).chunked(2).forEach { part ->
+            val row = LinearLayout(ui.context)
+            part.forEach { e ->
+                val cell = LinearLayout(ui.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    tag = "vt:chip"
+                    isSelected = e.isOn(s)
+                    setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
+                    setOnClickListener { host.edit(e.toggle(s)) }
+                }
+                // Pratinjau: hanya efek ini di atas bingkai asli.
+                val look = e.toggle(EditState())
+                if (raw != null && source != null) {
+                    val key = "${System.identityHashCode(raw)}/${look.hashCode()}"
+                    val thumb = thumbs.get(key) ?: runCatching { host.session.renderer.render(source, look, 0) }.getOrNull()?.also { thumbs.put(key, it) }
+                    cell.addView(ImageView(ui.context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageBitmap(thumb)
+                    }, LinearLayout.LayoutParams(-1, ui.dp(64)))
+                }
+                val line = LinearLayout(ui.context).apply { gravity = Gravity.CENTER_VERTICAL }
+                line.addView(TextView(ui.context).apply {
+                    text = "${e.label}\n${e.category.label} · Bawaan"
+                    tag = "vt:text"; textSize = 12f
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                val favorite = e.id in favorites
+                line.addView(TextView(ui.context).apply {
+                    text = if (favorite) "★" else "☆"
+                    tag = "vt:text"; textSize = 20f; gravity = Gravity.CENTER
+                    contentDescription = if (favorite) "Hapus ${e.label} dari favorit" else "Jadikan ${e.label} favorit"
+                    setOnClickListener {
+                        saved.edit().putStringSet("favoriteEffects", if (favorite) favorites - e.id else favorites + e.id).apply()
+                        host.rebuild()
+                    }
+                }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
+                cell.addView(line)
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)) })
+            }
+            repeat(2 - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
+            ui.add(row)
+        }
+        ui.text("Belum tersedia: " + EffectCatalog.ALL.filterNot { it.available }.joinToString { it.label })
+    }
+
+    private fun tools(ui: EditorUi, host: EditorHost) {
+        val s = host.session.engine.state
+        ui.text("Transform", muted = false)
+        ui.chips(Chip("Putar 90°", s.rotation != 0) { host.edit(s.copy(rotation = (s.rotation + 90) % 360)) })
+        ui.chips(listOf("none", "1:1", "4:5", "16:9", "9:16").map { r ->
+            Chip(if (r == "none") "Utuh" else r, s.crop == r) { host.edit(s.copy(crop = r)) }
+        })
+        ui.text("Keyframe", muted = false)
+        ui.text("${s.exposureKeys.size + s.contrastKeys.size + s.saturationKeys.size} titik · atur di tab Timeline")
+        export(ui, host)
     }
 
     private fun layers(ui: EditorUi, host: EditorHost) {

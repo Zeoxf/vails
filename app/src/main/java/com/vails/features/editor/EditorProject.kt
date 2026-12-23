@@ -18,6 +18,7 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
             .put("track2", s.track2).put("t2vol", s.track2Volume.toDouble()).put("t2off", s.track2OffsetMs)
             .put("keys", keysJson(s.exposureKeys)).put("ckeys", keysJson(s.contrastKeys)).put("skeys", keysJson(s.saturationKeys))
             .put("clips", JSONArray(s.clips.map { JSONArray().put(it.uri).put(it.durationMs).put(it.inMs).put(it.outMs) }))
+            .put("fx", JSONArray(s.fx.map { JSONArray().put(it.type).put(it.amount.toDouble()).put(it.on).put(keysJson(it.keys)) }))
             .toString()
     }
 
@@ -50,6 +51,11 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
                 j.optString("track2"), j.optDouble("t2vol", .5).toFloat(), j.optLong("t2off"),
                 keys(j.optJSONArray("ckeys")), keys(j.optJSONArray("skeys")),
                 List(clips?.length() ?: 0) { i -> clips!!.getJSONArray(i).let { Clip(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3)) } },
+                j.optJSONArray("fx").let { a ->
+                    List(a?.length() ?: 0) { i ->
+                        a!!.getJSONArray(i).let { Fx(it.getString(0), it.getDouble(1).toFloat(), it.getBoolean(2), keys(it.getJSONArray(3))) }
+                    }.filter { it.type in FxStack.TYPES }
+                },
             )
             val tier = EditorTier.values().firstOrNull { it.name == j.optString("tier") } ?: EditorTier.SIMPLE
             return EditorProject(j.optString("uri"), tier, state, j.optString("profile", "standard"))
