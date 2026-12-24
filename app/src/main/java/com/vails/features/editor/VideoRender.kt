@@ -197,9 +197,13 @@ object VideoRender {
                profile: ExportProfile = ExportProfiles.DEFAULT): MediaAsset {
         val dir = File(context.cacheDir, "editor-render").apply { deleteRecursively(); mkdirs() }
         try {
-            fun local(source: String, name: String) = if (source.isEmpty()) null else File(dir, name).also { file ->
-                context.contentResolver.openInputStream(Uri.parse(source))!!.use { i -> file.outputStream().use { i.copyTo(it) } }
-            }.absolutePath
+            // Potongan dari sumber yang sama cukup disalin sekali.
+            val copies = HashMap<String, String>()
+            fun local(source: String, name: String) = if (source.isEmpty()) null else copies.getOrPut(source) {
+                File(dir, name).also { file ->
+                    context.contentResolver.openInputStream(Uri.parse(source))!!.use { i -> file.outputStream().use { i.copyTo(it) } }
+                }.absolutePath
+            }
             val main = probe(context, uri)
             require(main.video) { "media ini bukan video" }
             val clips = state.clips.mapIndexed { i, c ->

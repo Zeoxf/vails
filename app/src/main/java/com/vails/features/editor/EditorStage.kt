@@ -32,6 +32,35 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private var tier = EditorTier.SIMPLE
     private var shownVideo: Uri? = null
     private var playing = false
+    private var segments = emptyList<PlaySegment>()
+    private var segment = 0
+    private var seeking = false
+    /** Berkas yang sedang dimuat pemutar (bisa klip, bukan video utama). */
+    private var loaded: Uri? = null
+    private fun load(piece: PlaySegment) {
+        val uri = Uri.parse(piece.source)
+        if (uri != loaded) { video.setVideoURI(uri); loaded = uri }
+    }
+
+    /** Lanjut ke potongan berikutnya; di akhir potongan terakhir, berhenti. */
+    private fun advance() {
+        val now = segments.getOrNull(segment)
+        val next = segments.getOrNull(segment + 1)
+        if (!playing || now == null || next == null) return pause()
+        segment++
+        if (next.source != now.source || next.inMs != now.outMs) {
+            seeking = true
+            load(next)
+            // VideoView menyimpan posisi & perintah putar sampai berkas siap.
+            video.seekTo(next.inMs.toInt())
+            video.start()
+        }
+        video.removeCallbacks(stopAtEnd)
+        video.post(stopAtEnd)
+    }
+    /** Posisi ruler dari posisi pemutar, di dalam potongan yang sedang diputar. */
+    private fun rulerAt(source: Long) = segments.getOrNull(segment)
+        ?.let { (it.start + source - it.inMs).coerceIn(it.start, it.end) } ?: source
     private var root: View? = null
     private var closed = false
 
@@ -66,8 +95,11 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             if (!playing) return
             if (video.isPlaying) {
                 val at = video.currentPosition.toLong()
-                if (at >= session.endMs) return pause()
-                syncBar(at)
+                val now = segments.getOrNull(segment) ?: return pause()
+                // Setelah lompat, posisi lama bisa masih dilaporkan sesaat.
+                if (seeking && at >= now.inMs - 500 && at < now.outMs) seeking = false
+                if (!seeking && at >= now.outMs) return advance()
+                if (!seeking) syncBar(rulerAt(at))
             }
             video.postDelayed(this, 100)
         }
@@ -101,7 +133,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             if (r - l != or - ol || b - t != ob - ot) body.post { arrange(); fitDock() }
         }
         canvasBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> canvasBox.post { fitDock() } }
-        video.setOnCompletionListener { pause() }
+        video.setOnCompletionListener { advance() }
         container.addView(layout)
         root = layout
         state?.getString("tiers")?.takeIf { it.isNotEmpty() }?.let { requested = it.split(","); refreshCapabilities() }
@@ -191,7 +223,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private fun redraw(draft: EditState = session.engine.state) {
         val source = session.source
         video.visibility = if (session.isTimed) View.VISIBLE else View.GONE
-        if (session.isTimed && source != shownVideo) { playing = false; video.setVideoURI(source) }
+        if (session.isTimed && source != shownVideo) { playing = false; video.setVideoURI(source); loaded = source }
         if (!session.isTimed && shownVideo != null) video.stopPlayback()
         shownVideo = source.takeIf { session.isTimed }
         // Gagal merender (LUT/overlay/memori) tidak menjatuhkan layar; proyek tetap utuh.
@@ -245,13 +277,19 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private fun toggle() {
         if (playing) return pause()
         val start = session.engine.state.inMs
-        playFrom(if (session.timeMs >= start && session.timeMs < session.endMs - 100) session.timeMs else start)
+        val last = session.engine.state.playSegments(session.source.toString(), session.endMs).last().end
+        playFrom(if (session.timeMs >= start && session.timeMs < last - 100) session.timeMs else start)
     }
 
     private fun playFrom(ms: Long) {
         if (!session.isTimed) return
         video.removeCallbacks(stopAtEnd)
-        video.seekTo(ms.toInt())
+        segments = session.engine.state.playSegments(session.source.toString(), session.endMs)
+        segment = segments.indexOfLast { ms >= it.start }.coerceAtLeast(0)
+        seeking = false
+        val piece = segments[segment]
+        load(piece)
+        video.seekTo((piece.inMs + ms - piece.start).toInt())
         playing = true
         image.visibility = View.GONE
         handles.visibility = View.GONE
@@ -264,7 +302,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         video.pause()
         if (!playing) return
         playing = false
-        session.timeMs = video.currentPosition.toLong()
+        session.timeMs = rulerAt(video.currentPosition.toLong())
         redraw()
         showFrame(session.timeMs)
     }

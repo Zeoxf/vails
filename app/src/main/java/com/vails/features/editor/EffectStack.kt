@@ -85,7 +85,8 @@ object FxStack {
         if (type != "hue" && amount <= .001f) return null
         return when (type) {
             BLUR -> when {
-                blend >= .999f -> "gblur=sigma=" + n(sigma(amount, shortSide))
+                // RGB seperti preview: pada yuv420p, warna akan lebih buram daripada terang.
+                blend >= .999f -> "format=gbrp,gblur=sigma=" + n(sigma(amount, shortSide))
                 blend <= .001f -> null
                 // Asli jadi input pertama: saat enable=false, blend meloloskan gambar asli.
                 else -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(sigma(amount, shortSide))}[${tag}c];" +

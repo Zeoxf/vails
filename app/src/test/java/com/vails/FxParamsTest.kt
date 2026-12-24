@@ -19,7 +19,7 @@ class FxParamsTest {
     @Test fun oldProjectShapeUnchanged() {
         val old = Fx("blur", .4f)
         assertEquals(old, roundTrip(old))
-        assertEquals("gblur=sigma=4.000", FxStack.ffmpeg("blur", .4f, 500, "t"))
+        assertEquals("format=gbrp,gblur=sigma=4.000", FxStack.ffmpeg("blur", .4f, 500, "t"))
     }
     @Test fun valueAndKeysSurviveSave() {
         val fx = Fx("blur").key(blend, 0).key(blend, 1000).with(blend, .2f, 1000)

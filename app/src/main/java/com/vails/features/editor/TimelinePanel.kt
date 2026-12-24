@@ -30,9 +30,19 @@ object TimelinePanel {
     private fun video(ui: EditorUi, host: EditorHost, pinned: android.widget.LinearLayout) {
         val session = host.session
         val s = session.engine.state
-        if (session.isTimed) ui.chips(listOf(
-            Chip("Mulai di playhead") { host.edit(s.withIn(session.timeMs, session.durationMs)) },
-            Chip("Akhiri di playhead") { host.edit(s.withOut(session.timeMs, session.durationMs)) },
+        // Trim playhead hanya untuk video utama; di klip, pakai slider Awal/Akhir.
+        fun trim(next: () -> EditState) {
+            if (s.clips.isNotEmpty() && session.timeMs >= session.endMs) host.say("playhead ada di klip sambungan")
+            else host.edit(next())
+        }
+        if (session.isTimed) ui.chips(listOfNotNull(
+            if (session.hasVideo) Chip("✂ Potong") {
+                val next = s.splitAt(session.timeMs, session.durationMs, session.source.toString())
+                if (next != null) host.edit(next)
+                else host.say(if (s.clips.size >= MAX_CLIPS) "maksimal $MAX_CLIPS klip sambungan" else "geser playhead ke tengah klip")
+            } else null,
+            Chip("Mulai di playhead") { trim { s.withIn(session.timeMs, session.durationMs) } },
+            Chip("Akhiri di playhead") { trim { s.withOut(session.timeMs, session.durationMs) } },
         ), into = if (pinned.childCount > 0) pinned else ui.body)
         if (session.hasVideo) ui.section("Inspector klip") { clips(ui, host) }
         ui.section("Keyframe & kurva") { keyframes(ui, host) }

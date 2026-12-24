@@ -36,7 +36,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     val isTimed get() = durationMs > 0
     val endMs get() = engine.state.outMs.takeIf { it > 0 } ?: durationMs
     /** Panjang ruler; foto memakai 10 detik semu untuk keyframe. */
-    val lengthMs get() = if (durationMs > 0) durationMs + engine.state.clips.sumOf { it.lengthMs } else 10_000L
+    val lengthMs get() = if (durationMs > 0) if (engine.state.clips.isEmpty()) durationMs else endMs + engine.state.clips.sumOf { it.lengthMs } else 10_000L
 
     /** Muat media tanpa menyentuh riwayat edit. @return false bila tidak terbaca. */
     fun load(uri: Uri): Boolean = (loadPhoto(uri) || loadTimed(uri)).also { if (it) { meter = null; frame = null } }
@@ -45,7 +45,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     fun addClip(uri: Uri): String? {
         val st = engine.state
         if (!hasVideo) return "buka video utama dulu"
-        if (st.clips.size >= 6) return "maksimal 6 klip sambungan"
+        if (st.clips.size >= MAX_CLIPS) return "maksimal 6 klip sambungan"
         val ms = runCatching {
             check(retrieve(uri) { it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) } != null)
             MediaTrimmer.durationMs(context, uri)
