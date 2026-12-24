@@ -14,7 +14,7 @@ import com.vails.features.editor.*
 /** Isi inspector per section. Semua perubahan lewat [EditorHost.edit] agar Undo/Redo tetap utuh. */
 object StudioPanel {
     // Thumbnail disimpan agar tidak dirender ulang tiap panel dibangun (tiap edit).
-    private val thumbs = android.util.LruCache<String, Bitmap>(48)
+    private val thumbs = android.util.LruCache<String, Bitmap>(128)
 
     fun build(ui: EditorUi, host: EditorHost, section: StudioSection) = when (section) {
         StudioSection.COLOR -> color(ui, host)
@@ -164,14 +164,15 @@ object StudioPanel {
             Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
         }
         // Gambar preview dari paket didahulukan; selain itu efek dirender di atas bingkai asli.
-        fun thumbnail(e: Effect): Bitmap? {
+        val loader = LazyThumbs(results, thumbs)
+        // Renderer sendiri agar thread thumbnail tidak mengunci renderer preview.
+        val renderer = PhotoRenderer(ui.context.applicationContext)
+        fun thumbnail(e: Effect, view: ImageView, show: (Bitmap) -> Unit) {
             val file = e.preview
             val look = e.toggle(EditState())
             val key = file?.let { "${it.path}/${it.lastModified()}" }
-                ?: raw?.let { "${System.identityHashCode(it)}/${look.hashCode()}" } ?: return null
-            return thumbs.get(key) ?: runCatching {
-                if (file != null) decodePreview(file) else source?.let { host.session.renderer.render(it, look, 0) }
-            }.getOrNull()?.also { thumbs.put(key, it) }
+                ?: raw?.let { "${System.identityHashCode(it)}/${look.hashCode()}" } ?: return
+            loader.add(view, key, { if (file != null) decodePreview(file) else source?.let { renderer.render(it, look, 0) } }, show)
         }
         val screen = ui.context.resources.configuration
         // Landscape: panel berada di samping kanvas, jadi lebarnya bukan lebar layar.
@@ -182,6 +183,7 @@ object StudioPanel {
         }
         fun render() {
             results.removeAllViews()
+            loader.clear()
             val pool = if (selected == "recent") recent else EffectCatalog.filtered(items, selected, favorites)
             val shown = EffectCatalog.search(pool, query)
             if (shown.isEmpty()) results.addView(label(when {
@@ -209,19 +211,19 @@ object StudioPanel {
                         }
                     }
                     // Tanpa media belum ada gambar: ikon pengganti menjaga ukuran kartu.
-                    val thumb = thumbnail(e)
-                    cell.addView(ImageView(ui.context).apply {
+                    val image = ImageView(ui.context).apply {
                         background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.dp(12).toFloat() }
                         clipToOutline = true
-                        if (thumb != null) {
-                            scaleType = ImageView.ScaleType.CENTER_CROP
-                            setImageBitmap(thumb)
-                        } else {
-                            scaleType = ImageView.ScaleType.CENTER
-                            setImageResource(com.vails.core.R.drawable.ic_sparkles)
-                            setColorFilter(com.vails.core.theme.ThemeManager.current.colors.primary)
-                        }
-                    }, LinearLayout.LayoutParams(-1, ui.dp(84)))
+                        scaleType = ImageView.ScaleType.CENTER
+                        setImageResource(com.vails.core.R.drawable.ic_sparkles)
+                        setColorFilter(com.vails.core.theme.ThemeManager.current.colors.primary)
+                    }
+                    cell.addView(image, LinearLayout.LayoutParams(-1, ui.dp(84)))
+                    thumbnail(e, image) { bitmap ->
+                        image.clearColorFilter()
+                        image.scaleType = ImageView.ScaleType.CENTER_CROP
+                        image.setImageBitmap(bitmap)
+                    }
                     val marks = e.label + if (e.id in favorites) " ★" else ""
                     cell.addView(label(marks, "vt:text", 12f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
                     cell.addView(label(if (on) "● Terpasang" else e.category.label,

@@ -26,7 +26,8 @@ object EditorPresets {
         "neonedge", "outline", "bleach", "lightleak", "boxblur", "zoomblur", "radialblur", "dirblur",
         "tiltshift", "unsharp", "balance", "hexmosaic", "polar", "crt", "hologram", "noise",
         "flicker", "shake", "blockglitch", "scantear", "signalloss", "vhs", "dust", "filmburn",
-        "heathaze", "turbulence")
+        "heathaze", "turbulence",
+        "bloom", "neonglow", "halation", "streak", "dream", "clarity", "detail", "defocus", "bokeh", "halftone", "sketch", "paper")
 
     /** @throws Exception bila ada yang tidak valid. */
     fun effects(dir: File): List<PackEffect> {

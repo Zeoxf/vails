@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.44 (versionCode 93)
+- Galeri efek: thumbnail dirender hanya untuk kartu yang terlihat (maks. 3×3 per putaran), setelah scroll berhenti, di luar main thread.
+- 12 efek baru: Bloom, Neon Glow, Halation, Streak, Dream, Clarity, Detail Enhance, Defocus, Bokeh, Halftone, Sketch, Paper.
+
 ### 1.4.43 (versionCode 92)
 - Perbaikan 4 unit test yang gagal: 34 efek baru didaftarkan di `EditorPresets.EFFECT_TYPES`, kekuatan Heat Haze digandakan agar terlihat pada gambar kecil, dan daftar kategori Blur di tes diperbarui.
 
