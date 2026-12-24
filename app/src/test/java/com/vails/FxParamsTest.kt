@@ -77,4 +77,11 @@ class FxParamsTest {
         expected.forEachIndexed { x, v -> assertEquals(v.toFloat(), (px[24 + x] and 255).toFloat(), 1f) }
         assertTrue(px.all { it ushr 24 == 255 })
     }
+    @Test fun glowRadiusKeepsOldDefaultAndExports() {
+        val glow = Fx("glow")
+        assertEquals(FxStack.ffmpeg("glow", .5f, 500, "t"), FxStack.ffmpeg("glow", .5f, 500, "t", radius = glow.radiusAt(0)))
+        val wide = glow.with(FxParams.GLOW_RADIUS, 1f, 0)
+        assertEquals(wide, roundTrip(wide))
+        assertTrue("sigma=15.000" in FxStack.ffmpeg("glow", .5f, 500, "t", radius = wide.radiusAt(0))!!)
+    }
 }

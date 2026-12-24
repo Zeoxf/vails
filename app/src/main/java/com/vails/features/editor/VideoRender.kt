@@ -92,11 +92,11 @@ object VideoRender {
         if (lut != null) out.add("lut3d=file=$lut")
         var label = 0
         state.fx.filter { it.on }.forEach { fx ->
-            fun one(a: Float, b: Float) = FxStack.ffmpeg(fx.type, a, shortSide, "fx${label++}", b)
-            if (!fx.animated || lengthMs <= 0) one(fx.amountAt(state.inMs), fx.blendAt(state.inMs))?.let { out.add(it) }
+            fun one(a: Float, b: Float, r: Float) = FxStack.ffmpeg(fx.type, a, shortSide, "fx${label++}", b, r)
+            if (!fx.animated || lengthMs <= 0) one(fx.amountAt(state.inMs), fx.blendAt(state.inMs), fx.radiusAt(state.inMs))?.let { out.add(it) }
             else {
-                val parts = segments(lengthMs) { t, q -> quantize(fx.amountAt(state.inMs + t), q) to quantize(fx.blendAt(state.inMs + t), q) }
-                parts.forEachIndexed { i, (from, to, v) -> one(v.first, v.second)?.let { out.add(it + window(i, parts.size, from, to)) } }
+                val parts = segments(lengthMs) { t, q -> Triple(quantize(fx.amountAt(state.inMs + t), q), quantize(fx.blendAt(state.inMs + t), q), quantize(fx.radiusAt(state.inMs + t), q)) }
+                parts.forEachIndexed { i, (from, to, v) -> one(v.first, v.second, v.third)?.let { out.add(it + window(i, parts.size, from, to)) } }
             }
         }
         if (state.vignette) out.add("vignette")

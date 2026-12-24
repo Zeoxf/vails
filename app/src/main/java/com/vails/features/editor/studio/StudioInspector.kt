@@ -79,7 +79,7 @@ class StudioInspector(
         orientation = VERTICAL
         tag = "vt:card"
         setPadding(dp(6), dp(2), dp(6), dp(4))
-        val head = LinearLayout(context)
+        val head = LinearLayout(context).apply { isBaselineAligned = false }
         head.addView(icon(R.drawable.ic_folder_open, "Buka Media", onOpen), LayoutParams(dp(48), dp(48)))
         head.addView(handle, LayoutParams(0, dp(48), 1f))
         head.addView(icon(R.drawable.ic_reset, "Reset edit", onReset), LayoutParams(dp(48), dp(48)))

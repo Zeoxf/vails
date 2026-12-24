@@ -34,11 +34,9 @@ object FxPanel {
                 else fx.copy(keys = (fx.keys.filter { it.timeMs != now } + Keyframe(now, v)).sortedBy { it.timeMs }),
             )
             val isOpen = expanded(open, s.fx.size) == i
-            ui.section("${i + 1}. ${fx.label}" + if (fx.on) "" else " (mati)") {
-            ui.chips(
-                Chip(if (fx.on) "Aktif" else "Mati", fx.on) { host.edit(set(fx.copy(on = !fx.on))) },
-                Chip(if (isOpen) "Terbuka ▾" else "Atur ▸", isOpen) { open = i; host.rebuild() },
-            )
+            ui.section("") {
+            ui.cardHeader("${i + 1}. ${fx.label}" + if (fx.on) "" else " (mati)", isOpen, { open = i; host.rebuild() },
+                Chip(if (fx.on) "Aktif" else "Mati", fx.on) { host.edit(set(fx.copy(on = !fx.on))) })
             if (isOpen) {
             ui.chips(
                 Chip("▲") { open = (i - 1).coerceAtLeast(0); host.edit(FxStack.move(s, i, -1)) },

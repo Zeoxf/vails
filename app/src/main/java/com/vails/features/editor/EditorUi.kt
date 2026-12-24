@@ -67,7 +67,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
             setPadding(dp(Space.ONE_HALF), dp(Space.ONE), dp(Space.ONE_HALF), dp(Space.ONE_HALF))
         }
         val width = outer.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
-        card.addView(TextView(context).apply {
+        if (title.isNotEmpty()) card.addView(TextView(context).apply {
             text = title; textSize = Type.BODY; tag = "vt:text"
             setPadding(dp(Space.HALF), 0, 0, dp(Space.HALF))
         })
@@ -75,6 +75,20 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         panel = card
         cardWidth = width - dp(32)
         try { body() } finally { panel = outer; cardWidth = previous }
+    }
+
+    /** Judul yang bisa diketuk (mengisi sisa baris) dengan satu chip di kanan. */
+    fun cardHeader(title: String, open: Boolean, onToggle: () -> Unit, action: Chip) {
+        val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(context).apply {
+            text = "$title  ${if (open) "▾" else "▸"}"
+            textSize = Type.BODY; tag = "vt:text"
+            minHeight = dp(Space.TOUCH); gravity = Gravity.CENTER_VERTICAL
+            contentDescription = if (open) "$title, terbuka" else "Buka $title"
+            setOnClickListener { onToggle() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(chip(action))
+        panel.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
     fun text(value: String, muted: Boolean = true) = TextView(context).apply {

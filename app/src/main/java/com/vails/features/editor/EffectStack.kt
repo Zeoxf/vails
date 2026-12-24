@@ -14,6 +14,7 @@ data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true,
         return p.clean(EditState(exposure = v.value, exposureKeys = v.keys).exposureAt(t))
     }
     fun blendAt(t: Long) = if (FxParams.BLEND in FxParams.extras(type)) paramAt(FxParams.BLEND, t) else 1f
+    fun radiusAt(t: Long) = if (FxParams.GLOW_RADIUS in FxParams.extras(type)) paramAt(FxParams.GLOW_RADIUS, t) else .5f
     val animated get() = allKeys.isNotEmpty()
     /** Keyframe yang benar-benar dirender: parameter tak dikenal tidak ikut. */
     val allKeys get() = keys + FxParams.extras(type).flatMap { params[it.id]?.keys.orEmpty() }
@@ -55,7 +56,7 @@ object FxStack {
     fun unsharp(amount: Float) = amount * 2f
     fun motionRadius(amount: Float, shortSide: Int) = (amount * .04f * shortSide).roundToInt()
     fun block(amount: Float, shortSide: Int) = (amount * .06f * shortSide).roundToInt().coerceIn(1, 1024)
-    fun glowSigma(shortSide: Int) = .015f * shortSide
+    fun glowSigma(shortSide: Int, radius: Float = .5f) = .03f * radius * shortSide
     fun lensK(amount: Float) = amount * .3f
     fun grain(amount: Float) = (amount * 40).roundToInt()
     fun degrees(amount: Float) = amount * 360f - 180f
@@ -79,7 +80,7 @@ object FxStack {
     }
 
     /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
-    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f): String? {
+    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f, radius: Float = .5f): String? {
         fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
         if (type != "hue" && amount <= .001f) return null
         return when (type) {
@@ -92,7 +93,7 @@ object FxStack {
             }
             SHARPEN -> "unsharp=5:5:" + n(unsharp(amount))
             "motion" -> motionRadius(amount, shortSide).takeIf { it >= 1 }?.let { "avgblur=sizeX=$it:sizeY=1" }
-            "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide))}[${tag}c];" +
+            "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide, radius))}[${tag}c];" +
                 "[${tag}a][${tag}c]blend=all_mode=screen:all_opacity=${n(amount)}"
             "flare" -> {
                 val light = "${n(amount * 255)}*exp(-(pow(X-W*0.3,2)+pow(Y-H*0.3,2))/(2*pow(0.15*min(W,H),2)))"
@@ -121,7 +122,7 @@ object FxStack {
 
 /** Kernel piksel ARGB murni, tanpa Android, agar bisa diuji. */
 object PixelFx {
-    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f) {
+    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f, radius: Float = .5f) {
         if (type != "hue" && amount <= .001f || blend <= .001f) return
         val original = if (blend < .999f) px.copyOf() else null
         val side = minOf(w, h)
@@ -129,7 +130,7 @@ object PixelFx {
             FxStack.BLUR -> blur(px, w, h, FxStack.sigma(amount, side))
             FxStack.SHARPEN -> sharpen(px, w, h, FxStack.unsharp(amount))
             "motion" -> motion(px, w, h, FxStack.motionRadius(amount, side))
-            "glow" -> glow(px, w, h, FxStack.glowSigma(side), amount)
+            "glow" -> glow(px, w, h, FxStack.glowSigma(side, radius), amount)
             "flare" -> flare(px, w, h, amount)
             "pixel" -> pixelate(px, w, h, FxStack.block(amount, side))
             "lens" -> lens(px, w, h, FxStack.lensK(amount))
