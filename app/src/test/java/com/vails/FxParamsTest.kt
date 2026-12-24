@@ -69,4 +69,12 @@ class FxParamsTest {
         val chain = VideoRender.videoFilter(EditState(fx = listOf(fx)), null, lengthMs = 1000)
         assertTrue("all_opacity=" in chain && "enable=" in chain)
     }
+    /** Nilai acuan dari FFmpeg: gblur=sigma=1 pada kotak putih 2x2 di bingkai 8x8, baris ke-4. */
+    @Test fun previewBlurMatchesFfmpeg() {
+        val px = IntArray(64) { if (it % 8 in 3..4 && it / 8 in 3..4) -1 else -0x1000000 }
+        PixelFx.blur(px, 8, 8, 1f)
+        val expected = intArrayOf(3, 10, 37, 137, 137, 37, 10, 3)
+        expected.forEachIndexed { x, v -> assertEquals(v.toFloat(), (px[24 + x] and 255).toFloat(), 1f) }
+        assertTrue(px.all { it ushr 24 == 255 })
+    }
 }

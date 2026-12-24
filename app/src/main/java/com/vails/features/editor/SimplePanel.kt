@@ -19,7 +19,7 @@ object SimplePanel {
         when (host.simpleTab) {
             0 -> {
                 host.filters.select(s.filter)
-                ui.add(host.filters)
+                ui.section("Pilih filter") { ui.add(host.filters) }
             }
             1 -> {
                 val signed = { v: Float -> "%+.2f".format(v) }
@@ -29,17 +29,17 @@ object SimplePanel {
                 ui.adjust("Saturasi", 0f, 2f, s.saturation, 1f, times, { host.preview(s.copy(saturation = it)) }) { host.edit(s.copy(saturation = it)) }
             }
             2 -> {
-                ui.tiles(listOf(
+                ui.section("Cepat") { ui.tiles(listOf(
                     Tile("Vignette", s.vignette) { host.edit(s.copy(vignette = !s.vignette)) },
                     Tile("Putar 90°", s.rotation != 0) { host.edit(s.copy(rotation = (s.rotation + 90) % 360)) },
-                ), max = 2)
+                ), max = 2) }
                 FxPanel.build(ui, host)
             }
             else -> {
-                ui.tiles(listOf("none", "1:1", "4:5", "16:9", "9:16").map { r ->
+                ui.section("Rasio crop") { ui.tiles(listOf("none", "1:1", "4:5", "16:9", "9:16").map { r ->
                     Tile(if (r == "none") "Utuh" else r, s.crop == r, ratio(ui, r)) { host.edit(s.copy(crop = r)) }
-                }, minCellDp = 60, max = 5)
-                ui.trim(host)
+                }, minCellDp = 60, max = 5) }
+                if (host.session.isTimed) ui.section("Durasi") { ui.trim(host) }
             }
         }
         if (host.session.isTimed) ui.text("Preview diam menampilkan warna/crop. Ekspor video yang diedit di-render (butuh FFmpeg); tanpa efek hanya dipotong.")

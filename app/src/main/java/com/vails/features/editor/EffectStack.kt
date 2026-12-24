@@ -231,15 +231,29 @@ object PixelFx {
         }
     }
 
-    /** Tiga box blur berurutan mendekati Gaussian. */
+    /** Sama dengan filter gblur FFmpeg (steps=1, rekursif) agar preview dan ekspor cocok; biaya tidak naik dengan sigma. */
     fun blur(px: IntArray, w: Int, h: Int, sigma: Float) {
-        if (sigma < .3f) return
-        // Sigma kecil tetap minimal radius 1; tanpa ini blur lemah hilang di preview tetapi muncul di ekspor.
-        val r = maxOf(1, ((sqrt(1f + 4f * sigma * sigma) - 1f) / 2f).roundToInt())
-        val tmp = IntArray(px.size)
-        repeat(3) {
-            box(px, tmp, h, w, w, 1, r)
-            box(tmp, px, w, h, 1, w, r)
+        if (sigma <= 0f) return
+        val lambda = sigma.toDouble() * sigma / 2
+        val nu = ((1 + 2 * lambda - sqrt(1 + 4 * lambda)) / (2 * lambda)).toFloat()
+        val edge = 1f / (1f - nu)
+        val scale = (nu / lambda).toFloat().let { it * it }
+        val plane = FloatArray(px.size)
+        fun pass(start: Int, length: Int, step: Int) {
+            val last = start + (length - 1) * step
+            plane[start] *= edge
+            var i = start + step
+            while (i <= last) { plane[i] += nu * plane[i - step]; i += step }
+            plane[last] *= edge
+            i = last
+            while (i > start) { plane[i - step] += nu * plane[i]; i -= step }
+        }
+        for (shift in 0..24 step 8) {
+            for (i in px.indices) plane[i] = (px[i] ushr shift and 255).toFloat()
+            for (y in 0 until h) pass(y * w, w, 1)
+            for (x in 0 until w) pass(x, h, w)
+            val keep = (0xff shl shift).inv()
+            for (i in px.indices) px[i] = (px[i] and keep) or ((plane[i] * scale).roundToInt().coerceIn(0, 255) shl shift)
         }
     }
 

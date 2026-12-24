@@ -14,6 +14,9 @@ enum class TimelineLayer(val label: String) {
     VIDEO("Video"), OVERLAY("Overlay"), AUDIO("Audio");
 
     companion object {
+        /** Jumlah selang ruler: satu label tiap ±64dp. */
+        fun ticks(trackDp: Float) = (trackDp / 64f).toInt().coerceIn(2, 8)
+
         /** Lajur pada posisi [y]; null untuk ruler atau di luar view. */
         fun at(y: Float, height: Float): TimelineLayer? =
             if (height <= 0f || y < 0f) null else values().getOrNull((y / (height / 4f)).toInt() - 1)
@@ -62,10 +65,11 @@ class TimelineView(
         val row = selected.ordinal + 1
         canvas.drawRoundRect(0f, row * lane + 2 * d, width.toFloat(), (row + 1) * lane - 2 * d, 8 * d, 8 * d, paint)
         paint.color = theme.muted
-        for (i in 0..4) {
-            val t = length * i / 4
+        val ticks = TimelineLayer.ticks((width - gutter) / d)
+        for (i in 0..ticks) {
+            val t = length * i / ticks
             canvas.drawLine(x(t), lane - 8 * d, x(t), lane, paint)
-            if (i < 4) canvas.drawText(TimeFormat.clock(t), x(t) + 2 * d, lane - 10 * d, paint)
+            if (i < ticks) canvas.drawText(TimeFormat.clock(t), x(t) + 2 * d, lane - 10 * d, paint)
         }
         listOf(if (session.isTimed) "Video" else "Foto", "Overlay", "Audio").forEachIndexed { i, name ->
             canvas.drawText(name, 0f, (i + 1) * lane + lane / 2 + 4 * d, paint)
@@ -83,6 +87,12 @@ class TimelineView(
         if (st.track2.isNotEmpty()) bar(canvas, 3, st.track2OffsetMs, length, theme.warn)
         (st.exposureKeys + st.contrastKeys + st.saturationKeys).forEach { diamond(canvas, x(it.timeMs), lane * 1.5f, theme.onBackground) }
         st.fx.flatMap { it.allKeys }.forEach { diamond(canvas, x(it.timeMs), lane * 1.8f, theme.warn) }
+        // Bingkai lajur terpilih digambar di atas klip agar tetap terlihat.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2 * d
+        paint.color = theme.primary
+        canvas.drawRoundRect(gutter + d, row * lane + 3 * d, width - d, (row + 1) * lane - 3 * d, 8 * d, 8 * d, paint)
+        paint.style = Paint.Style.FILL
         paint.color = theme.bad
         canvas.drawRect(x(session.timeMs) - d, 0f, x(session.timeMs) + d, height.toFloat(), paint)
         canvas.drawCircle(x(session.timeMs), 5 * d, 5 * d, paint)

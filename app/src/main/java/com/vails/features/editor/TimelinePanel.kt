@@ -10,7 +10,7 @@ object TimelinePanel {
         val session = host.session
         ui.header("Timeline", SimplePanel.mediaActions(host))
         val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() })
-        ui.view(timeline, 168)
+        ui.view(timeline, if (ui.context.resources.configuration.screenHeightDp >= 640) 200 else 168)
         ui.chips(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } })
         when (host.layer) {
             TimelineLayer.VIDEO -> video(ui, host)
@@ -18,9 +18,10 @@ object TimelinePanel {
             TimelineLayer.AUDIO -> audio(ui, host, caps)
         }
 
-        ui.text("Proyek")
-        ui.chips((1..3).map { n -> Chip("Slot $n", n == host.slot) { host.slot = n; host.rebuild() } })
-        ui.chips(Chip("Simpan proyek") { host.saveProject() }, Chip("Muat proyek") { host.loadProject() })
+        ui.section("Proyek") {
+            ui.chips((1..3).map { n -> Chip("Slot $n", n == host.slot) { host.slot = n; host.rebuild() } })
+            ui.chips(Chip("Simpan proyek") { host.saveProject() }, Chip("Muat proyek") { host.loadProject() })
+        }
     }
 
     private fun video(ui: EditorUi, host: EditorHost) {
@@ -30,9 +31,9 @@ object TimelinePanel {
             Chip("Mulai di playhead") { host.edit(s.withIn(session.timeMs, session.durationMs)) },
             Chip("Akhiri di playhead") { host.edit(s.withOut(session.timeMs, session.durationMs)) },
         )
-        keyframes(ui, host)
-        if (session.hasVideo) clips(ui, host)
-        if (session.isTimed) {
+        if (session.hasVideo) ui.section("Inspector klip") { clips(ui, host) }
+        ui.section("Keyframe & kurva") { keyframes(ui, host) }
+        if (session.isTimed) ui.section("Trim & render") {
             ui.trim(host)
             ui.chips(Chip("Render video") { session.renderVideo() })
         }
@@ -93,7 +94,7 @@ object TimelinePanel {
                 Chip("Mulai di scrubber") { host.edit(s.copy(track2OffsetMs = session.timeMs)) },
                 Chip("Lepas audio") { host.edit(s.copy(track2 = "")) },
             ) else emptyList())
-        if (has) ui.slider("Volume track 2", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
+        if (has) ui.compactSlider("Volume", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
         if (caps.has(EditorFeature.AUDIO_MASTER)) ui.chips(Chip("Campur → WAV") { session.master(0) })
     }
 
@@ -109,8 +110,8 @@ object TimelinePanel {
         fun replace(next: Clip) = host.edit(s.copy(clips = list.toMutableList().also { it[index] = next }))
         val length = clip.durationMs.toFloat()
         val clock = { v: Float -> TimeFormat.clock(v.toLong()) }
-        ui.slider("Awal klip", 0f, length, clip.inMs.toFloat(), clock) { replace(clip.copy(inMs = it.toLong().coerceAtMost(clip.outMs - 100).coerceAtLeast(0))) }
-        ui.slider("Akhir klip", 0f, length, clip.outMs.toFloat(), clock) { replace(clip.copy(outMs = it.toLong().coerceAtLeast(clip.inMs + 100))) }
+        ui.compactSlider("Awal", 0f, length, clip.inMs.toFloat(), clock) { replace(clip.copy(inMs = it.toLong().coerceAtMost(clip.outMs - 100).coerceAtLeast(0))) }
+        ui.compactSlider("Akhir", 0f, length, clip.outMs.toFloat(), clock) { replace(clip.copy(outMs = it.toLong().coerceAtLeast(clip.inMs + 100))) }
         ui.chips(
             Chip("Majukan") {
                 if (index > 0) {

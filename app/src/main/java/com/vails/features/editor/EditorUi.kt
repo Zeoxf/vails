@@ -46,9 +46,36 @@ object KitSpec {
     fun columns(widthDp: Int, minCellDp: Int, max: Int) = (widthDp / minCellDp).coerceIn(1, max)
 }
 
+/** Token ukuran bersama (kelipatan 8dp, setengah langkah 4dp). Warna tetap dari tema. */
+object Space { const val HALF = 4; const val ONE = 8; const val ONE_HALF = 12; const val TOUCH = 48 }
+object Type { const val TITLE = 16f; const val BODY = 14f; const val CAPTION = 12f }
+
 /** Komponen bersama ketiga tier. Tag vt:* diberi warna tema oleh core lewat ViewStyler. */
-class EditorUi(val context: Context, private val panel: LinearLayout) {
+class EditorUi(val context: Context, private var panel: LinearLayout) {
     fun dp(v: Int) = (v * context.resources.displayMetrics.density).toInt()
+
+    /** Lebar isi saat di dalam kartu (kartu baru belum punya lebar). */
+    private var cardWidth = 0
+
+    /** Kartu berjudul; semua komponen yang dibuat di [body] masuk ke dalamnya. */
+    fun section(title: String, body: () -> Unit) {
+        val outer = panel
+        val previous = cardWidth
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            tag = "vt:card"
+            setPadding(dp(Space.ONE_HALF), dp(Space.ONE), dp(Space.ONE_HALF), dp(Space.ONE_HALF))
+        }
+        val width = outer.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
+        card.addView(TextView(context).apply {
+            text = title; textSize = Type.BODY; tag = "vt:text"
+            setPadding(dp(Space.HALF), 0, 0, dp(Space.HALF))
+        })
+        outer.addView(card, margins(-1, -2))
+        panel = card
+        cardWidth = width - dp(32)
+        try { body() } finally { panel = outer; cardWidth = previous }
+    }
 
     fun text(value: String, muted: Boolean = true) = TextView(context).apply {
         text = value
@@ -62,7 +89,7 @@ class EditorUi(val context: Context, private val panel: LinearLayout) {
         tag = "vt:chip"
         isSelected = c.selected
         gravity = Gravity.CENTER
-        minHeight = dp(44)
+        minHeight = dp(Space.TOUCH)
         minWidth = dp(56)
         setPadding(dp(14), dp(6), dp(14), dp(6))
         setOnClickListener { c.action() }
@@ -104,7 +131,7 @@ class EditorUi(val context: Context, private val panel: LinearLayout) {
 
     /** Grid selebar panel, tanpa gulir horizontal. */
     fun tiles(items: List<Tile>, minCellDp: Int = 96, max: Int = 3) {
-        val px = panel.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
+        val px = cardWidth.takeIf { it > 0 } ?: panel.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
         val columns = KitSpec.columns((px / context.resources.displayMetrics.density).toInt(), minCellDp, max)
         val tint = com.vails.core.theme.ThemeManager.current.colors.primary
         items.chunked(columns).forEach { part ->

@@ -20,6 +20,9 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
     private fun dp(v: Int) = (v * d).toInt()
     private val narrow = resources.configuration.screenWidthDp < 380
 
+    /** 48dp bila muat; layar sempit diperkecil agar pill mode tidak terjepit. */
+    private val touch = resources.configuration.screenWidthDp.let { if (it >= 420) 48 else if (it >= 380) 44 else 40 }
+
     private fun round(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = radius * d
@@ -60,7 +63,7 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
     init {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(4), dp(8), dp(4))
-        listOf(menu, undo, redo).forEach { addView(it, LayoutParams(dp(36), -1)) }
+        listOf(menu, undo, redo).forEach { addView(it, LayoutParams(dp(touch), -1)) }
         addView(pill, LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4) })
         addView(export, LayoutParams(-2, dp(40)).apply { marginStart = dp(8) })
     }
