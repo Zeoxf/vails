@@ -23,14 +23,30 @@ class CurveView(
     private fun y(v: Float) = (.5f - (v - center)) * height
 
     override fun onDraw(canvas: Canvas) {
+        val theme = com.vails.core.theme.ThemeManager.current.colors
+        val d = resources.displayMetrics.density
+        val line = Paint(Paint.ANTI_ALIAS_FLAG)
+        line.color = theme.surfaceHigh
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 12 * d, 12 * d, line)
+        line.color = theme.outline
+        for (i in 1..3) {
+            canvas.drawRect(0f, height * i / 4f, width.toFloat(), height * i / 4f + d, line)
+            canvas.drawRect(width * i / 4f, 0f, width * i / 4f + d, height.toFloat(), line)
+        }
         val list = draft ?: keys()
-        canvas.drawLine(0f, height / 2f, width.toFloat(), height / 2f, Paint().apply { color = Color.GRAY })
         if (list.isEmpty()) return
         val state = EditState(exposureKeys = list)
+        line.color = theme.primary
+        line.strokeWidth = 3 * d
+        line.strokeCap = Paint.Cap.ROUND
         for (px in 0 until width step 6) canvas.drawLine(
             px.toFloat(), y(state.exposureAt(px * lengthMs / width)),
-            px + 6f, y(state.exposureAt((px + 6) * lengthMs / width)), paint)
-        list.forEach { canvas.drawCircle(x(it.timeMs), y(it.value), if (it.timeMs == selected) 18f else 11f, paint) }
+            px + 6f, y(state.exposureAt((px + 6) * lengthMs / width)), line)
+        list.forEach {
+            val on = it.timeMs == selected
+            line.color = if (on) theme.onBackground else theme.accent
+            canvas.drawCircle(x(it.timeMs), y(it.value), (if (on) 9 else 6) * d, line)
+        }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {

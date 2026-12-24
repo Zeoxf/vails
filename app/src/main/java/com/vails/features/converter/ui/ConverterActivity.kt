@@ -312,6 +312,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         // 3-5. Mode, preset, alat
         upper.addView(text("Mode", 15f, c.onBackground))
         modeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        upper.addView(text("Mode konversi", 15f, c.onBackground))
         upper.addView(modeRow)
         upper.addView(text("Preset hasil", 15f, c.onBackground))
         targets = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -385,6 +386,9 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         setPadding(Ui.dp(activity, 4), Ui.dp(activity, 8), Ui.dp(activity, 4), Ui.dp(activity, 6))
         isSelected = on
         setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+        // Kartu 16dp yang sama dengan kartu alat editor.
+        background = ThemeManager.current.tile()
+        setTextColor(ThemeManager.current.chipTextColors())
         compoundDrawableTintList = textColors
     }
 

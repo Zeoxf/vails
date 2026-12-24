@@ -9,12 +9,28 @@ object TimelinePanel {
     fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile, pinned: android.widget.LinearLayout) {
         val session = host.session
         ui.header("Timeline", SimplePanel.mediaActions(host))
-        val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() })
+        val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() },
+            host.selectedClip, { host.selectedClip = it }, { old, new ->
+            val s = session.engine.state
+            host.selectedKey = new
+            host.edit(s.copy(
+                exposureKeys = s.exposureKeys.retimed(old, new),
+                contrastKeys = s.contrastKeys.retimed(old, new),
+                saturationKeys = s.saturationKeys.retimed(old, new),
+                fx = s.fx.map { f -> f.copy(keys = f.keys.retimed(old, new),
+                    params = f.params.mapValues { it.value.copy(keys = it.value.keys.retimed(old, new)) }) },
+            ))
+        }) { from, to ->
+            val s = session.engine.state
+            host.selectedClip = to
+            host.edit(s.copy(clips = TimelineLayer.moved(s.clips, from, to)))
+        }
         // Layar tinggi: track disematkan. Layar pendek/landscape: ikut tergulir agar inspector tetap muat.
         if (ui.context.resources.configuration.screenHeightDp >= 640)
-            pinned.addView(timeline, android.widget.LinearLayout.LayoutParams(-1, ui.dp(168)))
-        else ui.view(timeline, 168)
-        ui.chips(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } })
+            pinned.addView(timeline, android.widget.LinearLayout.LayoutParams(-1, ui.dp(192)))
+        else ui.view(timeline, 192)
+        ui.bar(listOf(1, 2, 4).map { z -> Chip("Zoom ${z}x", z == TimelineLayer.zoom) { TimelineLayer.zoom = z; host.rebuild() } }, "vt:nav")
+        ui.bar(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } }, "vt:nav")
         when (host.layer) {
             TimelineLayer.VIDEO -> video(ui, host, pinned)
             TimelineLayer.OVERLAY -> overlay(ui, host)
@@ -35,7 +51,7 @@ object TimelinePanel {
             if (s.clips.isNotEmpty() && session.timeMs >= session.endMs) host.say("playhead ada di klip sambungan")
             else host.edit(next())
         }
-        if (session.isTimed) ui.chips(listOfNotNull(
+        if (session.isTimed) ui.bar(listOfNotNull(
             if (session.hasVideo) Chip("✂ Potong") {
                 val next = s.splitAt(session.timeMs, session.durationMs, session.source.toString())
                 if (next != null) host.edit(next)
@@ -59,7 +75,7 @@ object TimelinePanel {
         val param = host.keyParam
         val list = s.keys(param)
         val selected = list.firstOrNull { it.timeMs == host.selectedKey }
-        ui.chips(KeyParam.values().map { p -> Chip(p.label, p == param) { host.keyParam = p; host.selectedKey = null; host.rebuild() } })
+        ui.bar(KeyParam.values().map { p -> Chip(p.label, p == param) { host.keyParam = p; host.selectedKey = null; host.rebuild() } }, "vt:nav")
         ui.text("Inspector ${param.label} · scrubber ${TimeFormat.clock(now)} · " +
             (selected?.let { "titik ${TimeFormat.clock(it.timeMs)} = %.2f (%s)".format(it.value, if (it.ease) "ease" else "linear") }
                 ?: "belum ada titik dipilih"), muted = false)
@@ -77,12 +93,12 @@ object TimelinePanel {
             val t = selected?.timeMs ?: return host.say("ketuk titik pada kurva dulu")
             keys(list.map { if (it.timeMs == t) it.copy(ease = ease) else it })
         }
-        ui.chips(
+        ui.bar(listOf(
             Chip("Linear", selected?.ease == false) { setEase(false) },
             Chip("Ease", selected?.ease == true) { setEase(true) },
             Chip("Hapus titik") { selected?.let { k -> keys(list - k) } },
             Chip("Hapus semua") { keys(emptyList()) },
-        )
+        ))
     }
 
     private fun overlay(ui: EditorUi, host: EditorHost) {

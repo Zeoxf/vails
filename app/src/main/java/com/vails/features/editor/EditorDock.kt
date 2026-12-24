@@ -42,7 +42,7 @@ class EditorDock(
 
     private fun cell() = LayoutParams(0, -1, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
 
-    private fun tab(label: String, icon: Int, action: () -> Unit) = button(label, "vt:chip", action).also {
+    private fun tab(label: String, icon: Int, action: () -> Unit) = button(label, "vt:tile", action).also {
         it.textSize = 11f
         it.setPadding(0, dp(10), 0, dp(7))
         it.compoundDrawablePadding = dp(2)
@@ -59,10 +59,11 @@ class EditorDock(
         }) { onTool(i) }
     }
     private val export = tab(DockSpec.EXPORT, com.vails.core.R.drawable.ic_download, onExport)
+        .also { it.tag = "vt:btn.primary" }
 
     init {
         orientation = VERTICAL
-        tag = "vt:card"
+        tag = "vt:panel"
         setPadding(dp(6), dp(6), dp(6), dp(6))
         addView(tabRow, LayoutParams(-1, dp(64)))
         addView(pinned, LayoutParams(-1, -2))

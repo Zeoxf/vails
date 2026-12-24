@@ -2,7 +2,9 @@ package com.vails
 
 import com.vails.features.editor.CanvasFit
 import com.vails.features.editor.DockSpec
+import com.vails.features.editor.Keyframe
 import com.vails.features.editor.TimelineLayer
+import com.vails.features.editor.retimed
 import com.vails.features.editor.EditState
 import com.vails.features.editor.EffectCatalog
 import com.vails.features.editor.Filters
@@ -51,5 +53,25 @@ class EditorDockTest {
     @Test fun everyFilterChangesTheMatrixExceptOriginal() {
         val original = EditState().matrix().toList()
         Filters.ALL.forEach { (id, _) -> assertEquals(id == "none", EditState(filter = id).matrix().toList() == original) }
+    }
+
+    @Test fun ketukanMemilihKlipSambungan() {
+        assertNull(TimelineLayer.clipAt(500, 1000, listOf(200L, 300L)))
+        assertEquals(0, TimelineLayer.clipAt(1000, 1000, listOf(200L, 300L)))
+        assertEquals(1, TimelineLayer.clipAt(1200, 1000, listOf(200L, 300L)))
+        assertNull(TimelineLayer.clipAt(1500, 1000, listOf(200L, 300L)))
+    }
+
+    @Test fun zoomDanUrutanKlip() {
+        assertEquals(0L, TimelineLayer.windowStart(100, 500, 1000))
+        assertEquals(250L, TimelineLayer.windowStart(500, 500, 1000))
+        assertEquals(500L, TimelineLayer.windowStart(990, 500, 1000))
+        assertEquals(listOf("b", "c", "a"), TimelineLayer.moved(listOf("a", "b", "c"), 0, 2))
+    }
+
+    @Test fun keyframeDipindahDanMenggantikanTujuan() {
+        val keys = listOf(Keyframe(100, 1f), Keyframe(500, 2f))
+        assertEquals(listOf(Keyframe(500, 1f)), keys.retimed(100, 500))
+        assertEquals(keys, keys.retimed(300, 500))
     }
 }

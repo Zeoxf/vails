@@ -103,6 +103,7 @@ ThemeManager.select("vails-aurora")   // simpan + notifikasi semua listener
 | Tag | Efek |
 |---|---|
 | `vt:window` `vt:card` `vt:input` `vt:btn.primary` `vt:btn.ghost` `vt:iconbtn` `vt:pill` `vt:vtile` `vt:divider` `vt:chip` | latar (+ warna teks bila relevan) |
+| `vt:tile` `vt:nav` `vt:panel` `vt:seek` | kartu pilihan, navigasi mode/section, panel editor 16dp, warna slider |
 | `vt:drawer.left` `vt:drawer.right` `vt:drawer.item` | panel & baris drawer (state `activated`) |
 | `vt:table` `vt:table.header` | pembungkus tabel (border) & header gradien; baris zebra: `ThemeApplier.tableRow(index, last)` |
 | `vt:text` `vt:text.muted` `vt:text.accent` `vt:text.primary` `vt:text.onprimary` | warna teks |

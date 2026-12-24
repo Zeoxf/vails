@@ -196,6 +196,19 @@ class ThemeApplier(context: Context, val spec: VailsThemeSpec, val packDir: File
         addState(intArrayOf(), box(colors.surface, dp(20f), colors.outline, dpi(1)))
     }
 
+    /** Kartu pilihan (alat, filter, efek): sudut 16dp, terpilih berbingkai primary. */
+    fun tile(): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_selected),
+            box(mix(colors.surface, colors.primary, 0.18f), dp(16f), colors.primary, dpi(2)))
+        addState(intArrayOf(), box(mix(colors.surface, colors.onBackground, 0.05f), dp(16f), colors.outline, dpi(1)))
+    }
+
+    /** Navigasi mode/section: hanya pilihan aktif yang berlatar. */
+    fun navItem(): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_selected), box(mix(colors.surface, colors.primary, 0.28f), dp(16f)))
+        addState(intArrayOf(), box(0, dp(16f)))
+    }
+
     fun chipTextColors(): ColorStateList = ColorStateList(
         arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
         intArrayOf(colors.onBackground, colors.muted),
@@ -291,6 +304,15 @@ class ThemeApplier(context: Context, val spec: VailsThemeSpec, val packDir: File
             "chip" -> {
                 v.background = chip()
                 (v as? TextView)?.setTextColor(chipTextColors())
+            }
+            "tile", "nav" -> {
+                v.background = if (token == "tile") tile() else navItem()
+                (v as? TextView)?.setTextColor(chipTextColors())
+            }
+            "panel" -> v.background = card(16f)
+            "seek" -> (v as? android.widget.SeekBar)?.let {
+                it.progressTintList = ColorStateList.valueOf(colors.primary)
+                it.thumbTintList = ColorStateList.valueOf(colors.accent)
             }
             "pill" -> {
                 v.background = pillAction()

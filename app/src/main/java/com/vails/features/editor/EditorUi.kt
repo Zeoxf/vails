@@ -63,7 +63,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         val previous = cardWidth
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            tag = "vt:card"
+            tag = "vt:panel"
             setPadding(dp(Space.ONE_HALF), dp(Space.ONE), dp(Space.ONE_HALF), dp(Space.ONE_HALF))
         }
         val width = outer.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
@@ -120,6 +120,16 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         })
     }
 
+    /** Baris tombol sama lebar tanpa gulir; "vt:nav" untuk pemilih bersegmen, "vt:tile" untuk aksi. */
+    fun bar(items: List<Chip>, style: String = "vt:tile", into: LinearLayout = panel) {
+        val row = LinearLayout(context)
+        items.forEach { c ->
+            val view = chip(c).apply { tag = style; textSize = 12f; maxLines = 2; minWidth = 0; setPadding(dp(2), dp(4), dp(2), dp(4)) }
+            row.addView(view, margins(0, -1, 1f))
+        }
+        into.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
+
     fun chips(vararg items: Chip) = chips(items.toList())
     /** Wadah yang sedang diisi (panel atau kartu). */
     val body get() = panel
@@ -169,7 +179,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
                     textSize = 12f
                     maxLines = 2
                     gravity = Gravity.CENTER
-                    tag = "vt:chip"
+                    tag = "vt:tile"
                     isSelected = t.selected
                     minHeight = dp(56)
                     setPadding(dp(6), dp(8), dp(6), dp(8))
@@ -191,7 +201,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         fun at(p: Int) = min + (max - min) * p / steps
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            tag = "vt:card"
+            tag = "vt:panel"
             setPadding(dp(12), dp(4), dp(8), dp(8))
         }
         val number = TextView(context).apply { text = format(value); textSize = 13f; tag = "vt:text.muted vt:font.mono" }
@@ -204,6 +214,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         card.addView(head)
         card.addView(SeekBar(context).apply {
             this.max = steps
+            tag = "vt:seek"
             contentDescription = label
             progress = ((value - min) / (max - min) * steps).toInt().coerceIn(0, steps)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -239,6 +250,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         val number = caption(format(value)).apply { gravity = Gravity.END }
         val seek = SeekBar(context).apply {
             this.max = steps
+            tag = "vt:seek"
             contentDescription = label
             progress = if (max > min) ((value - min) / (max - min) * steps).toInt().coerceIn(0, steps) else 0
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -270,6 +282,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         fun at(p: Int) = min + (max - min) * p / steps
         panel.addView(SeekBar(context).apply {
             this.max = steps
+            tag = "vt:seek"
             progress = ((value - min) / (max - min) * steps).toInt().coerceIn(0, steps)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) {

@@ -48,6 +48,19 @@ object FxPanel {
                 Chip("Duplikat") { open = i + 1; host.edit(FxStack.duplicate(s, i)) },
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
             )
+            // Pintasan kekuatan dengan nama yang sesuai tiap efek.
+            val names = when (fx.type) {
+                FxStack.BLUR -> listOf("Halus", "Lembut", "Pekat")
+                FxStack.SHARPEN -> listOf("Tipis", "Jelas", "Tajam")
+                "motion" -> listOf("Pendek", "Sedang", "Panjang")
+                "glow" -> listOf("Redup", "Terang", "Menyala")
+                "pixel" -> listOf("Kecil", "Sedang", "Besar")
+                "grain" -> listOf("Halus", "Film", "Kasar")
+                else -> emptyList()
+            }
+            if (names.isNotEmpty()) ui.bar(names.zip(listOf(.25f, .5f, .8f)).map { (name, v) ->
+                Chip(name, kotlin.math.abs(fx.amountAt(now) - v) < .005f) { host.edit(amount(v)) }
+            }, "vt:nav")
             val format = FxStack.param(fx.type).format
             val primary = FxParams.primary(fx.type)
             FxParams.all(fx.type).forEach { p ->

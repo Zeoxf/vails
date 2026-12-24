@@ -67,7 +67,7 @@ object StudioPanel {
                     lut = p.lut?.let { Uri.fromFile(it).toString() } ?: "")
                 val cell = LinearLayout(ui.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    tag = "vt:chip"
+                    tag = "vt:tile"
                     isSelected = next == s
                     setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
                     setOnClickListener { host.edit(next) }
@@ -143,9 +143,19 @@ object StudioPanel {
         ui.add(search)
         val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit", "recent" to "Terbaru") +
             EffectCategory.values().map { it.name to it.label }
-        ui.wrap(filters.map { (id, label) ->
-            Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
-        })
+        // Kategori tanpa efek disembunyikan (Compositing tetap: mengarahkan ke Layers).
+        val used = items.filter { it.available }.map { it.category.name }.toSet() + EffectCategory.COMPOSITING.name
+        fun icon(id: String) = ui.context.getDrawable(when (id) {
+            "" -> com.vails.core.R.drawable.ic_sparkles
+            EffectCatalog.FAVORITES -> com.vails.core.R.drawable.ic_bookmark
+            "recent" -> com.vails.core.R.drawable.ic_reset
+            EffectCategory.COLOR.name -> com.vails.core.R.drawable.ic_palette
+            EffectCategory.COMPOSITING.name -> com.vails.core.R.drawable.ic_layers
+            else -> com.vails.core.R.drawable.ic_art
+        })?.mutate()
+        ui.tiles(filters.filter { (id, _) -> EffectCategory.values().none { it.name == id } || id in used }.map { (id, label) ->
+            Tile(label, id == selected, icon(id)) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
+        }, minCellDp = 72, max = 4)
         // Hanya hasil yang digambar ulang saat mengetik, agar fokus dan keyboard tetap.
         val results = LinearLayout(ui.context).apply { orientation = LinearLayout.VERTICAL }
         val raw = host.session.thumbnailSource
@@ -163,8 +173,10 @@ object StudioPanel {
                 if (file != null) decodePreview(file) else source?.let { host.session.renderer.render(it, look, 0) }
             }.getOrNull()?.also { thumbs.put(key, it) }
         }
-        val width = ui.context.resources.configuration.screenWidthDp
-        val columns = if (width >= 360) 4 else 3
+        val screen = ui.context.resources.configuration
+        // Landscape: panel berada di samping kanvas, jadi lebarnya bukan lebar layar.
+        val width = if (screen.screenWidthDp > screen.screenHeightDp) screen.screenWidthDp * 4 / 9 else screen.screenWidthDp
+        val columns = if (width >= 360) 3 else 2
         fun label(value: String, style: String, size: Float) = TextView(ui.context).apply {
             text = value; tag = style; textSize = size; gravity = Gravity.CENTER
         }
@@ -185,7 +197,7 @@ object StudioPanel {
                     val on = e.isOn(s)
                     val cell = LinearLayout(ui.context).apply {
                         orientation = LinearLayout.VERTICAL
-                        tag = "vt:chip"
+                        tag = "vt:tile"
                         isSelected = e.id == picked
                         contentDescription = "${e.label}, ${e.category.label}" + if (on) ", terpasang" else ""
                         setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
@@ -199,6 +211,8 @@ object StudioPanel {
                     // Tanpa media belum ada gambar: ikon pengganti menjaga ukuran kartu.
                     val thumb = thumbnail(e)
                     cell.addView(ImageView(ui.context).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = ui.dp(12).toFloat() }
+                        clipToOutline = true
                         if (thumb != null) {
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setImageBitmap(thumb)
@@ -207,9 +221,11 @@ object StudioPanel {
                             setImageResource(com.vails.core.R.drawable.ic_sparkles)
                             setColorFilter(com.vails.core.theme.ThemeManager.current.colors.primary)
                         }
-                    }, LinearLayout.LayoutParams(-1, ui.dp(64)))
-                    val marks = (if (on) "● " else "") + e.label + if (e.id in favorites) " ★" else ""
-                    cell.addView(label(marks, "vt:text", 11f).apply { maxLines = 2; minLines = 2 })
+                    }, LinearLayout.LayoutParams(-1, ui.dp(84)))
+                    val marks = e.label + if (e.id in favorites) " ★" else ""
+                    cell.addView(label(marks, "vt:text", 12f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                    cell.addView(label(if (on) "● Terpasang" else e.category.label,
+                        if (on) "vt:text.primary" else "vt:text.muted", 10f).apply { maxLines = 1 })
                     row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2)) })
                 }
                 repeat(columns - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
