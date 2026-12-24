@@ -121,6 +121,19 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
     }
 
     fun chips(vararg items: Chip) = chips(items.toList())
+    /** Wadah yang sedang diisi (panel atau kartu). */
+    val body get() = panel
+
+    /** Chip terbungkus per [perRow] kolom sama lebar, tanpa gulir horizontal. */
+    fun wrap(items: List<Chip>, perRow: Int = 4) = items.chunked(perRow).forEach { part ->
+        val row = LinearLayout(context)
+        part.forEach { c ->
+            val view = chip(c).apply { setPadding(dp(2), 0, dp(2), 0); maxLines = 1; gravity = Gravity.CENTER }
+            row.addView(view, margins(0, -2, 1f))
+        }
+        repeat(perRow - part.size) { row.addView(View(context), margins(0, 1, 1f)) }
+        panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
 
     private fun margins(width: Int, height: Int, weight: Float = 0f) =
         LinearLayout.LayoutParams(width, height, weight).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }

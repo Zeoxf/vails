@@ -13,4 +13,6 @@ class EditorShellTest {
         assertEquals(8, TimelineLayer.ticks(900f))
     }
     @Test fun spacingFollowsGrid() = assertTrue(listOf(Space.ONE, Space.TOUCH).all { it % 8 == 0 })
+    @Test fun thumbnailTimesStayInsideRange() =
+        assertEquals(listOf(1250L, 1750L), TimelineLayer.times(1000, 2000, 2))
 }

@@ -6,14 +6,17 @@ import com.vails.contract.TimeFormat
 
 /** Timeline: ruler/track, inspector sesuai layer terpilih, slot proyek. */
 object TimelinePanel {
-    fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile) {
+    fun build(ui: EditorUi, host: EditorHost, caps: EditorProfile, pinned: android.widget.LinearLayout) {
         val session = host.session
         ui.header("Timeline", SimplePanel.mediaActions(host))
         val timeline = TimelineView(ui.context, session, { host.scrub(it) }, host.layer, { host.layer = it }, { host.rebuild() })
-        ui.view(timeline, if (ui.context.resources.configuration.screenHeightDp >= 640) 200 else 168)
+        // Layar tinggi: track disematkan. Layar pendek/landscape: ikut tergulir agar inspector tetap muat.
+        if (ui.context.resources.configuration.screenHeightDp >= 640)
+            pinned.addView(timeline, android.widget.LinearLayout.LayoutParams(-1, ui.dp(168)))
+        else ui.view(timeline, 168)
         ui.chips(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } })
         when (host.layer) {
-            TimelineLayer.VIDEO -> video(ui, host)
+            TimelineLayer.VIDEO -> video(ui, host, pinned)
             TimelineLayer.OVERLAY -> overlay(ui, host)
             TimelineLayer.AUDIO -> audio(ui, host, caps)
         }
@@ -24,13 +27,13 @@ object TimelinePanel {
         }
     }
 
-    private fun video(ui: EditorUi, host: EditorHost) {
+    private fun video(ui: EditorUi, host: EditorHost, pinned: android.widget.LinearLayout) {
         val session = host.session
         val s = session.engine.state
-        if (session.isTimed) ui.chips(
+        if (session.isTimed) ui.chips(listOf(
             Chip("Mulai di playhead") { host.edit(s.withIn(session.timeMs, session.durationMs)) },
             Chip("Akhiri di playhead") { host.edit(s.withOut(session.timeMs, session.durationMs)) },
-        )
+        ), into = if (pinned.childCount > 0) pinned else ui.body)
         if (session.hasVideo) ui.section("Inspector klip") { clips(ui, host) }
         ui.section("Keyframe & kurva") { keyframes(ui, host) }
         if (session.isTimed) ui.section("Trim & render") {

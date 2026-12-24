@@ -14,6 +14,9 @@ enum class TimelineLayer(val label: String) {
     VIDEO("Video"), OVERLAY("Overlay"), AUDIO("Audio");
 
     companion object {
+        /** Titik tengah [count] petak di dalam rentang sumber. */
+        fun times(from: Long, to: Long, count: Int) = List(count) { from + (to - from) * (2 * it + 1) / (2 * count) }
+
         /** Jumlah selang ruler: satu label tiap ±64dp. */
         fun ticks(trackDp: Float) = (trackDp / 64f).toInt().coerceIn(2, 8)
 
@@ -47,6 +50,26 @@ class TimelineView(
         c.drawRoundRect(x(from), lane * h + 5 * d, x(to), (lane + 1) * h - 5 * d, 6 * d, 6 * d, paint)
     }
 
+    /** Petak frame di atas batang klip; [from]..[to] posisi timeline, [inMs]..[outMs] waktu sumber. */
+    private fun frames(c: Canvas, uri: android.net.Uri, from: Long, to: Long, inMs: Long, outMs: Long) {
+        val h = height / 4f
+        val top = h + 8 * d
+        val bottom = 2 * h - 8 * d
+        val left = x(from) + 3 * d
+        val span = x(to) - 3 * d - left
+        if (span <= 4 * d || bottom <= top) return
+        val count = (span / ((bottom - top) * 1.6f)).toInt().coerceIn(1, 8)
+        val cell = span / count
+        TimelineLayer.times(inMs, outMs, count).forEachIndexed { i, ms ->
+            val frame = TimelineThumbs.get(context, uri, ms) { postInvalidate() } ?: return@forEachIndexed
+            // Potong tengah agar gambar tidak gepeng.
+            val w = minOf(frame.width, (frame.height * cell / (bottom - top)).toInt()).coerceAtLeast(1)
+            val tall = minOf(frame.height, (w * (bottom - top) / cell).toInt()).coerceAtLeast(1)
+            val src = android.graphics.Rect((frame.width - w) / 2, (frame.height - tall) / 2, (frame.width + w) / 2, (frame.height + tall) / 2)
+            c.drawBitmap(frame, src, android.graphics.RectF(left + i * cell, top, left + (i + 1) * cell, bottom), paint)
+        }
+    }
+
     private fun diamond(c: Canvas, cx: Float, cy: Float, color: Int) {
         val r = 5 * d
         paint.color = color
@@ -64,6 +87,7 @@ class TimelineView(
         paint.alpha = 45
         val row = selected.ordinal + 1
         canvas.drawRoundRect(0f, row * lane + 2 * d, width.toFloat(), (row + 1) * lane - 2 * d, 8 * d, 8 * d, paint)
+        paint.alpha = 255
         paint.color = theme.muted
         val ticks = TimelineLayer.ticks((width - gutter) / d)
         for (i in 0..ticks) {
@@ -77,9 +101,11 @@ class TimelineView(
         val from = if (session.isTimed) st.inMs else 0
         val to = if (session.isTimed) session.endMs else length
         if (session.source != null) bar(canvas, 1, from, to, theme.primary)
+        session.source?.takeIf { session.hasVideo }?.let { frames(canvas, it, from, to, from, to) }
         var start = to
         st.clips.forEachIndexed { i, c ->
             bar(canvas, 1, start, start + c.lengthMs, if (i % 2 == 0) theme.accent else theme.primary)
+            frames(canvas, android.net.Uri.parse(c.uri), start, start + c.lengthMs, c.inMs, c.outMs)
             start += c.lengthMs
         }
         if (st.overlay.isNotEmpty()) bar(canvas, 2, 0, length, theme.accent)

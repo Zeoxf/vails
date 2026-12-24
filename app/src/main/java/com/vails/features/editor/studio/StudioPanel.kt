@@ -143,7 +143,7 @@ object StudioPanel {
         ui.add(search)
         val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit", "recent" to "Terbaru") +
             EffectCategory.values().map { it.name to it.label }
-        ui.chips(filters.map { (id, label) ->
+        ui.wrap(filters.map { (id, label) ->
             Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
         })
         // Hanya hasil yang digambar ulang saat mengetik, agar fokus dan keyboard tetap.
@@ -196,12 +196,18 @@ object StudioPanel {
                             render()
                         }
                     }
-                    thumbnail(e)?.let { thumb ->
-                        cell.addView(ImageView(ui.context).apply {
+                    // Tanpa media belum ada gambar: ikon pengganti menjaga ukuran kartu.
+                    val thumb = thumbnail(e)
+                    cell.addView(ImageView(ui.context).apply {
+                        if (thumb != null) {
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setImageBitmap(thumb)
-                        }, LinearLayout.LayoutParams(-1, ui.dp(64)))
-                    }
+                        } else {
+                            scaleType = ImageView.ScaleType.CENTER
+                            setImageResource(com.vails.core.R.drawable.ic_sparkles)
+                            setColorFilter(com.vails.core.theme.ThemeManager.current.colors.primary)
+                        }
+                    }, LinearLayout.LayoutParams(-1, ui.dp(64)))
                     val marks = (if (on) "● " else "") + e.label + if (e.id in favorites) " ★" else ""
                     cell.addView(label(marks, "vt:text", 11f).apply { maxLines = 2; minLines = 2 })
                     row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2)) })
@@ -267,11 +273,13 @@ object StudioPanel {
         val has = s.overlay.isNotEmpty()
         // Opasitas sebelum disembunyikan disimpan agar bertahan setelah aplikasi ditutup.
         val saved = ui.context.getSharedPreferences("studio", android.content.Context.MODE_PRIVATE)
-        ui.text("Layer", muted = false)
+        ui.section("Layer") {
         ui.text("Dasar: media utama")
         ui.text(if (!has) "Overlay: belum ada (engine mendukung satu overlay)" else "Overlay: 1 foto" + if (s.opacity == 0f) " (tersembunyi)" else "")
         ui.chips(Chip(if (has) "Ganti overlay" else "Tambah overlay") { host.pick(Pick.OVERLAY) })
+        }
         if (!has) return
+        ui.section("Tampilan overlay") {
         ui.chips(
             Chip(if (s.opacity == 0f) "Tampilkan" else "Sembunyikan") {
                 if (s.opacity > 0f) saved.edit().putFloat("opacity", s.opacity).apply()
@@ -279,14 +287,17 @@ object StudioPanel {
             },
             Chip("Hapus overlay") { host.edit(s.copy(overlay = "")) },
         )
-        ui.text("Blend mode")
+        }
+        ui.section("Blend mode") {
         ui.chips(listOf("normal" to "Normal", "multiply" to "Multiply", "screen" to "Screen")
             .map { (id, label) -> Chip(label, s.blend == id) { host.edit(s.copy(blend = id)) } })
-        ui.text("Mask")
+        }
+        ui.section("Mask & opasitas") {
         ui.chips(listOf("none" to "Tanpa mask", "circle" to "Lingkaran", "left" to "Gradasi kiri", "top" to "Gradasi atas")
             .map { (id, label) -> Chip(label, s.mask == id) { host.edit(s.copy(mask = id)) } })
         ui.compactSlider("Opasitas", 0f, 1f, s.opacity, { "${(it * 100).toInt()}%" }, { host.preview(s.copy(opacity = it)) }) {
             host.edit(s.copy(opacity = it))
+        }
         }
     }
 
@@ -294,33 +305,39 @@ object StudioPanel {
         val session = host.session
         if (!session.isTimed) { ui.text("Buka video atau audio untuk analisis dan mastering."); return }
         val meter = session.meter
-        ui.text("Audio analyzer", muted = false)
+        ui.section("Audio analyzer") {
         ui.text(meter?.let { "Peak %.1f dB · RMS %.1f dB".format(it.peakDb, it.rmsDb) } ?: "Level belum dianalisis")
         meter?.let { ui.view(MeterView(ui.context, it), 110) }
         ui.chips(Chip("Analisis level") { session.analyze { host.rebuild() } })
+        }
         val s = session.engine.state
         val has = s.track2.isNotEmpty()
-        ui.text("Track audio 2", muted = false)
+        ui.section("Track audio 2") {
         ui.chips(listOf(Chip(if (has) "Ganti audio" else "Tambah audio") { host.pick(Pick.TRACK2) }) +
             if (has) listOf(Chip("Lepas audio") { host.edit(s.copy(track2 = "")) }) else emptyList())
         if (has) ui.compactSlider("Volume", 0f, 1f, s.track2Volume, { "${(it * 100).toInt()}%" }) { host.edit(s.copy(track2Volume = it)) }
-        ui.text("Master WAV: puncak dinormalisasi ke -1 dBFS", muted = false)
+        }
+        ui.section("Master WAV") {
+        ui.text("Puncak dinormalisasi ke -1 dBFS")
         ui.chips(
             Chip("Master WAV") { session.master(0) },
             Chip("Master + fade 2 dtk") { session.master(2000) },
         )
+        }
         ui.text("Equalizer dan volume track utama belum tersedia.")
     }
 
     private fun export(ui: EditorUi, host: EditorHost) {
         val session = host.session
         val p = session.profile
-        ui.text("Profil")
+        ui.section("Profil") {
         ui.chips((ExportProfiles.ALL + EditorPresets.loadExportProfiles(VailsFiles.packsDir(ui.context)))
             .map { q -> Chip(q.label, p == q) { session.profile = q; host.rebuild() } })
+        }
         val video = session.hasVideo
         val audioOnly = session.isTimed && !video
         fun group(title: String, value: String) { ui.text(title, muted = false); ui.text(value) }
+        ui.section("Output") {
         val side = if (video) p.videoHeight else p.maxSide
         if (!audioOnly) {
             group("Resolusi", if (side == 0) "Asli" else if (video) "Tinggi maks. $side px" else "Sisi maks. $side px")
@@ -330,8 +347,10 @@ object StudioPanel {
             group("Bitrate", p.videoBitrate)
         } else if (!audioOnly) group("Kualitas", p.quality.toString())
         group("Format", if (video) "MP4 (render) / sesuai jalur ekspor" else if (audioOnly) "Sesuai jalur ekspor audio" else p.ext.uppercase())
-        ui.text("Render", muted = false)
+        }
+        ui.section("Render") {
         if (video) ui.chips(Chip("Render video") { session.renderVideo() })
         else ui.text("Ketuk Ekspor di bar atas untuk menyimpan.")
+        }
     }
 }

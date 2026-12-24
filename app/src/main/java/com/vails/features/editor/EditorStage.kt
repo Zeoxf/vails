@@ -136,6 +136,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     override fun rebuild() {
         dock.panel.removeAllViews()
+        dock.pinned.removeAllViews()
         inspector.content.removeAllViews()
         val inStudio = tier == EditorTier.STUDIO
         dock.visibility = if (inStudio) View.GONE else View.VISIBLE
@@ -145,7 +146,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         val ui = EditorUi(activity, panel)
         when (tier) {
             EditorTier.SIMPLE -> SimplePanel.build(ui, this)
-            EditorTier.TIMELINE -> TimelinePanel.build(ui, this, caps)
+            EditorTier.TIMELINE -> TimelinePanel.build(ui, this, caps, dock.pinned)
             EditorTier.STUDIO -> { inspector.show(studio, caps); StudioPanel.build(ui, this, studio.section) }
         }
         previewBar.vector = inStudio

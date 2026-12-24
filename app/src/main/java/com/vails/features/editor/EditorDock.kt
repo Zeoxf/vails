@@ -27,6 +27,8 @@ class EditorDock(
     val panel = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = ScrollView(context).apply { addView(panel) }
     private val tabRow = LinearLayout(context)
+    /** Tidak ikut tergulir (mis. track Timeline). */
+    val pinned = LinearLayout(context).apply { orientation = VERTICAL }
     private var shown = ""
 
     private fun button(label: String, style: String, action: () -> Unit) = TextView(context).apply {
@@ -63,6 +65,7 @@ class EditorDock(
         tag = "vt:card"
         setPadding(dp(6), dp(6), dp(6), dp(6))
         addView(tabRow, LayoutParams(-1, dp(64)))
+        addView(pinned, LayoutParams(-1, -2))
         addView(scroll, LayoutParams(-1, dp(200)))
     }
 
