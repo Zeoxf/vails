@@ -192,7 +192,11 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         panel.addView(card, margins(-1, -2))
     }
 
-    fun add(v: View) = panel.addView(v, LinearLayout.LayoutParams(-1, -2))
+    /** View yang dipakai ulang antar-rebuild (mis. FilterStrip) bisa masih menempel di kartu lama. */
+    fun add(v: View) {
+        (v.parent as? android.view.ViewGroup)?.removeView(v)
+        panel.addView(v, LinearLayout.LayoutParams(-1, -2))
+    }
 
     /** Slider satu baris (nama, geser, nilai); perilaku preview/commit sama dengan [slider]. */
     fun compactSlider(label: String, min: Float, max: Float, value: Float, format: (Float) -> String,

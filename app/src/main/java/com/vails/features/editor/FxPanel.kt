@@ -5,6 +5,10 @@ import com.vails.contract.VailsFiles
 
 /** Inspector stack efek; dipakai Simple (tab Efek) dan Studio (tab Effects, [add] mati karena ada library). */
 object FxPanel {
+    /** Kartu efek yang terbuka; di luar rentang berarti efek terakhir. */
+    private var open = -1
+    fun expanded(open: Int, size: Int) = if (open in 0 until size) open else size - 1
+
     fun build(ui: EditorUi, host: EditorHost, add: Boolean = true) {
         val session = host.session
         if (session.isTimed && !session.hasVideo) return
@@ -29,12 +33,17 @@ object FxPanel {
                 if (fx.keys.isEmpty()) fx.copy(amount = v)
                 else fx.copy(keys = (fx.keys.filter { it.timeMs != now } + Keyframe(now, v)).sortedBy { it.timeMs }),
             )
-            ui.text("${i + 1}. ${fx.label}" + if (fx.on) "" else " (mati)", muted = false)
+            val isOpen = expanded(open, s.fx.size) == i
+            ui.section("${i + 1}. ${fx.label}" + if (fx.on) "" else " (mati)") {
             ui.chips(
                 Chip(if (fx.on) "Aktif" else "Mati", fx.on) { host.edit(set(fx.copy(on = !fx.on))) },
-                Chip("▲") { host.edit(FxStack.move(s, i, -1)) },
-                Chip("▼") { host.edit(FxStack.move(s, i, 1)) },
-                Chip("Duplikat") { host.edit(FxStack.duplicate(s, i)) },
+                Chip(if (isOpen) "Terbuka ▾" else "Atur ▸", isOpen) { open = i; host.rebuild() },
+            )
+            if (isOpen) {
+            ui.chips(
+                Chip("▲") { open = (i - 1).coerceAtLeast(0); host.edit(FxStack.move(s, i, -1)) },
+                Chip("▼") { open = (i + 1).coerceAtMost(s.fx.lastIndex); host.edit(FxStack.move(s, i, 1)) },
+                Chip("Duplikat") { open = i + 1; host.edit(FxStack.duplicate(s, i)) },
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
                 Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
@@ -53,6 +62,8 @@ object FxPanel {
                         Chip("Hapus key ${p.label} ($count)") { host.edit(set(fx.unkey(p, now))) },
                     )
                 }
+            }
+            }
             }
         }
         if (s.fx.any { it.on }) ui.chips(

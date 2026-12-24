@@ -29,19 +29,21 @@ object StudioPanel {
         fun percent(v: Float) = "${(v * 100).toInt()}%"
         fun slider(label: String, min: Float, max: Float, value: Float, apply: (Float) -> EditState) =
             ui.compactSlider(label, min, max, value, ::percent, { host.preview(apply(it)) }) { host.edit(apply(it)) }
-        ui.text("Basic adjustments", muted = false)
+        ui.section("Dasar") {
         slider("Exposure", -.5f, .5f, s.exposure) { s.copy(exposure = it) }
         slider("Contrast", .5f, 1.5f, s.contrast) { s.copy(contrast = it) }
-        ui.text("Color adjustments", muted = false)
+        }
+        ui.section("Warna") {
         slider("Saturation", 0f, 2f, s.saturation) { s.copy(saturation = it) }
         ui.chips(listOf("none" to "Netral", "warm" to "Warm", "cool" to "Cool")
             .map { (id, label) -> Chip(label, s.grade == id) { host.edit(s.copy(grade = id)) } })
-        ui.text("LUT", muted = false)
+        }
+        ui.section("LUT") {
         ui.text(if (s.lut.isEmpty()) "LUT: tidak aktif" else "LUT aktif: ${Uri.parse(s.lut).lastPathSegment?.substringAfterLast('/')}")
         ui.chips(listOf(Chip("Impor LUT .cube") { host.pick(Pick.LUT) }) +
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("Lepas LUT") { host.edit(s.copy(lut = "")) }))
-        ui.text("Color presets", muted = false)
-        presets(ui, host)
+        }
+        ui.section("Preset warna") { presets(ui, host) }
         ui.text("HSL dan kurva warna belum tersedia.")
     }
 
@@ -97,14 +99,13 @@ object StudioPanel {
         val s = host.session.engine.state
         val saved = ui.context.getSharedPreferences("studio", android.content.Context.MODE_PRIVATE)
 
-        ui.text("Effect stack", muted = false)
         val stack = EffectCatalog.stack(s)
         if (stack.isEmpty() && s.lut.isEmpty()) { if (s.fx.isEmpty()) ui.text("Belum ada efek aktif.") }
-        else ui.chips(stack.map { e -> Chip("${e.label} ✕", true) { host.edit(e.toggle(s)) } } +
-            if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) }))
+        else ui.section("Sedang dipakai") { ui.chips(stack.map { e -> Chip("${e.label} ✕", true) { host.edit(e.toggle(s)) } } +
+            if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) })) }
 
         FxPanel.build(ui, host, add = false)
-        library(ui, host, saved)
+        ui.section("Effect library") { library(ui, host, saved) }
     }
 
     /** Disimpan di sini agar tidak hilang saat panel dibangun ulang (pasang/favorit). */
@@ -129,7 +130,6 @@ object StudioPanel {
             ui.chips(recent.map { e -> Chip(e.label, e.isOn(s)) { choose(e) } })
         }
 
-        ui.text("Effect library", muted = false)
         val selected = saved.getString("libraryCategory", "").orEmpty()
         val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit") + EffectCategory.values().map { it.name to it.label }
         ui.chips(filters.map { (id, label) ->
@@ -192,7 +192,7 @@ object StudioPanel {
                     cell.addView(ImageView(ui.context).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageBitmap(thumb)
-                    }, LinearLayout.LayoutParams(-1, ui.dp(64)))
+                    }, LinearLayout.LayoutParams(-1, ui.dp(80)))
                 }
                 val line = LinearLayout(ui.context).apply { gravity = Gravity.CENTER_VERTICAL }
                 line.addView(TextView(ui.context).apply {
