@@ -27,7 +27,9 @@ object EditorPresets {
         "tiltshift", "unsharp", "balance", "hexmosaic", "polar", "crt", "hologram", "noise",
         "flicker", "shake", "blockglitch", "scantear", "signalloss", "vhs", "dust", "filmburn",
         "heathaze", "turbulence",
-        "bloom", "neonglow", "halation", "streak", "dream", "clarity", "detail", "defocus", "bokeh", "halftone", "sketch", "paper")
+        "bloom", "neonglow", "halation", "streak", "dream", "clarity", "detail", "defocus", "bokeh", "halftone", "sketch", "paper",
+        "surface", "godrays", "curves", "cartoon", "oilpaint", "watercolor", "denoise",
+        "median", "crystallize", "triangulate", "datamosh", "pixelsort", "echotrail", "lightwrap")
 
     /** @throws Exception bila ada yang tidak valid. */
     fun effects(dir: File): List<PackEffect> {

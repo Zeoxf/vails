@@ -89,6 +89,20 @@ object ProFx {
             def("halftone", "Halftone", EffectCategory.STYLIZE, f("size", "Ukuran", .05f, .02f, .15f), angle(30f, 80f)),
             def("sketch", "Sketch", EffectCategory.STYLIZE, edge(), f("gain", "Tebal garis", 3f, 1f, 8f, "")),
             def("paper", "Paper", EffectCategory.TEXTURE, color("color", "Warna kertas", 0xF2E8D0), f("grain", "Tekstur", .5f), f("power", "Opasitas", .7f)),
+            def("surface", "Surface Blur", EffectCategory.BLUR, int("radius", "Radius", 6, 1, 20), int("threshold", "Ambang", 30, 5, 100)),
+            def("godrays", "God Rays", EffectCategory.LIGHT, limit(), power(), cx(), f("y", "Posisi Y", .2f)),
+            def("curves", "Curves", EffectCategory.COLOR, f("shadow", "Bayangan", -.4f, -1f, 1f), f("mid", "Tengah", 0f, -1f, 1f), f("light", "Terang", .4f, -1f, 1f)),
+            def("cartoon", "Cartoon", EffectCategory.STYLIZE, int("levels", "Tingkat", 5, 3, 8), f("gain", "Garis", 4f, 0f, 10f, ""), edge()),
+            def("oilpaint", "Oil Paint", EffectCategory.STYLIZE, int("radius", "Radius", 4, 1, 10)),
+            def("watercolor", "Watercolor", EffectCategory.STYLIZE, int("radius", "Difusi", 5, 2, 12), power()),
+            def("denoise", "Denoise", EffectCategory.SHARPEN, power()),
+            def("median", "Median", EffectCategory.SHARPEN, int("radius", "Radius", 1, 1, 6)),
+            def("crystallize", "Crystallize", EffectCategory.STYLIZE, f("size", "Ukuran", .05f, .02f, .2f)),
+            def("triangulate", "Triangulate", EffectCategory.STYLIZE, f("size", "Ukuran", .08f, .02f, .25f)),
+            def("datamosh", "Datamosh (tiruan)", EffectCategory.MOTION, power(), f("size", "Ukuran blok", .08f, .02f, .25f), int("rate", "Laju", 8, 1, 30)),
+            def("pixelsort", "Pixel Sort (tiruan)", EffectCategory.STYLIZE, int("threshold", "Ambang", 100, 5, 220), int("length", "Panjang", 24, 4, 80)),
+            def("echotrail", "Echo Trail (tiruan)", EffectCategory.MOTION, int("count", "Jumlah", 3, 1, 6), f("distance", "Jarak", .4f), angle(0f, 180f)),
+            def("lightwrap", "Light Wrap", EffectCategory.LIGHT, int("radius", "Radius", 8, 1, 24), power()),
         )
     }
 
@@ -159,6 +173,7 @@ object ProFx {
             in BatchFx.IDS -> BatchFx.ffmpeg(id, l)
             in TimeFx.IDS -> TimeFx.ffmpeg(id, l)
             in GlowFx.IDS -> GlowFx.ffmpeg(id, l)
+            in FinalFx.IDS -> FinalFx.ffmpeg(id, l)
             else -> MoreFx.ffmpeg(id, l)
         }
         return "format=gbrp,$filter"
@@ -205,6 +220,7 @@ object ProFx {
                 in BatchFx.IDS -> BatchFx.pixel(id, l, src, w, h, x, y, out)
                 in TimeFx.IDS -> TimeFx.pixel(id, l, src, w, h, x, y, out)
                 in GlowFx.IDS -> GlowFx.pixel(id, l, src, w, h, x, y, out)
+                in FinalFx.IDS -> FinalFx.pixel(id, l, src, w, h, x, y, out)
                 else -> MoreFx.pixel(id, l, src, w, h, x, y, out)
             }
             var mixed = p and 0xff000000.toInt()

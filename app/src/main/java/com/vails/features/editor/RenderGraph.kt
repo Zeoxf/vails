@@ -18,7 +18,7 @@ object RenderGraph {
         s.lut.takeIf { it.isNotEmpty() }?.let { RenderNode.Lut(it) },
     ) + s.fx.filter { it.on }.map { RenderNode.Effect(it, it.amountAt(timeMs), it.blendAt(timeMs), it.radiusAt(timeMs), values = it.valuesAt(timeMs) + (
         // Waktu yang sama dengan T saat ekspor: dihitung dari awal trim.
-        if (it.type in TimeFx.IDS) mapOf("t" to (timeMs - s.inMs).coerceAtLeast(0) / 1000f) else emptyMap())) } + listOfNotNull(
+        if (it.type in TimeFx.IDS || it.type == "datamosh") mapOf("t" to (timeMs - s.inMs).coerceAtLeast(0) / 1000f) else emptyMap())) } + listOfNotNull(
         s.overlay.takeIf { it.isNotEmpty() }?.let { RenderNode.Overlay(it, s.opacity, s.blend, s.mask) },
         RenderNode.Vignette.takeIf { s.vignette },
     )

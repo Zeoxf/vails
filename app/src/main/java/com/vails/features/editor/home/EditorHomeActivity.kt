@@ -1,0 +1,333 @@
+package com.vails.features.editor.home
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import com.vails.contract.EditorTier
+import com.vails.contract.ModuleActions
+import com.vails.contract.ModuleId
+import com.vails.contract.ModulePayload
+import com.vails.contract.ModuleResult
+import com.vails.contract.ModuleRouter
+import java.io.File
+
+private const val PICK = 1
+private const val BG = 0xFF0F1115.toInt()
+private const val CARD = 0xFF1D2027.toInt()
+private const val ACCENT = 0xFF6D5DFC.toInt()
+private const val MUTED = 0xFFAAB0BC.toInt()
+
+class EditorHomeActivity : Activity() {
+    private lateinit var store: Store
+    private lateinit var root: FrameLayout
+    private lateinit var page: LinearLayout
+    private lateinit var body: FrameLayout
+    private lateinit var fab: TextView
+    private lateinit var clear: TextView
+    private lateinit var folderButton: TextView
+    private var overlay: View? = null
+    private var query = ""
+    private var folder = ""
+    private var pending: Runnable? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store(this)
+        root = FrameLayout(this).apply { setBackgroundColor(BG); fitsSystemWindows = true }
+        page = column().apply { setPadding(dp(16), dp(16), dp(16), 0) }
+        page.addView(text("Editor", 22f))
+        page.addView(button("⇩ Import Project", ACCENT) { pickMedia() }, spaced())
+
+        val search = EditText(this).apply {
+            hint = "Cari project"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(MUTED)
+            background = null
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: Editable) { query = s.toString(); refresh() }
+            })
+        }
+        clear = button("✕", CARD) { search.setText("") }
+        folderButton = button("📁 Semua", CARD) { chooseFolder() }
+        val bar = LinearLayout(this)
+        val box = LinearLayout(this).apply { background = shape(CARD); setPadding(dp(12), 0, 0, 0) }
+        box.addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
+        box.addView(clear)
+        bar.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(folderButton, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(8) })
+        page.addView(bar, spaced())
+
+        body = FrameLayout(this)
+        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        fab = button("+", ACCENT) { chooseCategory { add(Project(newId(), nextName(), it)) } }.apply { textSize = 28f }
+        root.addView(fab, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(20), dp(24))
+        })
+        setContentView(root)
+        refresh()
+    }
+
+    private fun refresh() {
+        body.removeAllViews()
+        clear.visibility = if (query.isEmpty()) View.GONE else View.VISIBLE
+        fab.visibility = if (store.items.isEmpty()) View.GONE else View.VISIBLE
+        folderButton.text = "📁 " + folder.ifEmpty { "Semua" }
+        val shown = store.items
+            .filter { it.name.contains(query, true) && (folder.isEmpty() || it.folder == folder) }
+            .sortedByDescending { it.pinned }
+        if (shown.isEmpty()) {
+            val empty = column().apply { gravity = Gravity.CENTER }
+            if (store.items.isEmpty()) {
+                empty.addView(button("Buat Project", ACCENT) {
+                    chooseCategory { add(Project(newId(), nextName(), it)) }
+                }, LinearLayout.LayoutParams(-2, dp(56)))
+                empty.addView(text("Klik untuk membuat project pertama Anda!", 14f, MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+            } else empty.addView(text("Project tidak ditemukan", 14f, MUTED))
+            body.addView(empty, FrameLayout.LayoutParams(-1, -1))
+            return
+        }
+        val grid = column().apply { setPadding(0, 0, 0, dp(96)) }
+        shown.chunked(2).forEach { pair ->
+            val row = LinearLayout(this)
+            pair.forEachIndexed { side, p ->
+                val view = card(p)
+                view.setOnClickListener { open(p) }
+                view.setOnLongClickListener { actions(p, side); true }
+                row.addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            grid.addView(row)
+        }
+        body.addView(ScrollView(this).apply { addView(grid) })
+    }
+
+    private fun card(p: Project) = column().apply {
+        background = shape(CARD); setPadding(dp(8), dp(8), dp(8), dp(8))
+        addView(ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFF3B4A7A.toInt())
+            if (p.thumb.isNotEmpty()) setImageBitmap(BitmapFactory.decodeFile(p.thumb))
+        }, LinearLayout.LayoutParams(-1, dp(104)))
+        addView(text((if (p.pinned) "📌 " else "") + p.name, 14f).apply { maxLines = 1 })
+        val size = android.text.format.Formatter.formatShortFileSize(context, p.size)
+        addView(text("$size · ${p.durationMs / 1000} dtk", 12f, MUTED))
+        addView(text("${p.res} · ${p.category}", 12f, MUTED))
+    }
+
+    // ---- Lapisan di atas beranda ----
+
+    private fun show(view: View, dim: Int = 0x99000000.toInt()) {
+        close()
+        overlay = FrameLayout(this).apply {
+            setBackgroundColor(dim); isClickable = true
+            setOnClickListener { if (pending == null) close() }
+            addView(view)
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            val blur = RenderEffect.createBlurEffect(24f, 24f, Shader.TileMode.CLAMP)
+            page.setRenderEffect(blur); fab.setRenderEffect(blur)
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun close() {
+        pending?.let { root.removeCallbacks(it) }
+        pending = null
+        overlay?.let { root.removeView(it) }
+        overlay = null
+        if (Build.VERSION.SDK_INT >= 31) { page.setRenderEffect(null); fab.setRenderEffect(null) }
+    }
+
+    private fun sheet(title: String, rows: List<Pair<String, () -> Unit>>, extra: View? = null) {
+        val box = column().apply { background = shape(CARD); setPadding(dp(16), dp(16), dp(16), dp(16)); isClickable = true }
+        box.addView(text(title, 18f))
+        extra?.let { box.addView(it) }
+        rows.forEach { (label, run) -> box.addView(button(label, BG) { close(); run() }, spaced()) }
+        show(ScrollView(this).apply {
+            addView(box)
+            layoutParams = FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { setMargins(dp(32), dp(32), dp(32), dp(32)) }
+        })
+    }
+
+    private fun message(value: String) = sheet(value, listOf("Tutup" to {}))
+
+    private fun ask(title: String, initial: String, done: (String) -> Unit) {
+        val input = EditText(this).apply { setText(initial); setSingleLine(); setTextColor(Color.WHITE); selectAll() }
+        sheet(title, listOf("Simpan" to {
+            val value = input.text.toString().trim()
+            if (value.isNotEmpty()) done(value)
+        }), input)
+    }
+
+    private fun chooseCategory(done: (String) -> Unit) = sheet("Pilih kategori",
+        EditorTier.values().map { it.label }.map { c -> c to { done(c) } })
+
+    private fun chooseFolder() {
+        val names = listOf("") + store.items.map { it.folder }.filter { it.isNotEmpty() }.distinct()
+        sheet("Folder", names.map { n -> n.ifEmpty { "Semua" } to { folder = n; refresh() } })
+    }
+
+    private fun actions(p: Project, side: Int) {
+        val half = resources.displayMetrics.widthPixels / 2 - dp(18)
+        val menu = column()
+        fun item(label: String, run: () -> Unit) =
+            menu.addView(button(label, CARD) { close(); run() }, spaced(6))
+        item("Rename") { ask("Rename", p.name) { p.name = it; commit() } }
+        item("Gandakan") { duplicate(p) }
+        item("Hapus") {
+            sheet("Hapus ${p.name}?", listOf("Hapus" to { delete(p) }, "Batal" to {}))
+        }
+        item("Bagikan") { send(p) }
+        item(if (p.pinned) "Lepas pin" else "Pin") { p.pinned = !p.pinned; commit() }
+        item("Masukkan ke folder") { ask("Nama folder", p.folder) { p.folder = it; commit() } }
+        item("Kirim ke Converter") { toConverter(p) }
+        item("Lainnya") {
+            sheet("Lainnya", listOf("Keluarkan dari folder" to { p.folder = ""; folder = ""; commit() }))
+        }
+        val layer = FrameLayout(this)
+        fun place(left: Boolean) = FrameLayout.LayoutParams(half, -2, (if (left) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL)
+            .apply { setMargins(dp(12), 0, dp(12), 0) }
+        layer.addView(card(p), place(side == 0))
+        layer.addView(ScrollView(this).apply { addView(menu) }, place(side != 0))
+        show(layer)
+    }
+
+    private fun open(p: Project) {
+        val loading = column().apply { gravity = Gravity.CENTER; isClickable = true }
+        loading.addView(ProgressBar(this))
+        loading.addView(text("Memuat ${p.name}…", 16f))
+        show(loading, BG)
+        pending = Runnable {
+            pending = null
+            close()
+            startActivity(Intent(this, EditorActivity::class.java)
+                .putExtra(EditorActivity.ID, p.id)
+                .putExtra(EditorActivity.URI, p.uri)
+                .putExtra(EditorActivity.TIER, p.category.uppercase(java.util.Locale.ROOT)))
+        }.also { root.postDelayed(it, 600) }
+    }
+
+    private fun toConverter(p: Project) {
+        if (p.uri.isEmpty()) return message("Project kosong belum punya media")
+        val result = ModuleRouter(this).route(ModuleId.CONVERTER,
+            ModulePayload(ModuleActions.CONVERT, listOf(Uri.parse(p.uri))))
+        if (result is ModuleResult.Failure) message(result.reason)
+    }
+
+    private fun duplicate(p: Project) {
+        val copy = p.copy(id = newId(), name = p.name + " salinan", pinned = false)
+        runCatching { File(filesDir, "editor_${p.id}.json").copyTo(File(filesDir, "editor_${copy.id}.json")) }
+        add(copy)
+    }
+
+    private fun delete(p: Project) {
+        store.items.remove(p)
+        File(filesDir, "editor_${p.id}.json").delete()
+        if (store.items.none { it.thumb == p.thumb }) File(p.thumb).delete()
+        commit()
+    }
+
+    // ---- Data ----
+
+    private fun commit() { store.save(); refresh() }
+    private fun add(p: Project) { store.items.add(0, p); commit() }
+    private fun newId() = System.currentTimeMillis()
+    private fun nextName() = "Project ${store.items.size + 1}"
+
+    private fun send(p: Project) {
+        if (p.uri.isEmpty()) return message("Project kosong belum punya berkas untuk dibagikan")
+        val uri = Uri.parse(p.uri)
+        val intent = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri("project", uri)
+        runCatching { startActivity(Intent.createChooser(intent, p.name)) }
+            .onFailure { message("Berkas tidak bisa dibagikan") }
+    }
+
+    private fun pickMedia() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*").addCategory(Intent.CATEGORY_OPENABLE)
+        runCatching { startActivityForResult(intent, PICK) }.onFailure { message("Pemilih berkas tidak tersedia") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (requestCode != PICK || resultCode != RESULT_OK) return
+        runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        chooseCategory { category ->
+            Thread {
+                val result = runCatching { read(uri, category) }
+                runOnUiThread {
+                    result.onSuccess { add(it) }.onFailure { message("Video tidak bisa dibaca") }
+                }
+            }.start()
+        }
+    }
+
+    private fun read(uri: Uri, category: String): Project {
+        var name = "Impor"
+        var size = 0L
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst()) { name = it.getString(0) ?: name; size = it.getLong(1) }
+        }
+        val meta = MediaMetadataRetriever()
+        try {
+            meta.setDataSource(this, uri)
+            fun number(key: Int) = meta.extractMetadata(key)?.toLongOrNull() ?: 0L
+            var w = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            var h = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            if (number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L) w = h.also { h = w }
+            val id = newId()
+            var thumb = ""
+            meta.getFrameAtTime(0)?.let { frame ->
+                val file = File(filesDir, "thumb_$id.jpg")
+                val small = Bitmap.createScaledBitmap(frame, 320, (320 * frame.height / frame.width).coerceAtLeast(1), true)
+                file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                thumb = file.path
+            }
+            return Project(id, name, category, uri.toString(), thumb, size,
+                number(MediaMetadataRetriever.METADATA_KEY_DURATION), "$w×$h")
+        } finally {
+            meta.release()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (overlay != null) close() else super.onBackPressed()
+    }
+
+    // ---- Komponen kecil ----
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(12).toFloat() }
+    private fun spaced(top: Int = 12) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(top) }
+    private fun text(value: String, sp: Float, color: Int = Color.WHITE) = TextView(this).apply {
+        text = value; textSize = sp; setTextColor(color)
+    }
+    private fun button(label: String, color: Int, run: () -> Unit) = text(label, 14f).apply {
+        gravity = Gravity.CENTER; background = shape(color); minWidth = dp(48); minHeight = dp(48)
+        setPadding(dp(12), 0, dp(12), 0); isFocusable = true
+        setOnClickListener { run() }
+    }
+}

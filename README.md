@@ -14,6 +14,10 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.45 (versionCode 94)
+- 14 efek terakhir katalog: Surface Blur, God Rays, Curves, Cartoon, Oil Paint, Watercolor, Denoise, Median, Crystallize, Triangulate, Datamosh, Pixel Sort, Echo Trail, Light Wrap.
+- Datamosh, Pixel Sort, Echo Trail, dan Light Wrap adalah tiruan satu frame (tanpa frame sebelumnya, pengurutan asli, atau layer latar). Curves memakai tiga slider, bukan editor kurva.
+
 ### 1.4.44 (versionCode 93)
 - Galeri efek: thumbnail dirender hanya untuk kartu yang terlihat (maks. 3×3 per putaran), setelah scroll berhenti, di luar main thread.
 - 12 efek baru: Bloom, Neon Glow, Halation, Streak, Dream, Clarity, Detail Enhance, Defocus, Bokeh, Halftone, Sketch, Paper.
