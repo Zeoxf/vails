@@ -63,7 +63,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         val previous = cardWidth
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            tag = "vt:raised"
+            tag = "vt:panel"
             setPadding(dp(Space.ONE_HALF), dp(Space.ONE), dp(Space.ONE_HALF), dp(Space.ONE_HALF))
         }
         val width = outer.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
@@ -100,7 +100,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
 
     fun chip(c: Chip) = TextView(context).apply {
         text = c.label
-        tag = "vt:key"
+        tag = "vt:chip"
         isSelected = c.selected
         gravity = Gravity.CENTER
         minHeight = dp(Space.TOUCH)
@@ -120,16 +120,12 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         })
     }
 
-    /** Baris tombol sama lebar tanpa gulir; "vt:seg" untuk pemilih bersegmen, "vt:key" untuk aksi. */
-    fun bar(items: List<Chip>, style: String = "vt:key", into: LinearLayout = panel) {
+    /** Baris tombol sama lebar tanpa gulir; "vt:nav" untuk pemilih bersegmen, "vt:tile" untuk aksi. */
+    fun bar(items: List<Chip>, style: String = "vt:tile", into: LinearLayout = panel) {
         val row = LinearLayout(context)
         items.forEach { c ->
             val view = chip(c).apply { tag = style; textSize = 12f; maxLines = 2; minWidth = 0; setPadding(dp(2), dp(4), dp(2), dp(4)) }
             row.addView(view, margins(0, -1, 1f))
-        }
-        if (style == "vt:seg") {
-            row.tag = "vt:well"
-            row.setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         into.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
@@ -175,7 +171,6 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         val px = cardWidth.takeIf { it > 0 } ?: panel.width.takeIf { it > 0 } ?: dp(context.resources.configuration.screenWidthDp - 40)
         val columns = KitSpec.columns((px / context.resources.displayMetrics.density).toInt(), minCellDp, max)
         val tint = com.vails.core.theme.ThemeManager.current.colors.primary
-        val onTint = com.vails.core.theme.ThemeManager.current.colors.onPrimary
         items.chunked(columns).forEach { part ->
             val row = LinearLayout(context)
             part.forEach { t ->
@@ -184,12 +179,12 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
                     textSize = 12f
                     maxLines = 2
                     gravity = Gravity.CENTER
-                    tag = "vt:key"
+                    tag = "vt:tile"
                     isSelected = t.selected
                     minHeight = dp(56)
                     setPadding(dp(6), dp(8), dp(6), dp(8))
                     compoundDrawablePadding = dp(4)
-                    t.art?.setTint(if (t.selected) onTint else tint)
+                    t.art?.setTint(tint)
                     setCompoundDrawablesWithIntrinsicBounds(null, t.art, null, null)
                     setOnClickListener { t.action() }
                 }, margins(0, -1, 1f))
@@ -206,7 +201,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
         fun at(p: Int) = min + (max - min) * p / steps
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            tag = "vt:raised"
+            tag = "vt:panel"
             setPadding(dp(12), dp(4), dp(8), dp(8))
         }
         val number = TextView(context).apply { text = format(value); textSize = 13f; tag = "vt:text.muted vt:font.mono" }

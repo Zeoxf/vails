@@ -10,22 +10,11 @@ object OverlayLayer {
      */
     fun neutral(blend: String): Int? = when (blend) { "multiply" -> Color.WHITE; "screen" -> Color.BLACK; else -> null }
 
-    /** Posisi layer teks dibaca dari nama berkasnya; null = overlay gambar biasa. */
-    fun textPosition(uri: String): String? = Regex("/teks_(atas|tengah|bawah)_\\d+\\.png$").find(uri)?.groupValues?.get(1)
-
-    fun build(top: Bitmap, width: Int, height: Int, blend: String, mask: String, opacity: Float, uri: String = ""): Bitmap {
+    fun build(top: Bitmap, width: Int, height: Int, blend: String, mask: String, opacity: Float): Bitmap {
         val w = width.toFloat(); val h = height.toFloat()
         val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(layer)
-        // Teks menjaga rasionya (selebar bingkai); gambar memenuhi bingkai.
-        val textHeight = top.height * w / top.width
-        val target = when (textPosition(uri)) {
-            "atas" -> RectF(0f, h * .06f, w, h * .06f + textHeight)
-            "tengah" -> RectF(0f, (h - textHeight) / 2f, w, (h + textHeight) / 2f)
-            "bawah" -> RectF(0f, h * .94f - textHeight, w, h * .94f)
-            else -> RectF(0f, 0f, w, h)
-        }
-        c.drawBitmap(top, null, target,
+        c.drawBitmap(top, null, RectF(0f, 0f, w, h),
             Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (opacity * 255).toInt().coerceIn(0, 255) })
         val shader = when (mask) {
             "circle" -> RadialGradient(w / 2f, h / 2f, minOf(w, h) / 2f, intArrayOf(-1, -1, 0), floatArrayOf(0f, .7f, 1f), Shader.TileMode.CLAMP)

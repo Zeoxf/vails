@@ -22,8 +22,14 @@ internal object FinalFx {
     private fun px(v: Double) = floor(v + .5).toInt()
 
     /** Offset sampel bulat, sama persis untuk preview dan FFmpeg. */
-    private fun grid(r: Int) = List(25) { px((it % 5 - 2) * r / 2.0) to px((it / 5 - 2) * r / 2.0) }
-    private fun quadrant(r: Int, sx: Int, sy: Int) = List(9) { sx * px((it % 3) * r / 2.0) to sy * px((it / 3) * r / 2.0) }
+    private val grids = java.util.concurrent.ConcurrentHashMap<Int, List<Pair<Int, Int>>>()
+    private val quadrants = java.util.concurrent.ConcurrentHashMap<Int, List<Pair<Int, Int>>>()
+    private fun grid(r: Int) = grids.getOrPut(r) { List(25) { px((it % 5 - 2) * r / 2.0) to px((it / 5 - 2) * r / 2.0) } }
+    private fun quadrant(r: Int, sx: Int, sy: Int) = quadrants.getOrPut(r * 9 + (sx + 1) * 3 + (sy + 1)) {
+        List(9) { sx * px((it % 3) * r / 2.0) to sy * px((it / 3) * r / 2.0) }
+    }
+    /** Pembulatan 6 desimal seperti [n], tanpa membuat string per piksel. */
+    private fun round6(v: Double) = Math.round(v * 1e6) / 1e6
     private val QUADRANTS = listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)
     private fun threshold(id: String, l: ProFx.Look) = if (id == "denoise") 4 + px(l["power"] * 56) else l["threshold"].toInt()
     private fun window(id: String, l: ProFx.Look) = if (id == "denoise") grid(2) else grid(l["radius"].toInt())
@@ -133,9 +139,9 @@ internal object FinalFx {
             "curves" -> { val k = knots(l)
                 put { c -> val v = ch(x, y, c); val i = minOf(v / 64, 3)
                     k[i] + (v - i * 64) * (k[i + 1] - k[i]) / if (i == 3) 63 else 64 } }
-            "godrays" -> { val cx = w * n(l["x"]).toDouble(); val cy = h * n(l["y"]).toDouble()
+            "godrays" -> { val cx = w * round6(l["x"]); val cy = h * round6(l["y"])
                 put { c -> var sum = 0
-                    for (i in 0 until 12) { val k = n(1 - i / 12.0 * l["power"] * .6).toDouble()
+                    for (i in 0 until 12) { val k = round6(1 - i / 12.0 * l["power"] * .6)
                         sum += max(0, ch(px(cx + (x - cx) * k), px(cy + (y - cy) * k), c) - l["threshold"].toInt()) }
                     ch(x, y, c) + (255 - ch(x, y, c)) * (sum / 4.0).coerceIn(0.0, 255.0) / 255 } }
             "cartoon" -> { val levels = l["levels"].toInt(); val t = l["width"].toInt(); val here = luma(x, y)

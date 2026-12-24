@@ -118,22 +118,17 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     fun preview(draft: EditState = engine.state): Bitmap? = (bitmap ?: frame)?.let { b ->
         val k = minOf(1f, 720f / maxOf(b.width, b.height))
         val small = if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
-        renderer.render(small, if (bitmap == null && !draft.overlayFullFrame) draft.copy(overlay = "") else draft, timeMs)
+        if (bitmap == null) renderer.renderVideoFrame(small, draft, timeMs, profile.videoHeight, b.width to b.height)
+        else renderer.render(small, draft, timeMs)
     }
 
     fun snapshot(tier: EditorTier) = EditorProject(source?.toString() ?: "", tier, engine.state, profile.id)
 
     /** Satu pekerjaan berat sekaligus, di luar main thread. */
-    var exportListener: ExportListener? = null
-
-    private fun <T> job(running: String, failed: String, work: () -> T, export: Boolean = false, done: (T) -> Unit) {
+    private fun <T> job(running: String, failed: String, work: () -> T, done: (T) -> Unit) {
         if (busy) return say("masih memproses…")
         busy = true
         say(running)
-        if (export) {
-            com.vails.contract.ExportProgress.seconds = -1
-            exportListener?.started((endMs - engine.state.inMs).coerceAtLeast(0))
-        }
         Thread {
             val result = runCatching(work)
             main.post {
@@ -141,8 +136,6 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                 // Galat di callback UI tidak boleh menjatuhkan aplikasi.
                 try {
                     result.onSuccess(done).onFailure { say(failed) }
-                    if (export) result.onSuccess { exportListener?.finished(it as? com.vails.contract.MediaAsset) }
-                        .onFailure { exportListener?.failed(failed) }
                 } catch (t: Throwable) {
                     if (!Failures.recoverable(t)) throw t
                     Failures.report("editor", "hasil pekerjaan", t)
@@ -179,7 +172,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                 } finally {
                     probe.delete()
                 }
-            }, export = true) { say("tersimpan: ${it.title}") }
+            }) { say("tersimpan: ${it.title}") }
         } else {
             val src = bitmap ?: return say("belum ada foto")
             val p = profile
@@ -192,7 +185,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                     val format = if (p.ext == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                     stage.outputStream().use { check(out.compress(format, p.quality, it)) }
                 }
-            }, export = true) { say("tersimpan: ${it.title}") }
+            }) { say("tersimpan: ${it.title}") }
         }
     }
 
@@ -207,7 +200,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                 AudioMaster.export(context, uri, st.inMs, to, fadeMs, stage,
                     st.track2.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) }, st.track2OffsetMs, st.track2Volume)
             }
-        }, export = true) { say("tersimpan: ${it.title}") }
+        }) { say("tersimpan: ${it.title}") }
     }
 
     fun renderVideo() {
@@ -218,7 +211,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         val length = durationMs
         job("merender video…", "render gagal (FFmpeg/Converter siap?). Sumber utuh; kembalikan efek ke Asli untuk memotong saja", {
             VideoRender.render(context, uri, st, length, engine, sink, p)
-        }, export = true) { say("tersimpan: ${it.title}") }
+        }) { say("tersimpan: ${it.title}") }
     }
 
     fun analyze(onDone: () -> Unit) {

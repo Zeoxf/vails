@@ -46,7 +46,7 @@ class FilterStrip(context: Context, onPick: (String) -> Unit) : LinearLayout(con
             val item = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                tag = "vt:key"
+                tag = "vt:chip"
                 contentDescription = "Filter $label"
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 addView(image, LayoutParams(-1, side))

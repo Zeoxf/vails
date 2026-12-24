@@ -99,7 +99,7 @@ class StudioInspector(
                 textSize = 11f
                 gravity = Gravity.CENTER
                 maxLines = 1
-                tag = "vt:seg"
+                tag = "vt:nav"
                 isSelected = s == next.section
                 setPadding(0, dp(9), 0, dp(5))
                 setCompoundDrawablesWithIntrinsicBounds(0, when (s) {

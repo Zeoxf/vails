@@ -14,6 +14,11 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.46 (versionCode 95)
+- Preview video kini menampilkan warna, efek, LUT, crop/putar, vignette, dan overlay saat diputar (`LivePreview`). Resolusi turun otomatis (540 sampai 144 px) dan frame dilewati bila render lambat.
+- Overlay sisipan pojok juga tampil di preview diam.
+- Efek 100-katalog (selain efek lama) dirender paralel per baris.
+
 ### 1.4.45 (versionCode 94)
 - 14 efek terakhir katalog: Surface Blur, God Rays, Curves, Cartoon, Oil Paint, Watercolor, Denoise, Median, Crystallize, Triangulate, Datamosh, Pixel Sort, Echo Trail, Light Wrap.
 - Datamosh, Pixel Sort, Echo Trail, dan Light Wrap adalah tiruan satu frame (tanpa frame sebelumnya, pengurutan asli, atau layer latar). Curves memakai tiga slider, bukan editor kurva.

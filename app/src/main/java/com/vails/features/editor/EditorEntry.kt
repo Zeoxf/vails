@@ -18,15 +18,8 @@ class EditorEntry : ModuleEntry, com.vails.contract.StageProvider {
     override val status: ModuleStatus = ModuleStatus.AVAILABLE
     override val capabilities: Set<String> = setOf(ModuleActions.OPEN, ModuleActions.EDIT)
 
-    override fun execute(context: Context, payload: ModulePayload): ModuleResult {
-        return try {
-            // Dibuka dari menu (tanpa berkas/tier) = beranda project; handoff tetap langsung ke editor.
-            if (payload.action == ModuleActions.OPEN && payload.inputUris.isEmpty() && payload.params.isEmpty()) {
-                val home = android.content.Intent(context, com.vails.features.editor.home.EditorHomeActivity::class.java)
-                if (context !is android.app.Activity) home.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(home)
-                return ModuleResult.Launched
-            }
+    override fun execute(context: Context, payload: ModulePayload): ModuleResult =
+        try {
             EditorInbox.uri = payload.inputUris.firstOrNull()?.toString()
             EditorInbox.tiers = payload.params[com.vails.contract.EditorCapabilities.PARAM_TIERS]
             EditorInbox.tier = payload.params[com.vails.contract.EditorCapabilities.PARAM_TIER]
@@ -40,5 +33,4 @@ class EditorEntry : ModuleEntry, com.vails.contract.StageProvider {
         } catch (e: android.content.ActivityNotFoundException) {
             ModuleResult.Failure("Beranda tidak ditemukan", e)
         }
-    }
 }

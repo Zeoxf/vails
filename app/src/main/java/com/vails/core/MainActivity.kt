@@ -447,7 +447,7 @@ class MainActivity : Activity() {
 
     private fun onModuleSelected(module: ModuleId) {
         drawer.closeDrawers()
-        if (module == ModuleId.EDITOR) Ui.report(this, router.route(module)) else showModule(module)
+        showModule(module)
     }
 
     /** Jadikan [module] aktif: ganti konten beranda, tanda aktif di drawer kiri, dan slot ringkasan. */

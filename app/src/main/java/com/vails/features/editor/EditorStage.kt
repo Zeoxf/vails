@@ -73,6 +73,22 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private val image = ImageView(activity).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
     private val video = VideoView(activity)
     private val handles = CanvasHandles(activity)
+    /** Nilai slider yang sedang digeser saat video diputar. */
+    private var liveDraft: EditState? = null
+    private val live = LivePreview(activity, video, ::liveState, { session.profile.videoHeight }, ::showLive)
+    private fun liveState(): Pair<EditState, Long>? {
+        val s = liveDraft ?: session.engine.state
+        if (!s.changesPicture()) return null
+        return s to rulerAt(video.currentPosition.toLong())
+    }
+    private fun showLive(frame: android.graphics.Bitmap?) {
+        if (!playing) return
+        if (frame != null) {
+            image.setImageBitmap(frame)
+            image.setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        image.visibility = if (frame == null) View.GONE else View.VISIBLE
+    }
     private val hint = TextView(activity).apply {
         text = "Ketuk untuk membuka media"
         tag = "vt:text.muted"
@@ -110,7 +126,6 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         intent?.getStringExtra(EditorCapabilities.PARAM_TIERS)?.let { requested = it.split(",") }
         refreshCapabilities()
         studio = StudioState.decode(state?.getString("studio"))
-        session.exportListener = ExportOverlay(activity, container)
         val ui = EditorUi(activity, dock.panel)
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -199,7 +214,8 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         }
         previewBar.vector = inStudio
         topBar.select(tier, caps.tiers)
-        topBar.export.visibility = View.VISIBLE
+        // Di Simple, Ekspor ada di dock.
+        topBar.export.visibility = if (tier == EditorTier.SIMPLE) View.GONE else View.VISIBLE
         val engine = session.engine
         dock.update(tier, simpleTab)
         topBar.mode(engine.canUndo, engine.canRedo)
@@ -241,6 +257,13 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         if (session.isTimed && source != shownVideo) { playing = false; video.setVideoURI(source); loaded = source }
         if (!session.isTimed && shownVideo != null) video.stopPlayback()
         shownVideo = source.takeIf { session.isTimed }
+        // Saat diputar, gambar dikelola LivePreview; frame diam yang lama tidak boleh menimpanya.
+        if (playing && session.isTimed) {
+            handles.visibility = View.GONE
+            hint.visibility = View.GONE
+            return syncBar(rulerAt(video.currentPosition.toLong()))
+        }
+        live.stop()
         // Gagal merender (LUT/overlay/memori) tidak menjatuhkan layar; proyek tetap utuh.
         val still = try {
             session.preview(draft)
@@ -270,15 +293,19 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     // Ditunda satu putaran agar view yang sedang disentuh tidak dilepas di tengah callback.
     override fun edit(next: EditState) {
         session.engine.apply(next)
+        liveDraft = null
         panel.post { rebuild() }
     }
 
-    override fun preview(draft: EditState) = redraw(draft)
+    override fun preview(draft: EditState) {
+        if (playing) liveDraft = draft else redraw(draft)
+    }
 
     override fun scrub(ms: Long) {
         session.timeMs = ms
         if (session.isTimed) {
             playing = false
+            live.stop()
             video.pause()
             video.seekTo(ms.toInt())
             showFrame(ms)
@@ -309,12 +336,16 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         image.visibility = View.GONE
         handles.visibility = View.GONE
         video.start()
+        liveDraft = null
+        live.start()
         syncBar(ms)
         video.post(stopAtEnd)
     }
 
     override fun pause() {
         video.pause()
+        live.stop()
+        liveDraft = null
         if (!playing) return
         playing = false
         session.timeMs = rulerAt(video.currentPosition.toLong())
@@ -415,8 +446,14 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         closed = true
         playing = false
         video.removeCallbacks(stopAtEnd)
+        live.stop()
         video.stopPlayback()
         image.setImageBitmap(null)
         container.removeAllViews()
     }
 }
+
+/** Apakah editan mengubah gambar; bila tidak, video asli diputar tanpa render ulang. */
+internal fun EditState.changesPicture() = fx.any { it.on } || lut.isNotEmpty() || overlay.isNotEmpty() || vignette ||
+    rotation != 0 || crop.contains(':') || exposureKeys.isNotEmpty() || contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() ||
+    !matrix(inMs).contentEquals(EditState().matrix())

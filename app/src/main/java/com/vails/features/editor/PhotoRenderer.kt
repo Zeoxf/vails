@@ -64,8 +64,28 @@ class PhotoRenderer(private val context: Context) {
         return out
     }
 
+    /**
+     * Bingkai video seperti hasil ekspor. Overlay sisipan digambar di pojok kanan bawah dengan ukuran
+     * yang sama relatif terhadap keluaran (lebar 360, jarak 16; lihat [VideoRender.args]).
+     */
+    @Synchronized
+    fun renderVideoFrame(src: Bitmap, state: EditState, timeMs: Long, maxHeight: Int, sourceSize: Pair<Int, Int> = src.width to src.height): Bitmap {
+        if (state.overlay.isEmpty() || state.overlayFullFrame) return render(src, state, timeMs)
+        val out = render(src, state.copy(overlay = ""), timeMs)
+        val top = overlay(state.overlay) ?: return out
+        // Ukuran sumber asli tidak diketahui saat diputar; tinggi profil dipakai sebagai acuan.
+        val exportHeight = if (maxHeight > 0) maxHeight else maxOf(720, sourceSize.second)
+        val scale = out.height.toFloat() / exportHeight
+        val w = 360 * scale
+        val h = w * top.height / top.width
+        val margin = 16 * scale
+        Canvas(out).drawBitmap(top, null, RectF(out.width - w - margin, out.height - h - margin, out.width - margin, out.height - margin),
+            Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (state.opacity.coerceIn(0f, 1f) * 255).toInt() })
+        return out
+    }
+
     private fun drawOverlay(out: Bitmap, top: Bitmap, node: RenderNode.Overlay) {
-        val layer = OverlayLayer.build(top, out.width, out.height, node.blend, node.mask, node.opacity, node.uri)
+        val layer = OverlayLayer.build(top, out.width, out.height, node.blend, node.mask, node.opacity)
         Canvas(out).drawBitmap(layer, 0f, 0f, Paint().apply {
             xfermode = when (node.blend) {
                 "multiply" -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)

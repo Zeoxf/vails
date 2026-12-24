@@ -185,7 +185,8 @@ object ProFx {
         val src = px.copyOf()
         val luts = (0..2).map { c -> curve(l, c)?.second?.let { fn -> IntArray(256) { fn(it).coerceIn(0.0, 255.0).toInt() } } }
         val short = minOf(w, h)
-        for (y in 0 until h) for (x in 0 until w) {
+        // Baris dibagi ke semua inti CPU; tiap piksel hanya membaca src.
+        java.util.stream.IntStream.range(0, h).parallel().forEach { y -> for (x in 0 until w) {
             val i = y * w + x
             val p = src[i]
             fun at(sx: Int, sy: Int) = src[sy.coerceIn(0, h - 1) * w + sx.coerceIn(0, w - 1)]
@@ -229,6 +230,6 @@ object ProFx {
                 mixed = mixed or ((from + (out[c] - from) * amount).roundToInt() shl s)
             }
             px[i] = mixed
-        }
+        } }
     }
 }

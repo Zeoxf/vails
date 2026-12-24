@@ -56,7 +56,7 @@ data class EditState(
         contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() || clips.isNotEmpty() || fx.any { it.on }
 
     /** Blend/Mask dipakai: overlay menutupi seluruh bingkai; selain itu video memakai sisipan pojok. */
-    val overlayFullFrame get() = overlay.isNotEmpty() && (blend != "normal" || mask != "none" || OverlayLayer.textPosition(overlay) != null)
+    val overlayFullFrame get() = overlay.isNotEmpty() && (blend != "normal" || mask != "none")
 
     /** Ukuran crop tengah untuk rasio "l:t"; "none" = utuh. */
     fun cropSize(w: Int, h: Int): Pair<Int, Int> {

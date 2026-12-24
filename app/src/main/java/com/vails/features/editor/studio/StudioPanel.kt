@@ -67,7 +67,7 @@ object StudioPanel {
                     lut = p.lut?.let { Uri.fromFile(it).toString() } ?: "")
                 val cell = LinearLayout(ui.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    tag = "vt:key"
+                    tag = "vt:tile"
                     isSelected = next == s
                     setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
                     setOnClickListener { host.edit(next) }
@@ -134,7 +134,7 @@ object StudioPanel {
             setText(query)
             setSingleLine()
             textSize = 14f
-            tag = "vt:key vt:text"
+            tag = "vt:chip vt:text"
             minHeight = ui.dp(48)
             setPadding(ui.dp(12), 0, ui.dp(12), 0)
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
@@ -199,7 +199,7 @@ object StudioPanel {
                     val on = e.isOn(s)
                     val cell = LinearLayout(ui.context).apply {
                         orientation = LinearLayout.VERTICAL
-                        tag = "vt:key"
+                        tag = "vt:tile"
                         isSelected = e.id == picked
                         contentDescription = "${e.label}, ${e.category.label}" + if (on) ", terpasang" else ""
                         setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))

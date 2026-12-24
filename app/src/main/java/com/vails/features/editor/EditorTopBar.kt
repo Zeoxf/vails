@@ -1,6 +1,7 @@
 package com.vails.features.editor
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -21,6 +22,11 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
 
     /** 48dp bila muat; layar sempit diperkecil agar pill mode tidak terjepit. */
     private val touch = resources.configuration.screenWidthDp.let { if (it >= 420) 48 else if (it >= 380) 44 else 40 }
+
+    private fun round(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius * d
+    }
 
     private fun label(value: String, size: Float) = TextView(context).apply {
         text = value
@@ -78,14 +84,13 @@ class EditorTopBar(context: Context, onMenu: () -> Unit, onTier: (EditorTier) ->
     }
 
     private fun paint() {
-        val t = com.vails.core.theme.ThemeManager.current
-        val c = t.colors
-        background = t.hero()
-        pill.background = t.well()
+        val c = com.vails.core.theme.ThemeManager.current.colors
+        background = round(c.surface, 18).apply { setStroke(dp(1), c.outline) }
+        pill.background = round(c.background, 20)
         listOf(menu, undo, redo).forEach { it.setTextColor(c.onBackground) }
         segments.values.forEach {
-            it.setTextColor(if (it.isSelected) c.onPrimary else c.muted)
-            it.background = t.segment()
+            it.setTextColor(if (it.isSelected) c.primary else c.onBackground)
+            it.background = if (it.isSelected) round(c.surfaceHigh, 18) else null
         }
         export.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(c.onPrimary)
     }

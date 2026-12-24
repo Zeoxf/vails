@@ -221,7 +221,7 @@ object VideoRender {
             val top = if (!state.overlayFullFrame) local(state.overlay, "top") else {
                 val source = checkNotNull(PhotoRenderer(context).overlay(state.overlay)) { "overlay tidak bisa dibuka" }
                 val (w, h) = frameSize(state, main.size, profile.videoHeight)
-                val layer = OverlayLayer.build(source, w, h, state.blend, state.mask, state.opacity, state.overlay)
+                val layer = OverlayLayer.build(source, w, h, state.blend, state.mask, state.opacity)
                 File(dir, "top.png").also { f -> f.outputStream().use { check(layer.compress(Bitmap.CompressFormat.PNG, 100, it)) } }.absolutePath
             }
             val args = args(state, local(uri.toString(), "in")!!, out.absolutePath, top,
