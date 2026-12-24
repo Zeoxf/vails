@@ -84,4 +84,14 @@ class FxParamsTest {
         assertEquals(wide, roundTrip(wide))
         assertTrue("sigma=15.000" in FxStack.ffmpeg("glow", .5f, 500, "t", radius = wide.radiusAt(0))!!)
     }
+    /** Tanpa batas 255, geq membungkus nilai terang menjadi gelap saat ekspor. */
+    @Test fun flareExportClampsBrightPixels() =
+        assertEquals(3, FxStack.ffmpeg("flare", 1f, 500, "t")!!.split("min(").size - 1 - 3)
+    @Test fun newBlendAndFlareSize() {
+        assertEquals("hue=h=90.000", FxStack.ffmpeg("hue", .75f, 500, "t"))
+        assertTrue("all_opacity=0.500" in FxStack.ffmpeg("lens", .7f, 500, "t", .5f)!!)
+        val small = Fx("flare").with(FxParams.FLARE_SIZE, .2f, 0)
+        assertEquals(small, roundTrip(small))
+        assertTrue("pow(0.060*min" in FxStack.ffmpeg("flare", 1f, 500, "t", radius = small.radiusAt(0))!!)
+    }
 }

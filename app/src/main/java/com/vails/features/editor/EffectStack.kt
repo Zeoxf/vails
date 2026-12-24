@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** Satu efek di stack. [amount] 0..1; [keys] (bila ada) menggantikannya sepanjang waktu. */
-data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true, val keys: List<Keyframe> = emptyList(),
+data class Fx(val type: String, val amount: Float = if (type in ProFx.TYPES) 1f else .5f, val on: Boolean = true, val keys: List<Keyframe> = emptyList(),
               val params: Map<String, ParamValue> = emptyMap()) {
     fun amountAt(t: Long) = EditState(exposure = amount, exposureKeys = keys).exposureAt(t).coerceIn(0f, 1f)
     val label get() = FxStack.TYPES[type] ?: type
@@ -14,9 +14,10 @@ data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true,
         return p.clean(EditState(exposure = v.value, exposureKeys = v.keys).exposureAt(t))
     }
     fun blendAt(t: Long) = if (FxParams.BLEND in FxParams.extras(type)) paramAt(FxParams.BLEND, t) else 1f
-    fun radiusAt(t: Long) = if (FxParams.GLOW_RADIUS in FxParams.extras(type)) paramAt(FxParams.GLOW_RADIUS, t) else .5f
+    fun radiusAt(t: Long) = FxParams.extras(type).firstOrNull { it.id == "radius" }?.let { paramAt(it, t) } ?: .5f
     val flareX get() = paramAt(FxParams.FLARE_X, 0)
     val flareY get() = paramAt(FxParams.FLARE_Y, 0)
+    fun valuesAt(t: Long) = FxParams.extras(type).associate { it.id to paramAt(it, t) }
     val animated get() = allKeys.isNotEmpty()
     /** Keyframe yang benar-benar dirender: parameter tak dikenal tidak ikut. */
     val allKeys get() = keys + FxParams.extras(type).flatMap { params[it.id]?.keys.orEmpty() }
@@ -51,7 +52,7 @@ object FxStack {
     val TYPES = linkedMapOf(
         BLUR to "Gaussian Blur", SHARPEN to "Sharpen", "motion" to "Motion Blur", "glow" to "Glow", "flare" to "Lens Flare",
         "pixel" to "Pixelate", "lens" to "Distorsi Lensa", "grain" to "Film Grain", "hue" to "Hue",
-    )
+    ).apply { putAll(ExtraFx.TYPES); putAll(ProFx.TYPES) }
 
     /** Sigma relatif terhadap sisi pendek agar preview kecil dan ekspor besar tampak sama. */
     fun sigma(amount: Float, shortSide: Int) = amount * .02f * shortSide
@@ -78,37 +79,40 @@ object FxStack {
         "lens" -> Param("Distorsi") { decimal("k1 %.2f", lensK(it)) }
         "grain" -> Param("Noise") { "${grain(it)}" }
         "hue" -> Param("Sudut") { "${degrees(it).toInt()}°" }
+        in ExtraFx.TYPES, in ProFx.TYPES -> Param("Campuran") { "${(it * 100).roundToInt()}%" }
         else -> Param("Kekuatan") { "${(it * 100).roundToInt()}%" }
     }
 
     /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
     fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f, radius: Float = .5f,
-               flareX: Float = .3f, flareY: Float = .3f): String? {
+               flareX: Float = .3f, flareY: Float = .3f, values: Map<String, Float> = emptyMap()): String? {
         fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
         if (type != "hue" && amount <= .001f) return null
-        return when (type) {
-            BLUR -> when {
-                // RGB seperti preview: pada yuv420p, warna akan lebih buram daripada terang.
-                blend >= .999f -> "format=gbrp,gblur=sigma=" + n(sigma(amount, shortSide))
-                blend <= .001f -> null
-                // Asli jadi input pertama: saat enable=false, blend meloloskan gambar asli.
-                else -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(sigma(amount, shortSide))}[${tag}c];" +
-                    "[${tag}a][${tag}c]blend=all_mode=normal:all_opacity=${n(1f - blend)}"
-            }
+        val core = when (type) {
+            // RGB seperti preview: pada yuv420p, warna akan lebih buram daripada terang.
+            BLUR -> "gblur=sigma=" + n(sigma(amount, shortSide))
             SHARPEN -> "unsharp=5:5:" + n(unsharp(amount))
             "motion" -> motionRadius(amount, shortSide).takeIf { it >= 1 }?.let { "avgblur=sizeX=$it:sizeY=1" }
             "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide, radius))}[${tag}c];" +
                 "[${tag}a][${tag}c]blend=all_mode=screen:all_opacity=${n(amount)}"
             "flare" -> {
-                val light = "${n(amount * 255)}*exp(-(pow(X-W*${n(flareX)},2)+pow(Y-H*${n(flareY)},2))/(2*pow(0.15*min(W,H),2)))"
-                "format=gbrp,geq=r='r(X,Y)+$light':g='g(X,Y)+0.85*$light':b='b(X,Y)+0.6*$light'"
+                val light = "${n(amount * 255)}*exp(-(pow(X-W*${n(flareX)},2)+pow(Y-H*${n(flareY)},2))/(2*pow(${n(.3f * radius)}*min(W,H),2)))"
+                "format=gbrp,geq=r='min(r(X,Y)+$light,255)':g='min(g(X,Y)+0.85*$light,255)':b='min(b(X,Y)+0.6*$light,255)'"
             }
             "pixel" -> block(amount, shortSide).takeIf { it >= 2 }?.let { "pixelize=w=$it:h=$it" }
             "lens" -> "lenscorrection=k1=" + n(lensK(amount))
             "grain" -> grain(amount).takeIf { it >= 1 }?.let { "noise=alls=$it:allf=t+u" }
             "hue" -> "hue=h=" + n(degrees(amount))
-            else -> null
-        }
+            else -> ExtraFx.ffmpeg(type, shortSide) ?: ProFx.ffmpeg(type, shortSide, values)
+        } ?: return null
+        val rgbCore = if (type == BLUR) "format=gbrp,$core" else core
+        // Glow sudah mencampur sendiri lewat intensitasnya.
+        val mix = if (type in ExtraFx.TYPES || type in ProFx.TYPES) amount else blend
+        if (type == "glow" || mix >= .999f) return rgbCore
+        if (mix <= .001f) return null
+        // Asli jadi input pertama: saat enable=false, blend meloloskan gambar asli.
+        return "format=gbrp,split[${tag}a][${tag}b];[${tag}b]$core,format=gbrp[${tag}c];" +
+            "[${tag}a][${tag}c]blend=all_mode=normal:all_opacity=${n(1f - mix)}"
     }
 
     fun add(s: EditState, type: String) = if (s.fx.size >= MAX || type !in TYPES) s else s.copy(fx = s.fx + Fx(type))
@@ -127,7 +131,9 @@ object FxStack {
 /** Kernel piksel ARGB murni, tanpa Android, agar bisa diuji. */
 object PixelFx {
     fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f, radius: Float = .5f,
-              flareX: Float = .3f, flareY: Float = .3f) {
+              flareX: Float = .3f, flareY: Float = .3f, values: Map<String, Float> = emptyMap()) {
+        if (type in ProFx.TYPES) return ProFx.apply(type, px, w, h, amount, values)
+        if (type in ExtraFx.TYPES) return ExtraFx.apply(type, px, w, h, amount)
         if (type != "hue" && amount <= .001f || blend <= .001f) return
         val original = if (blend < .999f) px.copyOf() else null
         val side = minOf(w, h)
@@ -136,7 +142,7 @@ object PixelFx {
             FxStack.SHARPEN -> sharpen(px, w, h, FxStack.unsharp(amount))
             "motion" -> motion(px, w, h, FxStack.motionRadius(amount, side))
             "glow" -> glow(px, w, h, FxStack.glowSigma(side, radius), amount)
-            "flare" -> flare(px, w, h, amount, flareX, flareY)
+            "flare" -> flare(px, w, h, amount, flareX, flareY, radius)
             "pixel" -> pixelate(px, w, h, FxStack.block(amount, side))
             "lens" -> lens(px, w, h, FxStack.lensK(amount))
             "grain" -> grain(px, FxStack.grain(amount))
@@ -175,9 +181,10 @@ object PixelFx {
         }
     }
 
-    fun flare(px: IntArray, w: Int, h: Int, amount: Float, fx: Float = .3f, fy: Float = .3f) {
+    fun flare(px: IntArray, w: Int, h: Int, amount: Float, fx: Float = .3f, fy: Float = .3f, size: Float = .5f) {
         val cx = w * fx; val cy = h * fy
-        val spread = 2f * (.15f * minOf(w, h)) * (.15f * minOf(w, h))
+        val reach = .3f * size * minOf(w, h)
+        val spread = 2f * reach * reach
         for (y in 0 until h) for (x in 0 until w) {
             val light = amount * 255f * kotlin.math.exp(-((x - cx) * (x - cx) + (y - cy) * (y - cy)) / spread)
             val i = y * w + x; val p = px[i]

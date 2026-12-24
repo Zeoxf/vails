@@ -7,6 +7,8 @@ import com.vails.contract.VailsFiles
 object FxPanel {
     /** Kartu efek yang terbuka; di luar rentang berarti efek terakhir. */
     private var open = -1
+    private val SWATCHES = listOf("Hitam" to 0, "Putih" to 0xFFFFFF, "Merah" to 0xE04040, "Jingga" to 0xFFB060,
+        "Hijau" to 0x40C070, "Teal" to 0x20A0A0, "Biru" to 0x204080, "Ungu" to 0x8050C0)
     fun expanded(open: Int, size: Int) = if (open in 0 until size) open else size - 1
 
     fun build(ui: EditorUi, host: EditorHost, add: Boolean = true) {
@@ -66,9 +68,15 @@ object FxPanel {
             FxParams.all(fx.type).forEach { p ->
                 val main = p.id == primary.id
                 fun next(v: Float) = if (main) amount(p.clean(v)) else set(fx.with(p, v, now))
-                ui.adjust(p.label, p.min, p.max, if (main) fx.amountAt(now) else fx.paramAt(p, now), p.default,
-                    if (main) format else { v -> "${Math.round(v * 100)}${p.unit}" },
-                    { host.preview(next(it)) }) { host.edit(next(it)) }
+                val value = if (main) fx.amountAt(now) else fx.paramAt(p, now)
+                fun option(name: String, v: Float) = Chip(name, value == v) { host.edit(next(v)) }
+                when (p.type) {
+                    ParamType.ENUM -> { ui.text(p.label); ui.chips(p.options.mapIndexed { n, o -> option(o, n.toFloat()) }) }
+                    ParamType.BOOL -> ui.chips(Chip(p.label, value > 0f) { host.edit(next(if (value > 0f) 0f else 1f)) })
+                    ParamType.COLOR -> { ui.text(p.label); ui.chips(SWATCHES.map { (name, rgb) -> option(name, rgb.toFloat()) }) }
+                    else -> ui.adjust(p.label, p.min, p.max, value, p.default, if (main) format else p::show,
+                        { host.preview(next(it)) }) { host.edit(next(it)) }
+                }
                 if (session.isTimed && p.keyframable) {
                     val count = fx.keysOf(p).size
                     ui.chips(

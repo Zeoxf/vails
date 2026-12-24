@@ -17,7 +17,11 @@ data class PackEffect(
 
 object EditorPresets {
     const val EFFECT_ENGINE = 2
-    val EFFECT_TYPES = listOf("blur", "sharpen", "motion", "glow", "flare", "pixel", "lens", "grain", "hue")
+    val EFFECT_TYPES = listOf("blur", "sharpen", "motion", "glow", "flare", "pixel", "lens", "grain", "hue",
+        "invert", "poster", "solar", "threshold", "matte", "punch", "highkey", "lowkey", "warm", "cool",
+        "cinema", "swaprb", "techni", "night", "noir", "mirrorh", "mirrorv", "fliph", "flipv", "scanline",
+        "temperature", "levels", "splittone", "tealorange", "daynight", "bitcrush", "rgbsplit", "letterbox", "grid",
+        "spotlight", "tile", "wave")
 
     /** @throws Exception bila ada yang tidak valid. */
     fun effects(dir: File): List<PackEffect> {

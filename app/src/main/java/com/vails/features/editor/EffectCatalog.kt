@@ -36,6 +36,10 @@ data class Effect(val id: String, val label: String, val category: EffectCategor
 }
 
 object EffectCatalog {
+    private val EXTRA = ExtraFx.TYPES.map { (id, label) -> Effect(id, label, ExtraFx.category(id), fx = id) }
+
+    private val PRO = ProFx.DEFS.map { (id, d) -> Effect(id, d.label, d.category, fx = id) }
+
     val ALL = listOf(
         Effect("mono", "Mono", EffectCategory.BASIC, filter = "mono"),
         Effect("sepia", "Sepia", EffectCategory.FILM, filter = "sepia"),
@@ -52,7 +56,7 @@ object EffectCatalog {
         Effect("hue", "Hue", EffectCategory.COLOR, fx = "hue"),
         Effect("transition", "Transisi antarklip", EffectCategory.TRANSITION),
         Effect("sharpen", "Sharpen", EffectCategory.SHARPEN, fx = FxStack.SHARPEN),
-    )
+    ) + EXTRA + PRO
 
     /** Efek aktif menurut urutan render (warna dulu, vignette terakhir); urutan ini tetap. */
     fun stack(s: EditState) = ALL.filter { it.fx == null && it.isOn(s) }.sortedBy { it.vignette }

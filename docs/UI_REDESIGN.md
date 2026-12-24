@@ -1,6 +1,6 @@
 # Redesign UI editor 1.4.38
 
-Status: **belum di-compile, tes belum dijalankan, belum dicek di perangkat.**
+Status: terkompilasi terhadap android.jar (stub AndroidX) dan 157 tes unit lulus di JVM; belum dibuild Gradle atau dicek di perangkat.
 
 ## Audit dan pemetaan aksi
 Semua aksi tetap lewat `EditorHost.edit/preview`; engine, render, proyek, dan Undo/Redo tidak diubah.

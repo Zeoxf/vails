@@ -291,13 +291,17 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             { VailsFiles.convertedDir(activity) }, ::engineSheet)
         upper.addView(header)
 
-        // 1. Pilih Media
-        val card = panel().apply { background = cached("media") { it.card(16f) } }
+        // Tiga kartu berjudul: media, mode, hasil.
+        fun section(title: String) = panel().also { box ->
+            box.background = cached(title) { it.card(16f) }
+            box.addView(text(title, 15f, c.onBackground).apply { setPadding(0, 0, 0, Ui.dp(activity, 8)) })
+            upper.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(activity, 8) })
+        }
+        val card = section("Pilih Media")
         val sources = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         sources.addView(tile("Album Vails", com.vails.core.R.drawable.ic_viewer, false) { librarySheet() }, cell(80))
         sources.addView(tile("File Perangkat", com.vails.core.R.drawable.ic_folder_open, false) { pick() }, cell(80))
-        // Dua kartu sumber berdiri sendiri, lalu kartu berkas terpilih di bawahnya.
-        upper.addView(sources)
+        card.addView(sources)
         info = text("", 13f, c.muted)
         val picked = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         preview = android.widget.ImageView(activity)
@@ -307,17 +311,15 @@ class ConverterStage(private val activity: Activity, private val content: Linear
         picked.addView(remove)
         card.addView(picked)
         card.addView(status)
-        upper.addView(card)
 
         // 3-5. Mode, preset, alat
         modeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        upper.addView(text("Mode konversi", 15f, c.onBackground))
-        upper.addView(modeRow)
-        upper.addView(text("Preset hasil", 15f, c.onBackground))
+        section("Mode konversi").addView(modeRow)
+        val output = section("Preset hasil")
         targets = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        upper.addView(targets)
+        output.addView(targets)
         presetRow = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        upper.addView(presetRow)
+        output.addView(presetRow)
 
         // Satu halaman gulir: kontrol menjadi header daftar antrean.
         list = ListView(activity).apply { divider = null; isVerticalScrollBarEnabled = false }

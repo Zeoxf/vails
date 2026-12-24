@@ -14,6 +14,19 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.42 (versionCode 91)
+- 10 efek bergerak: Flicker, Camera Shake, Block Glitch, Scan Tear, Signal Loss, VHS, Dust and Scratches, Film Burn, Heat Haze, Turbulent Displace.
+- Waktu efek dihitung dari awal trim, sama di preview dan ekspor. Gerak terlihat saat scrub/jeda; pemutaran preview menampilkan video asli.
+- Preview dan filter FFmpeg diukur di PC (FFmpeg 6.1.1, gambar uji 160x120). APK belum dikompilasi dan belum diuji di perangkat.
+
+### 1.4.41 (versionCode 90)
+- 12 efek baru: Box Blur, Zoom Blur, Radial Blur, Directional Blur, Tilt Shift, Unsharp Mask, Color Balance, Hex Mosaic, Polar, CRT, Hologram, Digital Noise.
+- Preview dan filter FFmpeg diukur di PC (FFmpeg 6.1.1, gambar uji 160x120). APK belum dikompilasi dan belum diuji di perangkat.
+
+### 1.4.40 (versionCode 89)
+- 12 efek baru: Twirl, Bulge, Pinch, Ripple, Kaleidoscope, Emboss, High Pass, Edge Detect, Neon Edges, Outline, Bleach Bypass, Light Leak.
+- Preview dan filter FFmpeg diukur di PC (FFmpeg 6.1.1, gambar uji 160x120). APK belum dikompilasi dan belum diuji di perangkat.
+
 ### 1.4.39 (versionCode 88)
 - Editor: bar atas bertema dengan Undo/Redo; Simple memakai grid kartu, kartu adjustment, dan thumbnail filter selebar panel.
 - Parameter efek dengan nama dan satuan per efek; landscape berdampingan di semua tier. docs/REDESIGN_1.5.md.
