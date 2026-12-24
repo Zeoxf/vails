@@ -15,6 +15,8 @@ data class Fx(val type: String, val amount: Float = .5f, val on: Boolean = true,
     }
     fun blendAt(t: Long) = if (FxParams.BLEND in FxParams.extras(type)) paramAt(FxParams.BLEND, t) else 1f
     fun radiusAt(t: Long) = if (FxParams.GLOW_RADIUS in FxParams.extras(type)) paramAt(FxParams.GLOW_RADIUS, t) else .5f
+    val flareX get() = paramAt(FxParams.FLARE_X, 0)
+    val flareY get() = paramAt(FxParams.FLARE_Y, 0)
     val animated get() = allKeys.isNotEmpty()
     /** Keyframe yang benar-benar dirender: parameter tak dikenal tidak ikut. */
     val allKeys get() = keys + FxParams.extras(type).flatMap { params[it.id]?.keys.orEmpty() }
@@ -80,7 +82,8 @@ object FxStack {
     }
 
     /** Filter FFmpeg untuk satu efek; null = tanpa perubahan. [tag] membuat label graph unik. */
-    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f, radius: Float = .5f): String? {
+    fun ffmpeg(type: String, amount: Float, shortSide: Int, tag: String, blend: Float = 1f, radius: Float = .5f,
+               flareX: Float = .3f, flareY: Float = .3f): String? {
         fun n(v: Float) = String.format(java.util.Locale.US, "%.3f", v)
         if (type != "hue" && amount <= .001f) return null
         return when (type) {
@@ -97,7 +100,7 @@ object FxStack {
             "glow" -> "format=gbrp,split[${tag}a][${tag}b];[${tag}b]gblur=sigma=${n(glowSigma(shortSide, radius))}[${tag}c];" +
                 "[${tag}a][${tag}c]blend=all_mode=screen:all_opacity=${n(amount)}"
             "flare" -> {
-                val light = "${n(amount * 255)}*exp(-(pow(X-W*0.3,2)+pow(Y-H*0.3,2))/(2*pow(0.15*min(W,H),2)))"
+                val light = "${n(amount * 255)}*exp(-(pow(X-W*${n(flareX)},2)+pow(Y-H*${n(flareY)},2))/(2*pow(0.15*min(W,H),2)))"
                 "format=gbrp,geq=r='r(X,Y)+$light':g='g(X,Y)+0.85*$light':b='b(X,Y)+0.6*$light'"
             }
             "pixel" -> block(amount, shortSide).takeIf { it >= 2 }?.let { "pixelize=w=$it:h=$it" }
@@ -123,7 +126,8 @@ object FxStack {
 
 /** Kernel piksel ARGB murni, tanpa Android, agar bisa diuji. */
 object PixelFx {
-    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f, radius: Float = .5f) {
+    fun apply(type: String, px: IntArray, w: Int, h: Int, amount: Float, blend: Float = 1f, radius: Float = .5f,
+              flareX: Float = .3f, flareY: Float = .3f) {
         if (type != "hue" && amount <= .001f || blend <= .001f) return
         val original = if (blend < .999f) px.copyOf() else null
         val side = minOf(w, h)
@@ -132,7 +136,7 @@ object PixelFx {
             FxStack.SHARPEN -> sharpen(px, w, h, FxStack.unsharp(amount))
             "motion" -> motion(px, w, h, FxStack.motionRadius(amount, side))
             "glow" -> glow(px, w, h, FxStack.glowSigma(side, radius), amount)
-            "flare" -> flare(px, w, h, amount)
+            "flare" -> flare(px, w, h, amount, flareX, flareY)
             "pixel" -> pixelate(px, w, h, FxStack.block(amount, side))
             "lens" -> lens(px, w, h, FxStack.lensK(amount))
             "grain" -> grain(px, FxStack.grain(amount))
@@ -171,8 +175,8 @@ object PixelFx {
         }
     }
 
-    fun flare(px: IntArray, w: Int, h: Int, amount: Float) {
-        val cx = w * .3f; val cy = h * .3f
+    fun flare(px: IntArray, w: Int, h: Int, amount: Float, fx: Float = .3f, fy: Float = .3f) {
+        val cx = w * fx; val cy = h * fy
         val spread = 2f * (.15f * minOf(w, h)) * (.15f * minOf(w, h))
         for (y in 0 until h) for (x in 0 until w) {
             val light = amount * 255f * kotlin.math.exp(-((x - cx) * (x - cx) + (y - cy) * (y - cy)) / spread)

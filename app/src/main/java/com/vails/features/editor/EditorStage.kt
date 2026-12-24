@@ -122,8 +122,23 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         canvasBox.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         canvasBox.addView(image, FrameLayout.LayoutParams(-1, -1))
         canvasBox.addView(handles, FrameLayout.LayoutParams(-1, -1))
+        // Perbesaran pratinjau saja (dari tengah); tidak ikut diekspor.
+        canvasBox.outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        canvasBox.clipToOutline = true
+        var previewZoom = 1
+        val zoomButton = android.widget.TextView(activity).apply {
+            text = "Zoom 1x"
+            tag = "vt:pill"
+            setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
+            setOnClickListener {
+                previewZoom = previewZoom % 3 + 1
+                text = "Zoom ${previewZoom}x"
+                listOf<View>(video, image, handles).forEach { v -> v.scaleX = previewZoom.toFloat(); v.scaleY = previewZoom.toFloat() }
+            }
+        }
         hint.setOnClickListener { pick(Pick.MEDIA) }
         canvasBox.addView(hint, FrameLayout.LayoutParams(-1, -1))
+        canvasBox.addView(zoomButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         // Kanvas mengambil semua sisa tinggi; dock dibatasi oleh fitDock().
         stageColumn.addView(canvasBox, LinearLayout.LayoutParams(-1, 0, 1f))
         stageColumn.addView(previewBar, LinearLayout.LayoutParams(-1, ui.dp(36)))

@@ -75,3 +75,10 @@ class EditorDockTest {
         assertEquals(keys, keys.retimed(300, 500))
     }
 }
+
+class FlarePositionTest {
+    @Test fun posisiFlareDipakaiEkspor() {
+        val graph = com.vails.features.editor.FxStack.ffmpeg("flare", .5f, 720, "a", flareX = .8f, flareY = .1f)!!
+        assertEquals(true, graph.contains("W*0.800") && graph.contains("H*0.100"))
+    }
+}

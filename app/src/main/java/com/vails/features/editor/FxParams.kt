@@ -17,7 +17,10 @@ data class ParamValue(val value: Float, val keys: List<Keyframe> = emptyList())
 object FxParams {
     val BLEND = FxParam("blend", "Blend", "Blend", ParamType.FLOAT, 1f, 0f, 1f, .01f, "%")
     val GLOW_RADIUS = FxParam("radius", "Radius", "Radius", ParamType.FLOAT, .5f, 0f, 1f, .01f, "%")
-    private val extras = mapOf(FxStack.BLUR to listOf(BLEND), "glow" to listOf(GLOW_RADIUS))
+    /** Posisi cahaya Lens Flare (pecahan lebar/tinggi); diam, tanpa keyframe. */
+    val FLARE_X = FxParam("x", "Posisi X", "Posisi X", ParamType.FLOAT, .3f, 0f, 1f, .01f, "%", keyframable = false)
+    val FLARE_Y = FxParam("y", "Posisi Y", "Posisi Y", ParamType.FLOAT, .3f, 0f, 1f, .01f, "%", keyframable = false)
+    private val extras = mapOf(FxStack.BLUR to listOf(BLEND), "glow" to listOf(GLOW_RADIUS), "flare" to listOf(FLARE_X, FLARE_Y))
     fun extras(type: String) = extras[type].orEmpty()
 
     /** Parameter utama: disimpan di [Fx.amount] agar proyek lama tetap terbaca. */

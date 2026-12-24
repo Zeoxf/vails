@@ -293,24 +293,23 @@ class ConverterStage(private val activity: Activity, private val content: Linear
 
         // 1. Pilih Media
         val card = panel().apply { background = cached("media") { it.card(16f) } }
-        card.addView(text("Pilih Media", 17f, c.onBackground))
         val sources = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        sources.addView(tile("Album Vails", com.vails.core.R.drawable.ic_viewer, false) { librarySheet() }, cell(72))
-        sources.addView(tile("File Perangkat", com.vails.core.R.drawable.ic_folder_open, false) { pick() }, cell(72))
-        card.addView(sources)
+        sources.addView(tile("Album Vails", com.vails.core.R.drawable.ic_viewer, false) { librarySheet() }, cell(80))
+        sources.addView(tile("File Perangkat", com.vails.core.R.drawable.ic_folder_open, false) { pick() }, cell(80))
+        // Dua kartu sumber berdiri sendiri, lalu kartu berkas terpilih di bawahnya.
+        upper.addView(sources)
         info = text("", 13f, c.muted)
         val picked = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         preview = android.widget.ImageView(activity)
         picked.addView(preview, LinearLayout.LayoutParams(Ui.dp(activity, 56), Ui.dp(activity, 56)).apply { marginEnd = Ui.dp(activity, 10) })
         picked.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        remove = chip("Hapus", false) { clearMedia() }
+        remove = chip("✕", false) { clearMedia() }.apply { contentDescription = "Hapus pilihan" }
         picked.addView(remove)
         card.addView(picked)
         card.addView(status)
         upper.addView(card)
 
         // 3-5. Mode, preset, alat
-        upper.addView(text("Mode", 15f, c.onBackground))
         modeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         upper.addView(text("Mode konversi", 15f, c.onBackground))
         upper.addView(modeRow)
@@ -438,7 +437,7 @@ class ConverterStage(private val activity: Activity, private val content: Linear
                 }
             }
             tile(p.label + (engine?.let { "\n$it" } ?: ""), iconFor(p.targetExt), p.id == preset.id) { choose(p) }
-        }, if (choices.size == 4) 4 else 3, 92)
+        }, if (activity.resources.configuration.screenWidthDp < 360) 2 else if (choices.size == 4) 4 else 3, 92)
     }
 
     private fun refreshInfo() {
@@ -646,7 +645,12 @@ class ConverterStage(private val activity: Activity, private val content: Linear
             controls.addView(action(if (paused) "Lanjut" else "Jeda", false) { runner?.control?.let { if (it.isPaused) it.resume() else it.pause() }; refresh() })
             controls.addView(action("Batal", false) { runner?.control?.cancel() })
         }
-        controls.addView(action("Salin Log", false) { copyLog() }.apply { layoutParams = LinearLayout.LayoutParams(-1, Ui.dp(activity, 48)) })
+        // Aksi sekunder: kecil di kanan supaya tidak menyaingi tombol utama.
+        controls.addView(action("Salin Log", false) { copyLog() }.apply {
+            textSize = 12f
+            background = ThemeManager.current.navItem()
+            layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(activity, 40)).apply { gravity = Gravity.END }
+        })
         adapter.notifyDataSetChanged()
     }
 
