@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -26,9 +28,13 @@ import com.vails.contract.ModuleId
 import com.vails.contract.ModulePayload
 import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleRouter
+import com.vails.features.editor.EditorProject
 import java.io.File
 
 private const val PICK = 1
+private const val PICK_THUMB = 2
+private val FPS = listOf("24", "30", "60")
+private val BACKGROUNDS = listOf("Transparan", "Hitam", "Putih", "Hijau", "Biru")
 private const val BG = 0xFF0F1115.toInt()
 private const val CARD = 0xFF1D2027.toInt()
 private const val ACCENT = 0xFF6D5DFC.toInt()
@@ -46,6 +52,11 @@ class EditorHomeActivity : Activity() {
     private var query = ""
     private var folder = ""
     private var pending: Runnable? = null
+    private var draft: Draft? = null
+    private var draftImage: ImageView? = null
+    private val prefs by lazy { getSharedPreferences("editor_create", MODE_PRIVATE) }
+
+    private class Draft(val uri: Uri, val thumb: String, val size: Long, val durationMs: Long)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,7 +88,7 @@ class EditorHomeActivity : Activity() {
         body = FrameLayout(this)
         page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
-        fab = button("+", ACCENT) { chooseCategory { add(Project(newId(), nextName(), it)) } }.apply { textSize = 28f }
+        fab = button("+", ACCENT) { showCreate() }.apply { textSize = 28f }
         root.addView(fab, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(20), dp(24))
         })
@@ -96,9 +107,7 @@ class EditorHomeActivity : Activity() {
         if (shown.isEmpty()) {
             val empty = column().apply { gravity = Gravity.CENTER }
             if (store.items.isEmpty()) {
-                empty.addView(button("Buat Project", ACCENT) {
-                    chooseCategory { add(Project(newId(), nextName(), it)) }
-                }, LinearLayout.LayoutParams(-2, dp(56)))
+                empty.addView(button("Buat Project", ACCENT) { showCreate() }, LinearLayout.LayoutParams(-2, dp(56)))
                 empty.addView(text("Klik untuk membuat project pertama Anda!", 14f, MUTED), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
             } else empty.addView(text("Project tidak ditemukan", 14f, MUTED))
             body.addView(empty, FrameLayout.LayoutParams(-1, -1))
@@ -149,6 +158,10 @@ class EditorHomeActivity : Activity() {
     }
 
     private fun close() {
+        // Panel dibatalkan: thumbnail sementara ikut dibuang.
+        draft?.let { File(it.thumb).delete() }
+        draft = null
+        draftImage = null
         pending?.let { root.removeCallbacks(it) }
         pending = null
         overlay?.let { root.removeView(it) }
@@ -250,12 +263,11 @@ class EditorHomeActivity : Activity() {
     private fun commit() { store.save(); refresh() }
     private fun add(p: Project) { store.items.add(0, p); commit() }
     private fun newId() = System.currentTimeMillis()
-    private fun nextName() = "Project ${store.items.size + 1}"
 
     private fun send(p: Project) {
         if (p.uri.isEmpty()) return message("Project kosong belum punya berkas untuk dibagikan")
         val uri = Uri.parse(p.uri)
-        val intent = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri)
+        val intent = Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri) ?: "video/*").putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newRawUri("project", uri)
         runCatching { startActivity(Intent.createChooser(intent, p.name)) }
@@ -270,8 +282,9 @@ class EditorHomeActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
-        if (requestCode != PICK || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK || (requestCode != PICK && requestCode != PICK_THUMB)) return
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        if (requestCode == PICK_THUMB) return loadDraft(uri)
         chooseCategory { category ->
             Thread {
                 val result = runCatching { read(uri, category) }
@@ -308,6 +321,210 @@ class EditorHomeActivity : Activity() {
         } finally {
             meta.release()
         }
+    }
+
+    // ---- Panel Buat Project ----
+
+    private fun showCreate() {
+        var fps = prefs.getString("fps", "").orEmpty()
+        var mode = prefs.getString("mode", "").orEmpty()
+        var background = prefs.getString("bg", "").orEmpty()
+
+        val panel = column().apply {
+            isClickable = true
+            setPadding(dp(16), dp(8), dp(16), dp(16))
+            this.background = GradientDrawable().apply {
+                setColor(CARD)
+                val r = dp(24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+        }
+        panel.addView(button("✕", BG) { close() }.apply { contentDescription = "Batal" },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { gravity = Gravity.END })
+
+        val media = ImageView(this).apply {
+            this.background = shape(BG); clipToOutline = true
+            scaleType = ImageView.ScaleType.CENTER
+            setImageResource(android.R.drawable.ic_menu_gallery)
+            contentDescription = "Pilih gambar thumbnail"
+            setOnClickListener { pickThumb() }
+        }
+        val auto = "vails %02d".format(prefs.getInt("unnamed", 0) + 1)
+        val name = EditText(this).apply { hint = auto; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(MUTED) }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(media, LinearLayout.LayoutParams(dp(80), dp(80)))
+        top.addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        top.addView(button("✕", CARD) { name.setText("") }.apply { contentDescription = "Hapus nama" })
+        panel.addView(top, LinearLayout.LayoutParams(-1, -2))
+
+        val preview = View(this)
+        fun paint() {
+            val color = mapOf("Hitam" to Color.BLACK, "Putih" to Color.WHITE,
+                "Hijau" to 0xFF00B140.toInt(), "Biru" to 0xFF1F4FD8.toInt())[background]
+            preview.background = GradientDrawable().apply {
+                setColor(color ?: Color.TRANSPARENT)
+                if (background == "Transparan") setStroke(dp(2), MUTED, dp(6).toFloat(), dp(4).toFloat())
+                else setStroke(dp(1), MUTED)
+            }
+        }
+
+        val options = LinearLayout(this)
+        fun dropdown(key: String, title: String, values: List<String>, current: String, pick: (String) -> Unit) {
+            fun label(v: String) = (if (v.isEmpty()) title else if (key == "fps") "$v fps" else v) + " ▾"
+            val view = button(label(current), BG) {}
+            view.setOnClickListener {
+                val menu = PopupMenu(this, view)
+                values.forEach { menu.menu.add(label(it).removeSuffix(" ▾")) }
+                menu.setOnMenuItemClickListener { item ->
+                    val value = if (key == "fps") item.title.toString().removeSuffix(" fps") else item.title.toString()
+                    prefs.edit().putString(key, value).apply()
+                    view.text = label(value)
+                    pick(value)
+                    true
+                }
+                menu.show()
+            }
+            options.addView(view, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        }
+        dropdown("fps", "FPS", FPS, fps) { fps = it }
+        dropdown("mode", "Mode", EditorTier.values().map { it.label }, mode) { mode = it }
+        dropdown("bg", "Latar", BACKGROUNDS, background) { background = it; paint() }
+        panel.addView(options, spaced())
+
+        fun number(value: String) = EditText(this).apply {
+            setText(value); setSingleLine(); setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf<InputFilter>(InputFilter.LengthFilter(4))
+        }
+        val x = number("1080")
+        val y = number("1920")
+        fun resize() {
+            val w = x.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val h = y.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val max = dp(120)
+            preview.layoutParams = FrameLayout.LayoutParams(
+                (max * w / maxOf(w, h)).coerceAtLeast(dp(4)), (max * h / maxOf(w, h)).coerceAtLeast(dp(4)), Gravity.CENTER)
+        }
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable) = resize()
+        }
+        x.addTextChangedListener(watcher)
+        y.addTextChangedListener(watcher)
+        val canvas = FrameLayout(this).apply { this.background = shape(BG); addView(preview) }
+        val sizes = column()
+        sizes.addView(text("Ukuran X", 13f, MUTED)); sizes.addView(x, LinearLayout.LayoutParams(-1, -2))
+        sizes.addView(text("Ukuran Y", 13f, MUTED)); sizes.addView(y, LinearLayout.LayoutParams(-1, -2))
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        row.addView(canvas, LinearLayout.LayoutParams(dp(140), dp(140)))
+        row.addView(sizes, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        paint()
+        resize()
+
+        val warning = text("", 13f, 0xFFFFB4AB.toInt()).apply { gravity = Gravity.CENTER }
+        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        panel.addView(warning)
+        panel.addView(button("Create", ACCENT) {
+            val w = x.text.toString().toIntOrNull() ?: 0
+            val h = y.text.toString().toIntOrNull() ?: 0
+            if (fps.isEmpty() || mode.isEmpty() || background.isEmpty()) warning.text = "Pilih FPS, mode, dan latar dulu"
+            else if (w <= 0 || h <= 0) warning.text = "Ukuran X dan Y harus lebih dari 0"
+            else {
+                val typed = name.text.toString().trim()
+                if (typed.isEmpty()) prefs.edit().putInt("unnamed", prefs.getInt("unnamed", 0) + 1).apply()
+                val d = draft
+                draft = null // thumbnail sekarang milik project
+                close()
+                add(Project(newId(), typed.ifEmpty { auto }, mode, thumb = d?.thumb.orEmpty(),
+                    res = "$w×$h", fps = fps.toInt(), background = background))
+            }
+        }, spaced(8))
+
+        val sheet = ScrollView(this).apply { isFillViewport = true; addView(panel) }
+        val height = (root.height * 0.6f).toInt()
+        sheet.layoutParams = FrameLayout.LayoutParams(-1, height, Gravity.BOTTOM)
+        show(sheet)
+        draftImage = media // sesudah show(), yang membersihkan panel lama
+        sheet.translationY = height.toFloat()
+        sheet.animate().translationY(0f).setDuration(220)
+    }
+
+    /** Gambar sampul saja; media project ditambahkan dari dalam editor. */
+    private fun pickThumb() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        runCatching { startActivityForResult(intent, PICK_THUMB) }
+    }
+
+    private fun loadDraft(uri: Uri) {
+        val target = draftImage ?: return
+        Thread {
+            val result = runCatching { readImage(uri, "cover") }
+            runOnUiThread {
+                val d = result.getOrNull() ?: return@runOnUiThread
+                // Panel sudah ditutup sebelum gambar selesai dibaca.
+                if (draftImage !== target) { File(d.thumb).delete(); return@runOnUiThread }
+                draft?.let { File(it.thumb).delete() }
+                draft = d
+                target.scaleType = ImageView.ScaleType.CENTER_CROP
+                target.setImageBitmap(BitmapFactory.decodeFile(d.thumb))
+            }
+        }.start()
+    }
+
+    /** Ambil media yang ditambahkan di editor; tanpa sampul pilihan, thumbnail mengikuti isinya. */
+    private fun syncFromEditor() {
+        val changed = store.items.mapNotNull { p ->
+            val uri = runCatching { EditorProject.decode(File(filesDir, "editor_${p.id}.json").readText()).uri }.getOrNull()
+            if (uri.isNullOrEmpty() || uri == p.uri) null else p to Uri.parse(uri)
+        }
+        if (changed.isEmpty()) return
+        Thread {
+            val results = changed.map { (p, uri) ->
+                Triple(p, uri, runCatching {
+                    if (contentResolver.getType(uri)?.startsWith("image/") == true) readImage(uri, "thumb")
+                    else read(uri, "").let { Draft(uri, it.thumb, it.size, it.durationMs) }
+                }.getOrNull())
+            }
+            runOnUiThread {
+                results.forEach { (p, uri, info) ->
+                    p.uri = uri.toString()
+                    p.size = info?.size ?: 0L
+                    p.durationMs = info?.durationMs ?: 0L
+                    val fresh = info?.thumb.orEmpty()
+                    if (File(p.thumb).name.startsWith("cover_")) {
+                        if (fresh.isNotEmpty()) File(fresh).delete()
+                    } else {
+                        val old = p.thumb
+                        p.thumb = fresh
+                        if (old.isNotEmpty() && store.items.none { it.thumb == old }) File(old).delete()
+                    }
+                }
+                commit()
+            }
+        }.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncFromEditor()
+    }
+
+    private fun readImage(uri: Uri, prefix: String): Draft {
+        fun decode(options: BitmapFactory.Options) =
+            contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, options) }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decode(bounds)
+        val bitmap = decode(BitmapFactory.Options().apply {
+            inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 320).coerceAtLeast(1)
+        }) ?: error("gambar tidak terbaca")
+        val file = File(filesDir, "${prefix}_${System.nanoTime()}.jpg")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst()) it.getLong(0) else 0L
+        } ?: 0L
+        return Draft(uri, file.path, size, 0L)
     }
 
     @Deprecated("Deprecated in Java")
