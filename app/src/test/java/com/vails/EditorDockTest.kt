@@ -15,7 +15,7 @@ import org.junit.Test
 
 class EditorDockTest {
     @Test fun simpleToolsAndExport() {
-        assertEquals(listOf("Filter", "Adjust", "Efek", "Trim"), DockSpec.TOOLS)
+        assertEquals(listOf("Potong", "Filter", "Atur", "Overlay", "Teks", "Musik"), DockSpec.TOOLS)
         assertEquals("Ekspor", DockSpec.EXPORT)
     }
 

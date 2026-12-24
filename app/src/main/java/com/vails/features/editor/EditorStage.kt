@@ -110,6 +110,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         intent?.getStringExtra(EditorCapabilities.PARAM_TIERS)?.let { requested = it.split(",") }
         refreshCapabilities()
         studio = StudioState.decode(state?.getString("studio"))
+        session.exportListener = ExportOverlay(activity, container)
         val ui = EditorUi(activity, dock.panel)
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -198,8 +199,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         }
         previewBar.vector = inStudio
         topBar.select(tier, caps.tiers)
-        // Di Simple, Ekspor ada di dock.
-        topBar.export.visibility = if (tier == EditorTier.SIMPLE) View.GONE else View.VISIBLE
+        topBar.export.visibility = View.VISIBLE
         val engine = session.engine
         dock.update(tier, simpleTab)
         topBar.mode(engine.canUndo, engine.canRedo)

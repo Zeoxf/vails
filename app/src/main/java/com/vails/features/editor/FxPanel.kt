@@ -62,7 +62,7 @@ object FxPanel {
             }
             if (names.isNotEmpty()) ui.bar(names.zip(listOf(.25f, .5f, .8f)).map { (name, v) ->
                 Chip(name, kotlin.math.abs(fx.amountAt(now) - v) < .005f) { host.edit(amount(v)) }
-            }, "vt:nav")
+            }, "vt:seg")
             val format = FxStack.param(fx.type).format
             val primary = FxParams.primary(fx.type)
             FxParams.all(fx.type).forEach { p ->

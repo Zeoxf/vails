@@ -65,7 +65,7 @@ class PhotoRenderer(private val context: Context) {
     }
 
     private fun drawOverlay(out: Bitmap, top: Bitmap, node: RenderNode.Overlay) {
-        val layer = OverlayLayer.build(top, out.width, out.height, node.blend, node.mask, node.opacity)
+        val layer = OverlayLayer.build(top, out.width, out.height, node.blend, node.mask, node.opacity, node.uri)
         Canvas(out).drawBitmap(layer, 0f, 0f, Paint().apply {
             xfermode = when (node.blend) {
                 "multiply" -> PorterDuffXfermode(PorterDuff.Mode.MULTIPLY)

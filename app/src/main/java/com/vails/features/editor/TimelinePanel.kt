@@ -29,8 +29,8 @@ object TimelinePanel {
         if (ui.context.resources.configuration.screenHeightDp >= 640)
             pinned.addView(timeline, android.widget.LinearLayout.LayoutParams(-1, ui.dp(192)))
         else ui.view(timeline, 192)
-        ui.bar(listOf(1, 2, 4).map { z -> Chip("Zoom ${z}x", z == TimelineLayer.zoom) { TimelineLayer.zoom = z; host.rebuild() } }, "vt:nav")
-        ui.bar(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } }, "vt:nav")
+        ui.bar(listOf(1, 2, 4).map { z -> Chip("Zoom ${z}x", z == TimelineLayer.zoom) { TimelineLayer.zoom = z; host.rebuild() } }, "vt:seg")
+        ui.bar(TimelineLayer.values().map { l -> Chip(l.label, l == host.layer) { host.layer = l; host.rebuild() } }, "vt:seg")
         when (host.layer) {
             TimelineLayer.VIDEO -> video(ui, host, pinned)
             TimelineLayer.OVERLAY -> overlay(ui, host)
@@ -75,7 +75,7 @@ object TimelinePanel {
         val param = host.keyParam
         val list = s.keys(param)
         val selected = list.firstOrNull { it.timeMs == host.selectedKey }
-        ui.bar(KeyParam.values().map { p -> Chip(p.label, p == param) { host.keyParam = p; host.selectedKey = null; host.rebuild() } }, "vt:nav")
+        ui.bar(KeyParam.values().map { p -> Chip(p.label, p == param) { host.keyParam = p; host.selectedKey = null; host.rebuild() } }, "vt:seg")
         ui.text("Inspector ${param.label} · scrubber ${TimeFormat.clock(now)} · " +
             (selected?.let { "titik ${TimeFormat.clock(it.timeMs)} = %.2f (%s)".format(it.value, if (it.ease) "ease" else "linear") }
                 ?: "belum ada titik dipilih"), muted = false)

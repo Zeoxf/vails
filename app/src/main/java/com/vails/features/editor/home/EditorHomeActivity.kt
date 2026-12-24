@@ -35,10 +35,11 @@ private const val PICK = 1
 private const val PICK_THUMB = 2
 private val FPS = listOf("24", "30", "60")
 private val BACKGROUNDS = listOf("Transparan", "Hitam", "Putih", "Hijau", "Biru")
-private const val BG = 0xFF0F1115.toInt()
-private const val CARD = 0xFF1D2027.toInt()
-private const val ACCENT = 0xFF6D5DFC.toInt()
-private const val MUTED = 0xFFAAB0BC.toInt()
+private val BG: Int get() = com.vails.core.theme.ThemeManager.current.colors.background
+private val CARD: Int get() = com.vails.core.theme.ThemeManager.current.colors.surface
+private val ACCENT: Int get() = com.vails.core.theme.ThemeManager.current.colors.primary
+private val FG: Int get() = com.vails.core.theme.ThemeManager.current.colors.onBackground
+private val MUTED: Int get() = com.vails.core.theme.ThemeManager.current.colors.muted
 
 class EditorHomeActivity : Activity() {
     private lateinit var store: Store
@@ -61,13 +62,14 @@ class EditorHomeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = Store(this)
+        com.vails.core.theme.ThemeManager.current.applyWindow(this)
         root = FrameLayout(this).apply { setBackgroundColor(BG); fitsSystemWindows = true }
         page = column().apply { setPadding(dp(16), dp(16), dp(16), 0) }
         page.addView(text("Editor", 22f))
         page.addView(button("⇩ Import Project", ACCENT) { pickMedia() }, spaced())
 
         val search = EditText(this).apply {
-            hint = "Cari project"; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(MUTED)
+            hint = "Cari project"; setSingleLine(); setTextColor(FG); setHintTextColor(MUTED)
             background = null
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -78,7 +80,7 @@ class EditorHomeActivity : Activity() {
         clear = button("✕", CARD) { search.setText("") }
         folderButton = button("📁 Semua", CARD) { chooseFolder() }
         val bar = LinearLayout(this)
-        val box = LinearLayout(this).apply { background = shape(CARD); setPadding(dp(12), 0, 0, 0) }
+        val box = LinearLayout(this).apply { background = com.vails.core.theme.ThemeManager.current.raised(); setPadding(dp(12), 0, 0, 0) }
         box.addView(search, LinearLayout.LayoutParams(0, dp(48), 1f))
         box.addView(clear)
         bar.addView(box, LinearLayout.LayoutParams(0, -2, 1f))
@@ -129,10 +131,10 @@ class EditorHomeActivity : Activity() {
     }
 
     private fun card(p: Project) = column().apply {
-        background = shape(CARD); setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = com.vails.core.theme.ThemeManager.current.raised(); setPadding(dp(8), dp(8), dp(8), dp(8))
         addView(ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(0xFF3B4A7A.toInt())
+            background = com.vails.core.theme.ThemeManager.current.raised(12f)
             if (p.thumb.isNotEmpty()) setImageBitmap(BitmapFactory.decodeFile(p.thumb))
         }, LinearLayout.LayoutParams(-1, dp(104)))
         addView(text((if (p.pinned) "📌 " else "") + p.name, 14f).apply { maxLines = 1 })
@@ -170,7 +172,7 @@ class EditorHomeActivity : Activity() {
     }
 
     private fun sheet(title: String, rows: List<Pair<String, () -> Unit>>, extra: View? = null) {
-        val box = column().apply { background = shape(CARD); setPadding(dp(16), dp(16), dp(16), dp(16)); isClickable = true }
+        val box = column().apply { background = com.vails.core.theme.ThemeManager.current.raised(); setPadding(dp(16), dp(16), dp(16), dp(16)); isClickable = true }
         box.addView(text(title, 18f))
         extra?.let { box.addView(it) }
         rows.forEach { (label, run) -> box.addView(button(label, BG) { close(); run() }, spaced()) }
@@ -183,7 +185,7 @@ class EditorHomeActivity : Activity() {
     private fun message(value: String) = sheet(value, listOf("Tutup" to {}))
 
     private fun ask(title: String, initial: String, done: (String) -> Unit) {
-        val input = EditText(this).apply { setText(initial); setSingleLine(); setTextColor(Color.WHITE); selectAll() }
+        val input = EditText(this).apply { setText(initial); setSingleLine(); setTextColor(FG); selectAll() }
         sheet(title, listOf("Simpan" to {
             val value = input.text.toString().trim()
             if (value.isNotEmpty()) done(value)
@@ -350,7 +352,7 @@ class EditorHomeActivity : Activity() {
             setOnClickListener { pickThumb() }
         }
         val auto = "vails %02d".format(prefs.getInt("unnamed", 0) + 1)
-        val name = EditText(this).apply { hint = auto; setSingleLine(); setTextColor(Color.WHITE); setHintTextColor(MUTED) }
+        val name = EditText(this).apply { hint = auto; setSingleLine(); setTextColor(FG); setHintTextColor(MUTED) }
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(media, LinearLayout.LayoutParams(dp(80), dp(80)))
         top.addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
@@ -392,7 +394,7 @@ class EditorHomeActivity : Activity() {
         panel.addView(options, spaced())
 
         fun number(value: String) = EditText(this).apply {
-            setText(value); setSingleLine(); setTextColor(Color.WHITE)
+            setText(value); setSingleLine(); setTextColor(FG)
             inputType = InputType.TYPE_CLASS_NUMBER
             filters = arrayOf<InputFilter>(InputFilter.LengthFilter(4))
         }
@@ -538,12 +540,18 @@ class EditorHomeActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun shape(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(12).toFloat() }
+    private fun surfaceFor(color: Int) = when (color) {
+        ACCENT -> com.vails.core.theme.ThemeManager.current.buttonPrimary()
+        BG, CARD -> com.vails.core.theme.ThemeManager.current.key()
+        else -> shape(color)
+    }
     private fun spaced(top: Int = 12) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(top) }
-    private fun text(value: String, sp: Float, color: Int = Color.WHITE) = TextView(this).apply {
+    private fun text(value: String, sp: Float, color: Int = FG) = TextView(this).apply {
         text = value; textSize = sp; setTextColor(color)
     }
     private fun button(label: String, color: Int, run: () -> Unit) = text(label, 14f).apply {
-        gravity = Gravity.CENTER; background = shape(color); minWidth = dp(48); minHeight = dp(48)
+        if (color == ACCENT) setTextColor(com.vails.core.theme.ThemeManager.current.colors.onPrimary)
+        gravity = Gravity.CENTER; background = surfaceFor(color); minWidth = dp(48); minHeight = dp(48)
         setPadding(dp(12), 0, dp(12), 0); isFocusable = true
         setOnClickListener { run() }
     }

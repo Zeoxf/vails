@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "core": "com.vails.core",
-  "versionCode": 97,
-  "versionName": "1.4.48",
+  "versionCode": 98,
+  "versionName": "1.4.49",
   "packages": [
     {
       "id": "engine.ffmpeg",

@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
@@ -209,6 +210,67 @@ class ThemeApplier(context: Context, val spec: VailsThemeSpec, val packDir: File
         addState(intArrayOf(), box(0, dp(16f)))
     }
 
+    // ------------------------------------------------------------------ gaya timbul (editor)
+
+    /** Muka + alas gelap setebal 3dp. [sunk] = ditekan: muka turun menutup alas. */
+    private fun lifted(face: GradientDrawable, radiusPx: Float, sunk: Boolean = false): Drawable {
+        val base = box(mix(colors.background, Color.BLACK, if (spec.dark) 0.55f else 0.18f), radiusPx)
+        return LayerDrawable(arrayOf<Drawable>(base, face)).apply {
+            setLayerInset(0, 0, dpi(if (sunk) 2 else 0), 0, 0)
+            setLayerInset(1, 0, dpi(if (sunk) 2 else 0), 0, dpi(if (sunk) 1 else 3))
+        }
+    }
+
+    private fun face(top: Int, bottom: Int, radiusPx: Float, edge: Int) =
+        GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+            cornerRadius = radiusPx
+            setStroke(dpi(1), edge)
+        }
+
+    private fun glossFace(radiusPx: Float) = gradient(spec.gradients.primary, radiusPx).apply {
+        setStroke(dpi(1), withAlpha(Color.WHITE, 0x66))
+    }
+
+    private fun softFace(radiusPx: Float) = face(
+        mix(colors.surfaceHigh, colors.onBackground, 0.08f), colors.surface, radiusPx,
+        mix(colors.outline, colors.onBackground, 0.12f),
+    )
+
+    /** Kartu timbul. */
+    fun raised(radiusDp: Float = 18f): Drawable =
+        lifted(face(mix(colors.surface, colors.onBackground, 0.06f), colors.surface, dp(radiusDp), colors.outline), dp(radiusDp))
+
+    /** Bilah utama: bingkai bergradasi seperti cincin kubah header. */
+    fun hero(radiusDp: Float = 20f): Drawable {
+        val ring = gradient(spec.gradients.domeRing, dp(radiusDp))
+        val inner = face(mix(colors.surface, colors.onBackground, 0.07f), colors.surface, dp(radiusDp - 2), colors.outline)
+        return LayerDrawable(arrayOf<Drawable>(ring, inner)).apply { setLayerInset(1, dpi(1), dpi(2), dpi(1), dpi(1)) }
+    }
+
+    /** Cekungan untuk pemilih bersegmen. */
+    fun well(): Drawable = face(
+        mix(colors.background, Color.BLACK, if (spec.dark) 0.3f else 0.08f), colors.background, dp(18f), colors.outline,
+    )
+
+    /** Tombol timbul: terpilih berisi gradasi utama, ditekan turun. */
+    fun key(): Drawable = StateListDrawable().apply {
+        val r = dp(16f)
+        addState(intArrayOf(android.R.attr.state_pressed, android.R.attr.state_selected), lifted(glossFace(r), r, true))
+        addState(intArrayOf(android.R.attr.state_pressed), lifted(softFace(r), r, true))
+        addState(intArrayOf(android.R.attr.state_selected), lifted(glossFace(r), r))
+        addState(intArrayOf(), lifted(softFace(r), r))
+    }
+
+    fun segment(): Drawable = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_selected), lifted(glossFace(dp(15f)), dp(15f)))
+        addState(intArrayOf(), box(Color.TRANSPARENT, dp(15f)))
+    }
+
+    fun keyTextColors(idle: Int = colors.onBackground): ColorStateList = ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
+        intArrayOf(colors.onPrimary, idle),
+    )
+
     fun chipTextColors(): ColorStateList = ColorStateList(
         arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
         intArrayOf(colors.onBackground, colors.muted),
@@ -310,6 +372,13 @@ class ThemeApplier(context: Context, val spec: VailsThemeSpec, val packDir: File
                 (v as? TextView)?.setTextColor(chipTextColors())
             }
             "panel" -> v.background = card(16f)
+            "raised" -> v.background = raised()
+            "hero" -> v.background = hero()
+            "well" -> v.background = well()
+            "key", "seg" -> {
+                v.background = if (token == "key") key() else segment()
+                (v as? TextView)?.setTextColor(keyTextColors(if (token == "key") colors.onBackground else colors.muted))
+            }
             "seek" -> (v as? android.widget.SeekBar)?.let {
                 it.progressTintList = ColorStateList.valueOf(colors.primary)
                 it.thumbTintList = ColorStateList.valueOf(colors.accent)
