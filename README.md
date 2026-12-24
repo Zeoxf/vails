@@ -14,6 +14,9 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.43 (versionCode 92)
+- Perbaikan 4 unit test yang gagal: 34 efek baru didaftarkan di `EditorPresets.EFFECT_TYPES`, kekuatan Heat Haze digandakan agar terlihat pada gambar kecil, dan daftar kategori Blur di tes diperbarui.
+
 ### 1.4.42 (versionCode 91)
 - 10 efek bergerak: Flicker, Camera Shake, Block Glitch, Scan Tear, Signal Loss, VHS, Dust and Scratches, Film Burn, Heat Haze, Turbulent Displace.
 - Waktu efek dihitung dari awal trim, sama di preview dan ekspor. Gerak terlihat saat scrub/jeda; pemutaran preview menampilkan video asli.

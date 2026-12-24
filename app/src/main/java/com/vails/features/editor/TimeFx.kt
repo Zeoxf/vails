@@ -54,7 +54,7 @@ internal object TimeFx {
                     "$p(X,Y)+(255-$p(X,Y))*ld(0)*${l.color("color")[c]}/255"
             } }
             "heathaze" -> geq { _, p ->
-                at(p, "floor(X+${n(l["power"] * .02)}*min(W,H)*sin(Y/(0.04*min(W,H))+(T+1)*${n(l["speed"])})+0.5)", "Y")
+                at(p, "floor(X+${n(l["power"] * .04)}*min(W,H)*sin(Y/(0.04*min(W,H))+(T+1)*${n(l["speed"])})+0.5)", "Y")
             }
             else -> geq { _, p ->
                 val a = "${n(l["power"] * .04)}*min(W,H)"; val len = "(${n(l["scale"])}*min(W,H))"; val ph = "(T+1)*${n(l["speed"])}"
@@ -93,7 +93,7 @@ internal object TimeFx {
                 val k = (1 - hypot(x - w * l["x"], y - h * l["y"]) / (l["size"] * max(w, h))).coerceIn(0.0, 1.0) * (.5 + .5 * rnd(frame(8.0)))
                 put { ch(x, y, it) + (255 - ch(x, y, it)) * k * l.color("color")[it] / 255 }
             }
-            "heathaze" -> take(floor(x + l["power"] * .02 * short * sin(y / (.04 * short) + (l.time + 1) * l["speed"]) + .5).toInt(), y)
+            "heathaze" -> take(floor(x + l["power"] * .04 * short * sin(y / (.04 * short) + (l.time + 1) * l["speed"]) + .5).toInt(), y)
             else -> { val a = l["power"] * .04 * short; val len = l["scale"] * short; val ph = (l.time + 1) * l["speed"]
                 take(floor(x + a * sin(2 * PI * y / len + ph) * cos(2 * PI * x / (len * 1.7)) + .5).toInt(),
                     floor(y + a * sin(2 * PI * x / (len * 1.3) - ph) + .5).toInt()) }

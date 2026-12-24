@@ -26,7 +26,7 @@ class EffectLibraryTest {
         assertEquals(12, EffectCategory.values().size)
         val items = EffectCatalog.library(listOf(packed))
         val blur = EffectCatalog.filtered(items, "BLUR", emptySet())
-        assertEquals(listOf("gaussian_blur", "pack:demo/soft"), blur.map { it.id })
+        assertEquals(listOf("gaussian_blur", "boxblur", "zoomblur", "radialblur", "dirblur", "tiltshift", "pack:demo/soft"), blur.map { it.id })
         assertEquals("Paket demo", blur.last().source)
         assertEquals(listOf("hue"), EffectCatalog.filtered(items, EffectCatalog.FAVORITES, setOf("hue")).map { it.id })
         assertTrue(EffectCatalog.filtered(items, "COMPOSITING", emptySet()).isEmpty())

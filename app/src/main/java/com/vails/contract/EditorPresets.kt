@@ -21,7 +21,12 @@ object EditorPresets {
         "invert", "poster", "solar", "threshold", "matte", "punch", "highkey", "lowkey", "warm", "cool",
         "cinema", "swaprb", "techni", "night", "noir", "mirrorh", "mirrorv", "fliph", "flipv", "scanline",
         "temperature", "levels", "splittone", "tealorange", "daynight", "bitcrush", "rgbsplit", "letterbox", "grid",
-        "spotlight", "tile", "wave")
+        "spotlight", "tile", "wave",
+        "twirl", "bulge", "pinch", "ripple", "kaleido", "emboss", "highpass", "edges",
+        "neonedge", "outline", "bleach", "lightleak", "boxblur", "zoomblur", "radialblur", "dirblur",
+        "tiltshift", "unsharp", "balance", "hexmosaic", "polar", "crt", "hologram", "noise",
+        "flicker", "shake", "blockglitch", "scantear", "signalloss", "vhs", "dust", "filmburn",
+        "heathaze", "turbulence")
 
     /** @throws Exception bila ada yang tidak valid. */
     fun effects(dir: File): List<PackEffect> {
