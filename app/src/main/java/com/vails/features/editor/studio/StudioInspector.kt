@@ -32,7 +32,7 @@ class StudioInspector(
     private var landscape = false
 
     private fun icon(res: Int, name: String, action: () -> Unit) = IconChip(context).apply {
-        setIconRes(res, name); tag = "vt:btn.ghost vt:text"; setOnClickListener { action() }
+        setIconRes(res, name); tag = "vt:text"; setOnClickListener { action() }
     }
 
     // Seret hanya pada gagang, sehingga tidak berebut gestur dengan slider.
@@ -84,14 +84,14 @@ class StudioInspector(
         head.addView(handle, LayoutParams(0, dp(48), 1f))
         head.addView(icon(R.drawable.ic_reset, "Reset edit", onReset), LayoutParams(dp(48), dp(48)))
         addView(head, LayoutParams(-1, -2))
-        addView(scroll, LayoutParams(-1, 0))
         addView(nav, LayoutParams(-1, dp(56)))
+        addView(scroll, LayoutParams(-1, 0))
     }
 
     fun show(next: StudioState, caps: EditorProfile) {
         if (next.section != state.section) scroll.scrollTo(0, 0)
         state = next
-        handle.text = next.section.label
+        handle.text = ""
         nav.removeAllViews()
         next.sections(caps).forEach { s ->
             nav.addView(TextView(context).apply {
@@ -101,7 +101,7 @@ class StudioInspector(
                 maxLines = 1
                 tag = "vt:chip"
                 isSelected = s == next.section
-                setPadding(0, dp(6), 0, dp(4))
+                setPadding(0, dp(9), 0, dp(5))
                 setCompoundDrawablesWithIntrinsicBounds(0, when (s) {
                     StudioSection.COLOR -> R.drawable.ic_palette
                     StudioSection.EFFECTS -> R.drawable.ic_sparkles

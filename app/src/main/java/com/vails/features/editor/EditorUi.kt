@@ -78,7 +78,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
     }
 
     /** Judul yang bisa diketuk (mengisi sisa baris) dengan satu chip di kanan. */
-    fun cardHeader(title: String, open: Boolean, onToggle: () -> Unit, action: Chip) {
+    fun cardHeader(title: String, open: Boolean, onToggle: () -> Unit, actions: List<HeaderAction>) {
         val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         row.addView(TextView(context).apply {
             text = "$title  ${if (open) "▾" else "▸"}"
@@ -87,7 +87,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
             contentDescription = if (open) "$title, terbuka" else "Buka $title"
             setOnClickListener { onToggle() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(chip(action))
+        actions.forEach { row.addView(iconButton(it), LinearLayout.LayoutParams(dp(Space.TOUCH), dp(Space.TOUCH))) }
         panel.addView(row, LinearLayout.LayoutParams(-1, -2))
     }
 
@@ -127,7 +127,7 @@ class EditorUi(val context: Context, private var panel: LinearLayout) {
 
     private fun iconButton(a: HeaderAction) = com.vails.core.ui.IconChip(context).apply {
         setIconRes(a.icon, a.description)
-        tag = "vt:btn.ghost vt:text"
+        tag = "vt:text"
         isEnabled = a.enabled
         alpha = if (a.enabled) 1f else .4f
         setOnClickListener { a.action() }

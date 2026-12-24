@@ -99,17 +99,19 @@ object StudioPanel {
         val s = host.session.engine.state
         val saved = ui.context.getSharedPreferences("studio", android.content.Context.MODE_PRIVATE)
 
+        ui.section("Effect library") { library(ui, host, saved) }
+        ui.text("Stack efek", muted = false)
         val stack = EffectCatalog.stack(s)
         if (stack.isEmpty() && s.lut.isEmpty()) { if (s.fx.isEmpty()) ui.text("Belum ada efek aktif.") }
         else ui.section("Sedang dipakai") { ui.chips(stack.map { e -> Chip("${e.label} ✕", true) { host.edit(e.toggle(s)) } } +
             if (s.lut.isEmpty()) emptyList() else listOf(Chip("LUT ✕", true) { host.edit(s.copy(lut = "")) })) }
 
         FxPanel.build(ui, host, add = false)
-        ui.section("Effect library") { library(ui, host, saved) }
     }
 
     /** Disimpan di sini agar tidak hilang saat panel dibangun ulang (pasang/favorit). */
     private var query = ""
+    private var picked: String? = null
 
     private fun library(ui: EditorUi, host: EditorHost, saved: android.content.SharedPreferences) {
         val s = host.session.engine.state
@@ -125,16 +127,7 @@ object StudioPanel {
             host.edit(it)
         }
         val recent = EffectCatalog.recent(history, items)
-        if (recent.isNotEmpty()) {
-            ui.text("Terakhir dipakai", muted = false)
-            ui.chips(recent.map { e -> Chip(e.label, e.isOn(s)) { choose(e) } })
-        }
-
         val selected = saved.getString("libraryCategory", "").orEmpty()
-        val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit") + EffectCategory.values().map { it.name to it.label }
-        ui.chips(filters.map { (id, label) ->
-            Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
-        })
         val search = android.widget.EditText(ui.context).apply {
             hint = "Cari efek..."
             contentDescription = "Cari efek"
@@ -148,6 +141,11 @@ object StudioPanel {
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
         }
         ui.add(search)
+        val filters = listOf("" to "Semua", EffectCatalog.FAVORITES to "Favorit", "recent" to "Terbaru") +
+            EffectCategory.values().map { it.name to it.label }
+        ui.chips(filters.map { (id, label) ->
+            Chip(label, id == selected) { saved.edit().putString("libraryCategory", id).apply(); host.rebuild() }
+        })
         // Hanya hasil yang digambar ulang saat mengetik, agar fokus dan keyboard tetap.
         val results = LinearLayout(ui.context).apply { orientation = LinearLayout.VERTICAL }
         val raw = host.session.thumbnailSource
@@ -165,63 +163,68 @@ object StudioPanel {
                 if (file != null) decodePreview(file) else source?.let { host.session.renderer.render(it, look, 0) }
             }.getOrNull()?.also { thumbs.put(key, it) }
         }
+        val width = ui.context.resources.configuration.screenWidthDp
+        val columns = if (width >= 360) 4 else 3
+        fun label(value: String, style: String, size: Float) = TextView(ui.context).apply {
+            text = value; tag = style; textSize = size; gravity = Gravity.CENTER
+        }
         fun render() {
             results.removeAllViews()
-            val shown = EffectCatalog.search(EffectCatalog.filtered(items, selected, favorites), query)
-            if (shown.isEmpty()) results.addView(TextView(ui.context).apply {
-                text = when {
-                    query.isNotBlank() -> "Tidak ada efek yang cocok dengan \"${query.trim()}\"."
-                    selected == EffectCatalog.FAVORITES -> "Belum ada favorit. Ketuk ☆ pada kartu efek."
-                    selected == EffectCategory.COMPOSITING.name -> "Overlay, blend, dan mask ada di Studio · Layers."
-                    else -> "Belum tersedia di kategori ini."
+            val pool = if (selected == "recent") recent else EffectCatalog.filtered(items, selected, favorites)
+            val shown = EffectCatalog.search(pool, query)
+            if (shown.isEmpty()) results.addView(label(when {
+                query.isNotBlank() -> "Tidak ada efek yang cocok dengan \"${query.trim()}\"."
+                selected == EffectCatalog.FAVORITES -> "Belum ada favorit. Pilih efek lalu ketuk ☆."
+                selected == "recent" -> "Belum ada efek yang dipakai."
+                selected == EffectCategory.COMPOSITING.name -> "Overlay, blend, dan mask ada di Studio · Layers."
+                else -> "Belum tersedia di kategori ini."
+            }, "vt:text.muted", 13f))
+            shown.chunked(columns).forEach { part ->
+                val row = LinearLayout(ui.context)
+                part.forEach { e ->
+                    val on = e.isOn(s)
+                    val cell = LinearLayout(ui.context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        tag = "vt:chip"
+                        isSelected = e.id == picked
+                        contentDescription = "${e.label}, ${e.category.label}" + if (on) ", terpasang" else ""
+                        setPadding(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3))
+                        setOnClickListener {
+                            picked = e.id
+                            // Ketuk = pratinjau saja; pemasangan lewat tombol di bawah.
+                            if (on) host.preview(s) else change(e) { next -> host.preview(next) }
+                            render()
+                        }
+                    }
+                    thumbnail(e)?.let { thumb ->
+                        cell.addView(ImageView(ui.context).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            setImageBitmap(thumb)
+                        }, LinearLayout.LayoutParams(-1, ui.dp(64)))
+                    }
+                    val marks = (if (on) "● " else "") + e.label + if (e.id in favorites) " ★" else ""
+                    cell.addView(label(marks, "vt:text", 11f).apply { maxLines = 2; minLines = 2 })
+                    row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2)) })
                 }
-                tag = "vt:text.muted"; textSize = 13f
-                setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(8))
-            })
-            shown.chunked(2).forEach { part ->
-            val row = LinearLayout(ui.context)
-            part.forEach { e ->
+                repeat(columns - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
+                results.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            shown.firstOrNull { it.id == picked }?.let { e ->
                 val on = e.isOn(s)
-                val cell = LinearLayout(ui.context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    tag = "vt:chip"
-                    isSelected = on
-                    setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4))
-                }
-                thumbnail(e)?.let { thumb ->
-                    cell.addView(ImageView(ui.context).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageBitmap(thumb)
-                    }, LinearLayout.LayoutParams(-1, ui.dp(80)))
-                }
-                val line = LinearLayout(ui.context).apply { gravity = Gravity.CENTER_VERTICAL }
-                line.addView(TextView(ui.context).apply {
-                    text = "${e.label}\n${e.category.label} · ${e.source}" + if (on) "\n● Terpasang" else ""
-                    tag = "vt:text"; textSize = 12f
-                }, LinearLayout.LayoutParams(0, -2, 1f))
                 val favorite = e.id in favorites
-                line.addView(TextView(ui.context).apply {
-                    text = if (favorite) "★" else "☆"
-                    tag = "vt:text"; textSize = 20f; gravity = Gravity.CENTER
+                results.addView(label("${e.label} · ${e.category.label} · ${e.source}", "vt:text.muted", 12f))
+                val bar = LinearLayout(ui.context)
+                bar.addView(label(if (on) "Lepas efek" else "Terapkan efek", "vt:btn.primary", 14f).apply {
+                    setOnClickListener { choose(e) }
+                }, LinearLayout.LayoutParams(0, ui.dp(48), 1f))
+                bar.addView(label(if (favorite) "★" else "☆", "vt:text", 22f).apply {
                     contentDescription = if (favorite) "Hapus ${e.label} dari favorit" else "Jadikan ${e.label} favorit"
                     setOnClickListener {
                         saved.edit().putStringSet("favoriteEffects", if (favorite) favorites - e.id else favorites + e.id).apply()
                         host.rebuild()
                     }
-                }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-                cell.addView(line)
-                val buttons = LinearLayout(ui.context)
-                fun button(c: Chip) = buttons.addView(ui.chip(c).apply { setPadding(ui.dp(4), 0, ui.dp(4), 0) },
-                    LinearLayout.LayoutParams(0, -2, 1f))
-                if (!on) button(Chip("Pratinjau") {
-                    change(e) { host.preview(it); host.say("pratinjau ${e.label}, belum dipasang") }
-                })
-                button(Chip(if (on) "Lepas" else "Pasang", on) { choose(e) })
-                cell.addView(buttons)
-                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(ui.dp(3), ui.dp(3), ui.dp(3), ui.dp(3)) })
-            }
-            repeat(2 - part.size) { row.addView(android.view.View(ui.context), LinearLayout.LayoutParams(0, 1, 1f)) }
-            results.addView(row, LinearLayout.LayoutParams(-1, -2))
+                }, LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)))
+                results.addView(bar, LinearLayout.LayoutParams(-1, -2))
             }
             com.vails.core.theme.ThemeManager.current.apply(results)
         }

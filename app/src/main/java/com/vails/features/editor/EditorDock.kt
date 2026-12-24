@@ -42,6 +42,8 @@ class EditorDock(
 
     private fun tab(label: String, icon: Int, action: () -> Unit) = button(label, "vt:chip", action).also {
         it.textSize = 11f
+        it.setPadding(0, dp(10), 0, dp(7))
+        it.compoundDrawablePadding = dp(2)
         it.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
         tabRow.addView(it, cell())
     }

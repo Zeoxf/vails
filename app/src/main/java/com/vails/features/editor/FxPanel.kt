@@ -36,14 +36,17 @@ object FxPanel {
             val isOpen = expanded(open, s.fx.size) == i
             ui.section("") {
             ui.cardHeader("${i + 1}. ${fx.label}" + if (fx.on) "" else " (mati)", isOpen, { open = i; host.rebuild() },
-                Chip(if (fx.on) "Aktif" else "Mati", fx.on) { host.edit(set(fx.copy(on = !fx.on))) })
+                listOf(
+                    HeaderAction(if (fx.on) com.vails.core.R.drawable.ic_visibility else com.vails.core.R.drawable.ic_visibility_off,
+                        if (fx.on) "Matikan ${fx.label}" else "Aktifkan ${fx.label}") { host.edit(set(fx.copy(on = !fx.on))) },
+                    HeaderAction(com.vails.core.R.drawable.ic_close, "Hapus ${fx.label}") { host.edit(FxStack.remove(s, i)) },
+                ))
             if (isOpen) {
             ui.chips(
                 Chip("▲") { open = (i - 1).coerceAtLeast(0); host.edit(FxStack.move(s, i, -1)) },
                 Chip("▼") { open = (i + 1).coerceAtMost(s.fx.lastIndex); host.edit(FxStack.move(s, i, 1)) },
                 Chip("Duplikat") { open = i + 1; host.edit(FxStack.duplicate(s, i)) },
                 Chip("Reset") { host.edit(set(Fx(fx.type))) },
-                Chip("Hapus") { host.edit(FxStack.remove(s, i)) },
             )
             val format = FxStack.param(fx.type).format
             val primary = FxParams.primary(fx.type)
