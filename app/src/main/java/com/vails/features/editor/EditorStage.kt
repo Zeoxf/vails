@@ -71,14 +71,17 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         ellipsize = TextUtils.TruncateAt.END
     }
     private val image = ImageView(activity).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    private val video = VideoView(activity)
+    private val video = PlayerSurface(activity)
     private val handles = CanvasHandles(activity)
     /** Nilai slider yang sedang digeser saat video diputar. */
     private var liveDraft: EditState? = null
     private val live = LivePreview(activity, video, ::liveState, { session.profile.videoHeight }, ::showLive)
     private fun liveState(): Pair<EditState, Long>? {
         val s = liveDraft ?: session.engine.state
-        if (!s.changesPicture()) return null
+        if (!s.changesPicture()) { video.look(null); return null }
+        // Bisa dikerjakan GPU: putar video asli + efek Media3. Selain itu pakai salinan frame.
+        if (video.look(s)) return null
+        video.look(null)
         return s to rulerAt(video.currentPosition.toLong())
     }
     private fun showLive(frame: android.graphics.Bitmap?) {
@@ -166,6 +169,18 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         }
         canvasBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> canvasBox.post { fitDock() } }
         video.setOnCompletionListener { advance() }
+        video.bake = { frame, look -> session.renderer.renderVideoFrame(frame, look, look.inMs, 0) }
+        ProjectCanvas.active?.let { spec ->
+            val back = View(activity).apply { setBackgroundColor(spec.color) }
+            canvasBox.addView(back, 0, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
+            canvasBox.addOnLayoutChangeListener { box, _, _, _, _, _, _, _, _ ->
+                val aspect = spec.width.toFloat() / spec.height
+                val w = minOf(box.width, (box.height * aspect).toInt())
+                val h = (w / aspect).toInt()
+                if (back.layoutParams.width != w || back.layoutParams.height != h)
+                    box.post { back.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.CENTER) }
+            }
+        }
         container.addView(layout)
         root = layout
         state?.getString("tiers")?.takeIf { it.isNotEmpty() }?.let { requested = it.split(","); refreshCapabilities() }

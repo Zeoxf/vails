@@ -159,6 +159,8 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     /** Tombol ekspor utama: tidak pernah membuang editan video secara diam-diam. */
     fun export() {
         val uri = source ?: return say("belum ada media")
+        // Kanvas project harus ikut ke hasil, walau tidak ada editan lain.
+        if (ProjectCanvas.active != null && isTimed && hasVideo) return renderVideo()
         when (exportPlan) {
             ExportPlan.RENDER_VIDEO -> return renderVideo()
             ExportPlan.MIX_AUDIO -> return master(0)

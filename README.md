@@ -14,6 +14,9 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.52 (versionCode 101)
+- Preview video memakai Media3 (warna/LUT/putar/crop di GPU); efek spasial, overlay, vignette, dan keyframe masih lewat LivePreview. Kanvas, fps, dan latar project diterapkan ke preview dan render video. Belum dikompilasi.
+
 ### 1.4.51 (versionCode 100)
 - Gabungan 1.4.47 (preview berefek, SDK 35) dengan beranda project Editor, panel Buat Project, layar ekspor, dan tema aplikasi. Belum dikompilasi.
 

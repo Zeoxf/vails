@@ -106,13 +106,20 @@ object VideoRender {
             }
         }
         if (state.vignette) out.add("vignette")
-        if (maxHeight > 0) out.add("scale=-2:'min($maxHeight,ih)'")
+        val canvas = ProjectCanvas.active
+        if (canvas != null) {
+            val color = "0x%06X".format(canvas.color and 0xFFFFFF)
+            out.add("scale=${canvas.width}:${canvas.height}:force_original_aspect_ratio=decrease")
+            out.add("pad=${canvas.width}:${canvas.height}:(ow-iw)/2:(oh-ih)/2:color=$color")
+            out.add("setsar=1,fps=${canvas.fps}")
+        } else if (maxHeight > 0) out.add("scale=-2:'min($maxHeight,ih)'")
         out.add("crop=trunc(iw/2)*2:trunc(ih/2)*2")
         return out.joinToString(",")
     }
 
     /** Perkiraan ukuran bingkai hasil; dipakai agar mask lingkaran tidak gepeng. */
     fun frameSize(state: EditState, size: Pair<Int, Int>, maxHeight: Int): Pair<Int, Int> {
+        ProjectCanvas.active?.let { return it.width / 2 * 2 to it.height / 2 * 2 }
         val turned = state.rotation % 180 != 0
         var (w, h) = state.cropSize(if (turned) size.second else size.first, if (turned) size.first else size.second)
         if (maxHeight in 1 until h) {

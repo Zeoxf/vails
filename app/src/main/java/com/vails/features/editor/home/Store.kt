@@ -7,7 +7,7 @@ import org.json.JSONObject
 data class Project(
     val id: Long, var name: String, val category: String, var uri: String = "",
     var thumb: String = "", var size: Long = 0, var durationMs: Long = 0,
-    val res: String = "1080×1920", var folder: String = "", var pinned: Boolean = false, val fps: Int = 30, val background: String = "Hitam",
+    val res: String = "1080×1920", var folder: String = "", var pinned: Boolean = false, val fps: Int = 0, val background: String = "Hitam",
 )
 
 class Store(context: Context) {
@@ -18,7 +18,7 @@ class Store(context: Context) {
             val o = a.getJSONObject(i)
             Project(o.getLong("id"), o.getString("name"), o.getString("category"), o.getString("uri"),
                 o.getString("thumb"), o.getLong("size"), o.getLong("duration"), o.getString("res"),
-                o.getString("folder"), o.getBoolean("pinned"), o.optInt("fps", 30), o.optString("bg", "Hitam"))
+                o.getString("folder"), o.getBoolean("pinned"), o.optInt("fps", 0), o.optString("bg", "Hitam"))
         }
     }.getOrDefault(mutableListOf())
 

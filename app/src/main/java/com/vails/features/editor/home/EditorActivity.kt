@@ -2,12 +2,14 @@ package com.vails.features.editor.home
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.widget.FrameLayout
 import com.vails.contract.EditorInbox
 import com.vails.features.editor.EditorProject
 import com.vails.features.editor.EditorStage
+import com.vails.features.editor.ProjectCanvas
 import java.io.File
 
 /** Layar editor untuk satu project; hasil suntingan disimpan per project. */
@@ -20,6 +22,17 @@ class EditorActivity : Activity() {
         file = File(filesDir, "editor_${intent.getLongExtra(ID, 0)}.json")
         val frame = FrameLayout(this).apply { fitsSystemWindows = true }
         setContentView(frame)
+        // Kanvas hanya untuk project dari "Buat Project"; hasil impor mengikuti sumber.
+        ProjectCanvas.active = Store(this).items.find { it.id == intent.getLongExtra(ID, 0) }?.takeIf { it.fps > 0 }?.let { p ->
+            val size = p.res.split("×").mapNotNull { it.toIntOrNull() }
+            val color = when (p.background) {
+                "Putih" -> Color.WHITE
+                "Hijau" -> 0xFF00B140.toInt()
+                "Biru" -> 0xFF1F4FD8.toInt()
+                else -> Color.BLACK // MP4 tidak mendukung transparan
+            }
+            if (size.size == 2 && size.all { it >= 16 }) ProjectCanvas(size[0] / 2 * 2, size[1] / 2 * 2, p.fps, color) else null
+        }
         stage = EditorStage(this, frame)
         stage.onMenu = { finish() }
         val saved = runCatching { file.readText() }.getOrNull()
@@ -62,6 +75,7 @@ class EditorActivity : Activity() {
 
     override fun onDestroy() {
         stage.close()
+        ProjectCanvas.active = null
         super.onDestroy()
     }
 
