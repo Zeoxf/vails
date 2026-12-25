@@ -113,8 +113,14 @@ object VideoRender {
             out.add("pad=${canvas.width}:${canvas.height}:(ow-iw)/2:(oh-ih)/2:color=$color")
             out.add("setsar=1,fps=${canvas.fps}")
         } else if (maxHeight > 0) out.add("scale=-2:'min($maxHeight,ih)'")
-        out.add("crop=trunc(iw/2)*2:trunc(ih/2)*2")
-        return out.joinToString(",")
+        val even = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+        val title = TextLayer.export?.takeIf { state.text.isNotEmpty() }
+            ?: return (out + even).joinToString(",")
+        // Teks = PNG yang diskalakan terhadap bingkai, jadi letaknya sama di semua resolusi.
+        fun d(v: Float) = String.format(java.util.Locale.ROOT, "%.4f", v)
+        return out.joinToString(",") + "[tbase];movie=${title.first}[timg];" +
+            "[timg][tbase]scale2ref=w='iw*${d(title.second)}':h='ow/mdar'[ttext][tmain];" +
+            "[tmain][ttext]overlay=x='W*${d(state.textX)}-w/2':y='H*${d(state.textY)}-h/2'," + even
     }
 
     /** Perkiraan ukuran bingkai hasil; dipakai agar mask lingkaran tidak gepeng. */

@@ -14,6 +14,12 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.54 (versionCode 103)
+- Teks satu lapisan di semua mode: isi, ukuran, warna, geser posisi; ikut ke ekspor foto dan render video. Belum dikompilasi.
+
+### 1.4.53 (versionCode 102)
+- Perbaikan kompilasi preview, dan persen ekspor kini dari statistik waktu/frame FFmpeg. Belum dikompilasi.
+
 ### 1.4.52 (versionCode 101)
 - Preview video memakai Media3 (warna/LUT/putar/crop di GPU); efek spasial, overlay, vignette, dan keyframe masih lewat LivePreview. Kanvas, fps, dan latar project diterapkan ke preview dan render video. Belum dikompilasi.
 

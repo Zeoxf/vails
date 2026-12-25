@@ -45,6 +45,9 @@ object FfmpegRuntime {
                     var paused = false
                     var last = 0L
                     val session = FFmpegKit.executeWithArgumentsAsync(clean.toTypedArray(), { done.countDown() }, null, { s ->
+                        // Tiap laporan dicatat; teks status tetap dibatasi sekali per detik.
+                        com.vails.contract.ExportProgress.millis = s.time.toLong()
+                        com.vails.contract.ExportProgress.frames = s.videoFrameNumber
                         val now = System.currentTimeMillis()
                         if (now - last > 1000) { last = now; onLine("FFmpeg ${s.time.toLong() / 1000} dtk") }
                     })

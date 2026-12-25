@@ -132,7 +132,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         busy = true
         say(running)
         if (export) {
-            com.vails.contract.ExportProgress.seconds = -1
+            com.vails.contract.ExportProgress.reset()
             exportListener?.started((endMs - engine.state.inMs).coerceAtLeast(0))
         }
         Thread {
@@ -192,6 +192,10 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                     var out = renderer.render(src, st, at)
                     val (w, h) = p.fit(out.width, out.height)
                     if (w != out.width || h != out.height) out = Bitmap.createScaledBitmap(out, w, h, true)
+                    if (st.text.isNotEmpty()) {
+                        if (!out.isMutable || out === src) out = out.copy(Bitmap.Config.ARGB_8888, true)
+                        TextLayer.draw(out, st)
+                    }
                     val format = if (p.ext == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                     stage.outputStream().use { check(out.compress(format, p.quality, it)) }
                 }
@@ -220,7 +224,18 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         val p = profile
         val length = durationMs
         job("merender video…", "render gagal (FFmpeg/Converter siap?). Sumber utuh; kembalikan efek ke Asli untuk memotong saja", {
-            VideoRender.render(context, uri, st, length, engine, sink, p)
+            val png = java.io.File(context.cacheDir, "teks-render.png")
+            try {
+                if (st.text.isNotEmpty()) {
+                    val title = TextLayer.bitmap(st)
+                    png.outputStream().use { check(title.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    TextLayer.export = png.path to TextLayer.fraction(title)
+                }
+                VideoRender.render(context, uri, st, length, engine, sink, p)
+            } finally {
+                TextLayer.export = null
+                png.delete()
+            }
         }, export = true) { say("tersimpan: ${it.title}") }
     }
 

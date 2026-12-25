@@ -1,6 +1,15 @@
 package com.vails.contract
 
-/** Detik keluaran yang sudah dirender; -1 = belum ada laporan. Ditulis Converter, dibaca Editor. */
+/** Kemajuan render dari statistik FFmpeg. Ditulis Converter, dibaca Editor. */
 object ExportProgress {
-    @Volatile var seconds = -1L
+    @Volatile var millis = 0L
+    @Volatile var frames = 0
+
+    fun reset() { millis = 0; frames = 0 }
+
+    /** Persen 0..99, atau -1 bila mesin belum melaporkan apa pun. Waktu 0 diganti hitungan frame. */
+    fun percent(totalMs: Long, fps: Int): Int {
+        val done = if (millis > 0) millis else frames * 1000L / fps.coerceAtLeast(1)
+        return if (done <= 0 || totalMs <= 0) -1 else (done * 100 / totalMs).toInt().coerceIn(0, 99)
+    }
 }

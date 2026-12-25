@@ -156,6 +156,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
                 listOf<View>(video, image, handles).forEach { v -> v.scaleX = previewZoom.toFloat(); v.scaleY = previewZoom.toFloat() }
             }
         }
+        setUpText()
         hint.setOnClickListener { pick(Pick.MEDIA) }
         canvasBox.addView(hint, FrameLayout.LayoutParams(-1, -1))
         canvasBox.addView(zoomButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
@@ -270,7 +271,8 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private fun redraw(draft: EditState = session.engine.state) {
         val source = session.source
         video.visibility = if (session.isTimed) View.VISIBLE else View.GONE
-        if (session.isTimed && source != shownVideo) { playing = false; video.setVideoURI(source); loaded = source }
+        showText(draft)
+        if (session.isTimed && source != null && source != shownVideo) { playing = false; video.setVideoURI(source); loaded = source }
         if (!session.isTimed && shownVideo != null) video.stopPlayback()
         shownVideo = source.takeIf { session.isTimed }
         // Saat diputar, gambar dikelola LivePreview; frame diam yang lama tidak boleh menimpanya.
@@ -307,6 +309,98 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private fun showFrame(ms: Long) = session.requestFrame(ms) { if (!closed && session.frame != null) redraw() }
 
     // Ditunda satu putaran agar view yang sedang disentuh tidak dilepas di tengah callback.
+    // ---- Teks: tersedia di ketiga mode ----
+
+    private val title = ImageView(activity).apply { scaleType = ImageView.ScaleType.FIT_XY; contentDescription = "Teks, geser untuk memindah" }
+    private val textBar = android.widget.LinearLayout(activity)
+    private var titleState = EditState()
+    private var titleBitmap: android.graphics.Bitmap? = null
+
+    private fun setUpText() {
+        fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
+        canvasBox.addView(title, FrameLayout.LayoutParams(0, 0))
+        fun pill(label: String, run: () -> Unit) = TextView(activity).apply {
+            text = label
+            tag = "vt:pill"
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { run() }
+            textBar.addView(this, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        }
+        pill("Teks") {
+            if (session.source == null) return@pill say("buka media dulu")
+            com.vails.core.ui.VailsInputSheet(activity, "Teks").field("Isi teks (kosongkan untuk menghapus)", session.engine.state.text, 3)
+                .show { values -> edit(session.engine.state.copy(text = values[0])); redraw(); null }
+        }
+        pill("Ukuran") {
+            val sizes = listOf(.05f, .08f, .12f, .17f)
+            val s = session.engine.state
+            edit(s.copy(textSize = sizes[(sizes.indexOf(s.textSize) + 1) % sizes.size])); redraw()
+        }
+        pill("Warna") {
+            val colors = listOf(-1, -256, -65536, -16711681, -16777216)
+            val s = session.engine.state
+            edit(s.copy(textColor = colors[(colors.indexOf(s.textColor) + 1) % colors.size])); redraw()
+        }
+        canvasBox.addView(textBar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
+        var dx = 0f
+        var dy = 0f
+        title.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    dx = v.x - e.rawX; dy = v.y - e.rawY
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                android.view.MotionEvent.ACTION_MOVE -> { v.x = e.rawX + dx; v.y = e.rawY + dy }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val frame = frameRect()
+                    if (frame.width() > 0 && frame.height() > 0) {
+                        val x = ((v.x + v.width / 2f - frame.left) / frame.width()).coerceIn(0f, 1f)
+                        val y = ((v.y + v.height / 2f - frame.top) / frame.height()).coerceIn(0f, 1f)
+                        edit(session.engine.state.copy(textX = x, textY = y)); redraw()
+                    }
+                }
+            }
+            true
+        }
+        // Ukuran bingkai berubah (video siap, layar diputar) berarti teks ditata ulang.
+        video.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> title.post { layoutText() } }
+        image.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> title.post { layoutText() } }
+    }
+
+    /** Daerah gambar (bukan seluruh kanvas) dalam koordinat canvasBox. */
+    private fun frameRect(): android.graphics.RectF {
+        val drawable = image.drawable
+        if (session.isTimed) return android.graphics.RectF(video.left.toFloat(), video.top.toFloat(), video.right.toFloat(), video.bottom.toFloat())
+        if (drawable == null || drawable.intrinsicWidth <= 0 || drawable.intrinsicHeight <= 0) return android.graphics.RectF()
+        val k = minOf(image.width.toFloat() / drawable.intrinsicWidth, image.height.toFloat() / drawable.intrinsicHeight)
+        val w = drawable.intrinsicWidth * k
+        val h = drawable.intrinsicHeight * k
+        val left = image.left + (image.width - w) / 2
+        val top = image.top + (image.height - h) / 2
+        return android.graphics.RectF(left, top, left + w, top + h)
+    }
+
+    private fun showText(state: EditState) {
+        titleState = state
+        titleBitmap = if (state.text.isEmpty() || session.source == null) null else TextLayer.bitmap(state)
+        title.setImageBitmap(titleBitmap)
+        title.post { layoutText() }
+    }
+
+    private fun layoutText() {
+        val bitmap = titleBitmap
+        val frame = frameRect()
+        title.visibility = if (bitmap == null || frame.width() <= 0) View.GONE else View.VISIBLE
+        if (bitmap == null || frame.width() <= 0) return
+        val spot = TextLayer.place(bitmap, titleState, frame.width(), frame.height())
+        val params = title.layoutParams
+        params.width = spot.width().toInt()
+        params.height = spot.height().toInt()
+        title.layoutParams = params
+        title.translationX = frame.left + spot.left
+        title.translationY = frame.top + spot.top
+    }
+
     override fun edit(next: EditState) {
         session.engine.apply(next)
         liveDraft = null

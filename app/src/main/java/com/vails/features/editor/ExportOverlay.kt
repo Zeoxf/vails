@@ -99,6 +99,7 @@ class ExportOverlay(private val activity: Activity, private val container: ViewG
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
         private val path = Path()
         private var phase = 0f
+        private val startedAt = android.os.SystemClock.uptimeMillis()
         private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1600
             repeatCount = ValueAnimator.INFINITE
@@ -114,8 +115,7 @@ class ExportOverlay(private val activity: Activity, private val container: ViewG
             val d = resources.displayMetrics.density
             val radius = width / 2f - 8 * d
             // Tanpa laporan dari mesin (foto, potong, audio) cincin hanya berputar, tanpa angka palsu.
-            val sec = ExportProgress.seconds
-            val percent = if (sec < 0 || totalMs <= 0) -1 else (sec * 100_000 / totalMs).toInt().coerceIn(0, 99)
+            val percent = ExportProgress.percent(totalMs, ProjectCanvas.active?.fps ?: 30)
 
             paint.strokeWidth = 6 * d
             paint.color = ThemeManager.current.colors.outline
@@ -146,12 +146,13 @@ class ExportOverlay(private val activity: Activity, private val container: ViewG
                 c.drawPath(path, paint)
             }
 
-            if (percent >= 0) {
+            run {
                 paint.style = Paint.Style.FILL
                 paint.color = ThemeManager.current.colors.onBackground
                 paint.textSize = 20 * d
                 paint.textAlign = Paint.Align.CENTER
-                c.drawText("$percent%", cx, height - 10 * d, paint)
+                val elapsed = (android.os.SystemClock.uptimeMillis() - startedAt) / 1000
+                c.drawText(if (percent >= 0) "$percent%" else "Menyiapkan… $elapsed dtk", cx, height - 10 * d, paint)
                 paint.style = Paint.Style.STROKE
             }
         }
