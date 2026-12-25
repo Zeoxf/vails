@@ -192,9 +192,10 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                     var out = renderer.render(src, st, at)
                     val (w, h) = p.fit(out.width, out.height)
                     if (w != out.width || h != out.height) out = Bitmap.createScaledBitmap(out, w, h, true)
-                    if (st.text.isNotEmpty()) {
+                    if (st.text.isNotEmpty() || st.layers.isNotEmpty()) {
                         if (!out.isMutable || out === src) out = out.copy(Bitmap.Config.ARGB_8888, true)
-                        TextLayer.draw(out, st)
+                        LayerStack.draw(context, out, st.layers)
+                        if (st.text.isNotEmpty()) TextLayer.draw(out, st)
                     }
                     val format = if (p.ext == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
                     stage.outputStream().use { check(out.compress(format, p.quality, it)) }
@@ -224,17 +225,22 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         val p = profile
         val length = durationMs
         job("merender video…", "render gagal (FFmpeg/Converter siap?). Sumber utuh; kembalikan efek ke Asli untuk memotong saja", {
-            val png = java.io.File(context.cacheDir, "teks-render.png")
+            val files = ArrayList<java.io.File>()
+            fun stamp(art: Bitmap, fraction: Float, x: Float, y: Float, start: Long, end: Long): TextLayer.Stamp {
+                val png = java.io.File(context.cacheDir, "cap-${files.size}.png").also { files.add(it) }
+                png.outputStream().use { check(art.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                return TextLayer.Stamp(png.path, fraction, x, y, start, end)
+            }
             try {
-                if (st.text.isNotEmpty()) {
-                    val title = TextLayer.bitmap(st)
-                    png.outputStream().use { check(title.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-                    TextLayer.export = png.path to TextLayer.fraction(title)
-                }
+                val stamps = st.layers.filter { !it.hidden }.mapNotNull { l ->
+                    LayerStack.bitmap(context, l)?.let { (art, fraction) -> stamp(art, fraction, l.x, l.y, l.startMs, l.endMs) }
+                }.toMutableList()
+                if (st.text.isNotEmpty()) TextLayer.bitmap(st).let { stamps.add(stamp(it, TextLayer.fraction(it), st.textX, st.textY, 0, 0)) }
+                TextLayer.export = stamps
                 VideoRender.render(context, uri, st, length, engine, sink, p)
             } finally {
-                TextLayer.export = null
-                png.delete()
+                TextLayer.export = emptyList()
+                files.forEach { it.delete() }
             }
         }, export = true) { say("tersimpan: ${it.title}") }
     }

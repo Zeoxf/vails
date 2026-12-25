@@ -56,7 +56,41 @@ class TimelineView(
     private val pickClip: (Int) -> Unit = {},
     private val moveKey: (Long, Long) -> Unit = { _, _ -> },
     private val moveClip: (Int, Int) -> Unit = { _, _ -> },
+    /** index -1 = video utama; [start] true = ujung awal; delta dalam ms. */
+    private val trim: (Int, Boolean, Long) -> Unit = { _, _, _ -> },
 ) : View(context) {
+    private var edge: Pair<Int, Boolean>? = null
+    private var edgeX = 0f
+    private var pinched = false
+    private var hold: Runnable? = null
+    private var pinch = 1f
+    private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(detector: android.view.ScaleGestureDetector): Boolean {
+            pinch *= detector.scaleFactor
+            return true
+        }
+    })
+
+    /** Ujung klip video di dekat [px], yang terdekat lebih dulu. */
+    private fun edgeAt(px: Float): Pair<Int, Boolean>? {
+        if (!session.hasVideo) return null
+        val edges = ArrayList<Pair<Float, Pair<Int, Boolean>>>()
+        edges.add(x(session.engine.state.inMs) to (-1 to true))
+        edges.add(x(session.endMs) to (-1 to false))
+        var start = session.endMs
+        session.engine.state.clips.forEachIndexed { i, c ->
+            edges.add(x(start) + 8 * d to (i to true))
+            start += c.lengthMs
+            edges.add(x(start) - 8 * d to (i to false))
+        }
+        return edges.filter { kotlin.math.abs(it.first - px) <= 14 * d }.minByOrNull { kotlin.math.abs(it.first - px) }?.second
+    }
+
+    private fun cancelHold() {
+        hold?.let { removeCallbacks(it) }
+        hold = null
+    }
+
     /** Jendela zoom dipusatkan di playhead saat view dibuat, dan diam selama disentuh. */
     private val span = (session.lengthMs / TimelineLayer.zoom).coerceAtLeast(1)
     private val origin = TimelineLayer.windowStart(session.timeMs, span, session.lengthMs)
@@ -178,6 +212,11 @@ class TimelineView(
         if (two) bar(canvas, 3, st.track2OffsetMs, length, theme.warn, "Track 2", 1)
         (st.exposureKeys + st.contrastKeys + st.saturationKeys).filter { it.timeMs in origin..origin + span }.forEach { diamond(canvas, x(it.timeMs), lane * 1.35f, theme.onBackground) }
         st.fx.flatMap { it.allKeys }.filter { it.timeMs in origin..origin + span }.forEach { diamond(canvas, x(it.timeMs), lane * 1.7f, theme.warn) }
+        // Garis bantu saat ujung klip diseret.
+        if (edge != null) {
+            paint.color = theme.warn
+            canvas.drawRect(edgeX - 2 * d, lane, edgeX + 2 * d, 2 * lane, paint)
+        }
         // Playhead dengan penanda waktu di ruler.
         val head = x(session.timeMs)
         paint.color = theme.bad
@@ -193,6 +232,46 @@ class TimelineView(
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (width <= gutter) return false
         parent.requestDisallowInterceptTouchEvent(true)
+        // Cubit dua jari = zoom 1x/2x/4x.
+        scaler.onTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) { pinched = true; cancelHold(); edge = null; dragged = null }
+        if (pinched) {
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                pinched = false
+                val zoom = TimelineLayer.zoom
+                TimelineLayer.zoom = if (pinch > 1.2f) minOf(4, zoom * 2) else if (pinch < .8f) maxOf(1, zoom / 2) else zoom
+                pinch = 1f
+                post { released() }
+            }
+            return true
+        }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            val lane = TimelineLayer.at(e.y, height.toFloat()) == TimelineLayer.VIDEO
+            edge = if (lane) edgeAt(e.x) else null
+            edgeX = e.x
+            if (lane && edge == null && e.x >= gutter) clipUnder(e.x)?.let { index ->
+                // Tahan diam = angkat klip untuk dipindah.
+                hold = Runnable {
+                    dragged = index
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                }.also { postDelayed(it, android.view.ViewConfiguration.getLongPressTimeout().toLong()) }
+            }
+        }
+        if (e.actionMasked == MotionEvent.ACTION_MOVE && kotlin.math.abs(e.x - downX) >= slop) cancelHold()
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) cancelHold()
+        val side = edge
+        if (side != null) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y; dragged = null; heldKey = null }
+            edgeX = e.x
+            invalidate()
+            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                edge = null
+                val delta = ((e.x - downX) / (width - gutter) * span).toLong()
+                if (kotlin.math.abs(e.x - downX) >= slop) post { trim(side.first, side.second, delta) }
+            }
+            if (e.actionMasked == MotionEvent.ACTION_CANCEL) edge = null
+            return true
+        }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             downX = e.x; downY = e.y
             // Seret yang mulai di klip berbingkai = pindah urutan, bukan scrub.

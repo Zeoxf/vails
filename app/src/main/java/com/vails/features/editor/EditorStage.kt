@@ -272,6 +272,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         val source = session.source
         video.visibility = if (session.isTimed) View.VISIBLE else View.GONE
         showText(draft)
+        layerViews.show(if (session.source == null) emptyList() else draft.layers)
         if (session.isTimed && source != null && source != shownVideo) { playing = false; video.setVideoURI(source); loaded = source }
         if (!session.isTimed && shownVideo != null) video.stopPlayback()
         shownVideo = source.takeIf { session.isTimed }
@@ -314,6 +315,13 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
     private val title = ImageView(activity).apply { scaleType = ImageView.ScaleType.FIT_XY; contentDescription = "Teks, geser untuk memindah" }
     private val textBar = android.widget.LinearLayout(activity)
     private var titleState = EditState()
+    private val layerViews by lazy {
+        LayerViews(canvasBox, title, ::frameRect, { if (session.isTimed) session.timeMs - session.engine.state.inMs else 0L }) { next ->
+            LayerStack.selected = next.id
+            val s = session.engine.state
+            edit(s.copy(layers = s.layers.map { if (it.id == next.id) next else it })); redraw()
+        }
+    }
     private var titleBitmap: android.graphics.Bitmap? = null
 
     private fun setUpText() {
@@ -473,7 +481,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
         when (request) {
             Pick.MEDIA -> i.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*", "audio/*"))
-            Pick.OVERLAY -> i.setType("image/*")
+            Pick.OVERLAY, Pick.LAYER -> i.setType("image/*")
             Pick.TRACK2 -> i.setType("audio/*")
             Pick.CLIP -> i.setType("video/*")
             else -> i.setType("*/*")
@@ -483,7 +491,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
 
     override fun result(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri = data?.data ?: return
-        if (requestCode !in Pick.MEDIA..Pick.CLIP || resultCode != Activity.RESULT_OK) return
+        if (requestCode !in Pick.MEDIA..Pick.LAYER || resultCode != Activity.RESULT_OK) return
         runCatching { activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         val s = session.engine.state
         val text = uri.toString()
@@ -491,6 +499,12 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
             Pick.LUT -> if (session.renderer.lut(text) != null) edit(s.copy(lut = text)) else say("LUT .cube tidak valid")
             Pick.OVERLAY -> if (session.renderer.overlay(text) != null) edit(s.copy(overlay = text)) else say("overlay tidak bisa dibuka")
             Pick.TRACK2 -> edit(s.copy(track2 = text))
+            Pick.LAYER -> {
+                val layer = Layer(System.currentTimeMillis(), false, text)
+                if (s.layers.size >= LayerStack.MAX) say("maksimal ${LayerStack.MAX} layer")
+                else if (LayerStack.bitmap(activity, layer) == null) say("gambar tidak bisa dibuka")
+                else { LayerStack.selected = layer.id; edit(s.copy(layers = s.layers + layer)); redraw(); rebuild() }
+            }
             Pick.CLIP -> session.addClip(uri).let { error -> if (error != null) say(error) else { selectedClip = s.clips.size; rebuild() } }
             else -> open(uri)
         }

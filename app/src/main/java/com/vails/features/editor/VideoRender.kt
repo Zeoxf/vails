@@ -114,13 +114,20 @@ object VideoRender {
             out.add("setsar=1,fps=${canvas.fps}")
         } else if (maxHeight > 0) out.add("scale=-2:'min($maxHeight,ih)'")
         val even = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
-        val title = TextLayer.export?.takeIf { state.text.isNotEmpty() }
-            ?: return (out + even).joinToString(",")
-        // Teks = PNG yang diskalakan terhadap bingkai, jadi letaknya sama di semua resolusi.
+        val stamps = TextLayer.export
+        if (stamps.isEmpty()) return (out + even).joinToString(",")
+        // PNG diskalakan terhadap bingkai, jadi letaknya sama di semua resolusi.
         fun d(v: Float) = String.format(java.util.Locale.ROOT, "%.4f", v)
-        return out.joinToString(",") + "[tbase];movie=${title.first}[timg];" +
-            "[timg][tbase]scale2ref=w='iw*${d(title.second)}':h='ow/mdar'[ttext][tmain];" +
-            "[tmain][ttext]overlay=x='W*${d(state.textX)}-w/2':y='H*${d(state.textY)}-h/2'," + even
+        fun sec(ms: Long) = String.format(java.util.Locale.ROOT, "%.3f", ms / 1000.0)
+        val graph = StringBuilder(out.joinToString(",").ifEmpty { "null" }).append("[base0]")
+        stamps.forEachIndexed { i, s ->
+            val time = if (s.startMs <= 0 && s.endMs <= 0) "" else
+                ":enable='between(t,${sec(s.startMs)},${if (s.endMs > 0) sec(s.endMs) else "1000000"})'"
+            graph.append(";movie=${s.path}[img$i];[img$i][base$i]scale2ref=w='iw*${d(s.fraction)}':h='ow/mdar'[top$i][main$i];")
+            graph.append("[main$i][top$i]overlay=x='W*${d(s.x)}-w/2':y='H*${d(s.y)}-h/2'$time")
+            if (i < stamps.lastIndex) graph.append("[base${i + 1}]")
+        }
+        return graph.append(",").append(even).toString()
     }
 
     /** Perkiraan ukuran bingkai hasil; dipakai agar mask lingkaran tidak gepeng. */

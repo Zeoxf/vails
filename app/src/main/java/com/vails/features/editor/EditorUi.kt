@@ -32,7 +32,7 @@ interface EditorHost {
     fun say(text: String)
 }
 
-object Pick { const val MEDIA = 7301; const val LUT = 7302; const val OVERLAY = 7303; const val TRACK2 = 7304; const val CLIP = 7305 }
+object Pick { const val MEDIA = 7301; const val LUT = 7302; const val OVERLAY = 7303; const val TRACK2 = 7304; const val CLIP = 7305; const val LAYER = 7306 }
 
 class Chip(val label: String, val selected: Boolean = false, val action: () -> Unit)
 

@@ -20,11 +20,25 @@ object TimelinePanel {
                 fx = s.fx.map { f -> f.copy(keys = f.keys.retimed(old, new),
                     params = f.params.mapValues { it.value.copy(keys = it.value.keys.retimed(old, new)) }) },
             ))
-        }) { from, to ->
+        }, moveClip = { from, to ->
             val s = session.engine.state
             host.selectedClip = to
             host.edit(s.copy(clips = TimelineLayer.moved(s.clips, from, to)))
-        }
+        }, trim = { index, start, delta ->
+            val s = session.engine.state
+            val c = s.clips.getOrNull(index)
+            if (c == null) {
+                val end = session.endMs
+                host.edit(if (start) s.copy(inMs = (s.inMs + delta).coerceIn(0L, maxOf(0L, end - 100)))
+                    else s.copy(outMs = (end + delta).coerceIn(minOf(s.inMs + 100, session.durationMs), session.durationMs)))
+            } else {
+                val next = if (start) c.copy(inMs = (c.inMs + delta).coerceIn(0L, maxOf(0L, c.outMs - 100)))
+                    else c.copy(outMs = (c.outMs + delta).coerceIn(minOf(c.inMs + 100, c.durationMs), c.durationMs))
+                host.selectedClip = index
+                host.edit(s.copy(clips = s.clips.toMutableList().also { it[index] = next }))
+            }
+            host.rebuild()
+        })
         // Layar tinggi: track disematkan. Layar pendek/landscape: ikut tergulir agar inspector tetap muat.
         if (ui.context.resources.configuration.screenHeightDp >= 640)
             pinned.addView(timeline, android.widget.LinearLayout.LayoutParams(-1, ui.dp(192)))

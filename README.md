@@ -14,6 +14,9 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.55 (versionCode 104)
+- Timeline: seret ujung klip untuk trim, tahan untuk pindah urutan, cubit untuk zoom. Studio: sampai 8 layer teks/gambar dengan urutan, sembunyi, kunci, ukuran, opasitas, dan waktu tampil. Belum dikompilasi.
+
 ### 1.4.54 (versionCode 103)
 - Teks satu lapisan di semua mode: isi, ukuran, warna, geser posisi; ikut ke ekspor foto dan render video. Belum dikompilasi.
 

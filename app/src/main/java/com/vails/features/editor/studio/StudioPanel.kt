@@ -286,7 +286,70 @@ object StudioPanel {
         export(ui, host)
     }
 
+    /** Layer teks & gambar: urutan, sembunyi, kunci, waktu tampil. */
+    private fun stack(ui: EditorUi, host: EditorHost) {
+        val s = host.session.engine.state
+        val list = s.layers
+        val layer = list.find { it.id == LayerStack.selected } ?: list.lastOrNull()
+        fun apply(next: List<Layer>) { host.edit(s.copy(layers = next)); host.rebuild() }
+        fun change(next: Layer) = apply(list.map { if (it.id == next.id) next else it })
+        fun type(current: Layer?) = com.vails.core.ui.VailsInputSheet(ui.context as android.app.Activity, "Layer teks")
+            .field("Isi teks", current?.value.orEmpty(), 3)
+            .show { values ->
+                val value = values[0].trim()
+                if (value.isNotEmpty()) {
+                    if (current != null) change(current.copy(value = value))
+                    else Layer(System.currentTimeMillis(), true, value).let { LayerStack.selected = it.id; apply(list + it) }
+                }
+                null
+            }
+        ui.section("Layer teks & gambar") {
+            ui.chips(
+                Chip("+ Teks") { if (list.size < LayerStack.MAX) type(null) else host.say("maksimal ${LayerStack.MAX} layer") },
+                Chip("+ Gambar") { host.pick(Pick.LAYER) },
+            )
+            // Paling atas tampil paling depan.
+            ui.chips(list.reversed().map { l ->
+                val name = if (l.isText) l.value.take(12) else "Gambar ${list.indexOf(l) + 1}"
+                Chip((if (l.hidden) "(sembunyi) " else "") + (if (l.locked) "(kunci) " else "") + name, l.id == layer?.id) {
+                    LayerStack.selected = l.id; host.rebuild()
+                }
+            })
+        }
+        if (layer == null) return
+        val i = list.indexOf(layer)
+        ui.section("Atur layer") {
+            ui.chips(
+                Chip("Naik") { if (i < list.lastIndex) apply(TimelineLayer.moved(list, i, i + 1)) },
+                Chip("Turun") { if (i > 0) apply(TimelineLayer.moved(list, i, i - 1)) },
+                Chip(if (layer.hidden) "Tampilkan" else "Sembunyikan") { change(layer.copy(hidden = !layer.hidden)) },
+                Chip(if (layer.locked) "Buka kunci" else "Kunci") { change(layer.copy(locked = !layer.locked)) },
+                Chip("Hapus layer") { apply(list - layer) },
+            )
+            if (layer.locked) return@section
+            if (layer.isText) ui.chips(
+                Chip("Ubah teks") { type(layer) },
+                Chip("Warna") {
+                    val colors = listOf(-1, -256, -65536, -16711681, -16777216)
+                    change(layer.copy(color = colors[(colors.indexOf(layer.color) + 1) % colors.size]))
+                },
+            )
+            val percent = { v: Float -> "${(v * 100).toInt()}%" }
+            ui.compactSlider("Ukuran", .05f, 1f, layer.size, percent) { change(layer.copy(size = it)) }
+            ui.compactSlider("Opasitas", 0f, 1f, layer.opacity, percent) { change(layer.copy(opacity = it)) }
+            if (host.session.isTimed) {
+                val total = (host.session.endMs - s.inMs).coerceAtLeast(100).toFloat()
+                val clock = { v: Float -> com.vails.contract.TimeFormat.clock(v.toLong()) }
+                ui.compactSlider("Mulai", 0f, total, layer.startMs.toFloat(), clock) { change(layer.copy(startMs = it.toLong())) }
+                ui.compactSlider("Selesai", 0f, total, if (layer.endMs > 0) layer.endMs.toFloat() else total, clock) {
+                    change(layer.copy(endMs = if (it >= total) 0 else it.toLong().coerceAtLeast(layer.startMs + 100)))
+                }
+            }
+        }
+    }
+
     private fun layers(ui: EditorUi, host: EditorHost) {
+        stack(ui, host)
         val s = host.session.engine.state
         val has = s.overlay.isNotEmpty()
         // Opasitas sebelum disembunyikan disimpan agar bertahan setelah aplikasi ditutup.

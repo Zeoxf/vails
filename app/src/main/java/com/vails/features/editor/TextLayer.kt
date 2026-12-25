@@ -12,8 +12,11 @@ import android.text.TextPaint
 object TextLayer {
     private const val REF = 1080
 
-    /** PNG teks untuk render yang sedang berjalan: jalur berkas dan lebar relatif terhadap bingkai. */
-    @Volatile var export: Pair<String, Float>? = null
+    /** Satu PNG yang ditempel saat render; posisi dan lebar relatif terhadap bingkai. */
+    data class Stamp(val path: String, val fraction: Float, val x: Float, val y: Float, val startMs: Long = 0, val endMs: Long = 0)
+
+    /** Cap untuk render yang sedang berjalan, urut dari bawah ke atas. */
+    @Volatile var export: List<Stamp> = emptyList()
 
     fun bitmap(state: EditState): Bitmap {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {

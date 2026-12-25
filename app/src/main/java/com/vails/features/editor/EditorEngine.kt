@@ -43,6 +43,7 @@ data class EditState(
     val textSize: Float = .08f,
     val textX: Float = .5f,
     val textY: Float = .8f,
+    val layers: List<Layer> = emptyList(),
 ) {
     fun keys(p: KeyParam) = when (p) { KeyParam.EXPOSURE -> exposureKeys; KeyParam.CONTRAST -> contrastKeys; KeyParam.SATURATION -> saturationKeys }
 
@@ -57,7 +58,7 @@ data class EditState(
     /** Ada perubahan yang hanya bisa diwujudkan dengan re-encode video. */
     val needsRender get() = exposure != 0f || contrast != 1f || saturation != 1f || filter != "none" || vignette ||
         crop != "none" || grade != "none" || lut.isNotEmpty() || overlay.isNotEmpty() || rotation != 0 ||
-        exposureKeys.isNotEmpty() || track2.isNotEmpty() || text.isNotEmpty() ||
+        exposureKeys.isNotEmpty() || track2.isNotEmpty() || text.isNotEmpty() || layers.any { !it.hidden } ||
         contrastKeys.isNotEmpty() || saturationKeys.isNotEmpty() || clips.isNotEmpty() || fx.any { it.on }
 
     /** Blend/Mask dipakai: overlay menutupi seluruh bingkai; selain itu video memakai sisipan pojok. */

@@ -15,7 +15,7 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
             .put("filter", s.filter).put("vignette", s.vignette).put("crop", s.crop).put("grade", s.grade).put("lut", s.lut)
             .put("in", s.inMs).put("out", s.outMs).put("rotation", s.rotation)
             .put("overlay", s.overlay).put("blend", s.blend).put("opacity", s.opacity.toDouble()).put("mask", s.mask)
-            .put("text", s.text).put("tcolor", s.textColor).put("tsize", s.textSize.toDouble())
+            .put("layers", LayerStack.encode(s.layers)).put("text", s.text).put("tcolor", s.textColor).put("tsize", s.textSize.toDouble())
             .put("tx", s.textX.toDouble()).put("ty", s.textY.toDouble())
             .put("track2", s.track2).put("t2vol", s.track2Volume.toDouble()).put("t2off", s.track2OffsetMs)
             .put("keys", keysJson(s.exposureKeys)).put("ckeys", keysJson(s.contrastKeys)).put("skeys", keysJson(s.saturationKeys))
@@ -74,7 +74,7 @@ data class EditorProject(val uri: String, val tier: EditorTier, val state: EditS
                         }
                     }.filter { it.type in FxStack.TYPES }
                 },
-                text = j.optString("text"), textColor = j.optInt("tcolor", -1),
+                layers = LayerStack.decode(j.optJSONArray("layers")), text = j.optString("text"), textColor = j.optInt("tcolor", -1),
                 textSize = j.optDouble("tsize", .08).toFloat(),
                 textX = j.optDouble("tx", .5).toFloat(), textY = j.optDouble("ty", .8).toFloat(),
             )
