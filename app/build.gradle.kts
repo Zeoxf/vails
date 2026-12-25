@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.vails.core"
+    namespace = "com.vails.app"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 35
-        versionCode = 110
-        versionName = "1.4.61"
+        versionCode = 112
+        versionName = "1.4.63"
     }
 
     buildTypes {
@@ -32,8 +32,11 @@ android {
 
 dependencies {
     implementation(project(":contract"))
+    implementation(project(":core"))
+    // -Pvails.art=false membangun APK tanpa Art (status: belum terpasang).
+    if (providers.gradleProperty("vails.art").orNull != "false") implementation(project(":features:art"))
     // Hanya kelas Java; pustaka native dipasang saat aplikasi berjalan.
-    implementation(files("libs/ffmpeg-kit-6.1.1-classes.jar"))
+    compileOnly(files("../core/libs/ffmpeg-kit-6.1.1-classes.jar"))
     implementation("com.arthenica:smart-exception-java:0.2.1")
     // Hanya untuk FileProvider. Tidak ada dependensi berat (FFmpegKit dll.) di tahap ini.
     implementation("androidx.core:core-ktx:1.13.1")

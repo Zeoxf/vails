@@ -1,0 +1,28 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/albumRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:fitsSystemWindows="true" android:padding="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+        <TextView android:id="@+id/albumHeading" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="Viewer" android:textSize="20sp" android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/albumBrowse" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+        android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="8dp" android:layout_marginBottom="8dp">
+        <EditText android:id="@+id/albumSearch" android:layout_width="match_parent" android:layout_height="48dp" android:singleLine="true"
+            android:hint="Cari judul, caption, URL, tag, catatan" android:imeOptions="actionSearch|flagNoExtractUi" android:importantForAutofill="no" />
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none" android:paddingVertical="8dp">
+            <LinearLayout android:id="@+id/albumShelves" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        </HorizontalScrollView>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/albumStatus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/albumMode" android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="12dp" android:focusable="true" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/albumTableHeader" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:padding="12dp" android:text="Judul  ·  Tipe/Durasi  ·  Status" />
+    <ListView android:id="@+id/albumGrid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:divider="@null" android:scrollbars="none" />
+    <LinearLayout android:id="@+id/albumSelectionBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone">
+        <TextView android:id="@+id/actRename" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Rename" />
+        <TextView android:id="@+id/actPin" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Pin" />
+        <TextView android:id="@+id/actExport" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Export" />
+        <TextView android:id="@+id/actConvert" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Konversi" />
+        <TextView android:id="@+id/actDelete" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Hapus" />
+        <TextView android:id="@+id/actCancel" android:layout_width="0dp" android:layout_weight="1" android:layout_height="52dp" android:gravity="center" android:text="Batal" />
+    </LinearLayout>
+</LinearLayout>

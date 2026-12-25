@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kubah header: cincin gradasi indigo→cyan + permukaan kaca gelap. Setengah lingkaran, rasio 2:1. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="160dp"
+    android:viewportWidth="360"
+    android:viewportHeight="180">
+
+    <!-- Cincin luar -->
+    <path android:pathData="M0,180 A180,180 0 0 1 360,180 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="360"
+                android:endY="180">
+                <item android:offset="0.0" android:color="#FF7C8CFF" />
+                <item android:offset="0.6" android:color="#FF6C7CF0" />
+                <item android:offset="1.0" android:color="#FF38BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Permukaan dalam -->
+    <path android:pathData="M15,180 A165,165 0 0 1 345,180 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="180"
+                android:startY="15"
+                android:endX="180"
+                android:endY="180">
+                <item android:offset="0.0" android:color="#FF2B3270" />
+                <item android:offset="1.0" android:color="#FF121428" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Kilau tipis -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,180 A146,146 0 0 1 326,180"
+        android:strokeColor="#22FFFFFF"
+        android:strokeWidth="1" />
+</vector>

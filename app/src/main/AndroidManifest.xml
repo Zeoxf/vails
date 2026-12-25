@@ -31,7 +31,7 @@
     </queries>
 
     <application
-        android:name=".VailsApp"
+        android:name="com.vails.core.VailsApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -40,7 +40,7 @@
         android:usesCleartextTraffic="false">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.vails.core.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
@@ -57,7 +57,7 @@
         </activity>
 
         <activity
-            android:name=".album.AlbumScreen"
+            android:name="com.vails.core.album.AlbumScreen"
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
@@ -71,10 +71,6 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false" />
         <activity
-            android:name="com.vails.features.art.ArtActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
-            android:exported="false" />
-        <activity
             android:name="com.vails.features.converter.ui.ConverterActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize"
@@ -82,55 +78,55 @@
 
         <!-- Unified Viewer (video/foto/audio). configChanges: putar layar tanpa memuat ulang pemutar. -->
         <activity
-            android:name=".viewer.ViewerHost"
+            android:name="com.vails.core.viewer.ViewerHost"
             android:supportsPictureInPicture="true"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <!-- Audio di latar + MediaSession (1.2.2 part 10). -->
         <service
-            android:name=".downloader.StartJobService"
+            android:name="com.vails.core.downloader.StartJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <service
-            android:name=".viewer.AudioPlaybackService"
+            android:name="com.vails.core.viewer.AudioPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <!-- Laci Catatan (1.1.8 part 3): catatan tertaut ke aset / URL antrean. -->
         <activity
-            android:name=".notes.ui.NotesScreen"
+            android:name="com.vails.core.notes.ui.NotesScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".downloader.ui.DownloaderScreen"
+            android:name="com.vails.core.downloader.ui.DownloaderScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".downloader.ui.ProviderSettingsScreen"
+            android:name="com.vails.core.downloader.ui.ProviderSettingsScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".downloader.ui.EndpointManagerScreen"
+            android:name="com.vails.core.downloader.ui.EndpointManagerScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".downloader.ui.RegistryScreen"
+            android:name="com.vails.core.downloader.ui.RegistryScreen"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".pkg.ImportScreen"
+            android:name="com.vails.core.pkg.ImportScreen"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false" />
 
         <service
-            android:name=".downloader.DownloadService"
+            android:name="com.vails.core.downloader.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
