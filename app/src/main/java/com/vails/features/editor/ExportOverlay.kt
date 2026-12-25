@@ -56,7 +56,7 @@ class ExportOverlay(private val activity: Activity, private val container: ViewG
     override fun started(totalMs: Long) {
         val view = open()
         view.addView(ProgressLogo(activity, totalMs), LinearLayout.LayoutParams(dp(260), dp(300)))
-        view.addView(label("Mengekspor…"))
+        view.addView(label(if (GpuExport.note.isEmpty()) "Mengekspor…" else "Mengekspor…\n" + GpuExport.note))
     }
 
     override fun failed(message: String) {

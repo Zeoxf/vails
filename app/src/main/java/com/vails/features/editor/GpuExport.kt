@@ -26,13 +26,16 @@ import java.util.concurrent.TimeUnit
 object GpuExport {
     @Volatile var lastError = ""
 
+    /** Keterangan untuk layar ekspor. */
+    @Volatile var note = ""
+
     /** Hanya editan yang benar-benar didukung; sisanya tetap lewat FFmpeg. */
     fun supports(s: EditState): Boolean {
         val basic = s.copy(inMs = 0, outMs = 0, rotation = 0, crop = "none", filter = EditState().filter,
             grade = EditState().grade, lut = "", exposure = EditState().exposure, contrast = EditState().contrast,
             saturation = EditState().saturation, fx = emptyList())
         val canvas = ProjectCanvas.active
-        return basic == EditState() && s.fx.all { !it.on || (it.type == "neonglow" && !it.animated) } &&
+        return basic == EditState() &&
             (canvas == null || canvas.color == android.graphics.Color.BLACK)
     }
 
@@ -55,7 +58,7 @@ object GpuExport {
                     if (holder.progress != last) { last = holder.progress; moved = android.os.SystemClock.uptimeMillis() }
                 }
                 // Tidak maju 90 detik = perangkat macet; hentikan, jangan menunggu selamanya.
-                if (android.os.SystemClock.uptimeMillis() - moved > 90_000) {
+                if (android.os.SystemClock.uptimeMillis() - moved > 300_000) {
                     t.cancel()
                     failure = IllegalStateException("render tidak bergerak")
                     done.countDown()

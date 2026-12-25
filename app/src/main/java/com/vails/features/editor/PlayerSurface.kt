@@ -28,6 +28,11 @@ data class ProjectCanvas(val width: Int, val height: Int, val fps: Int, val colo
 class PlayerSurface(context: Context) : SurfaceView(context) {
     /** Merender warna lewat mesin ekspor, untuk dipanggang menjadi LUT. */
     var bake: ((Bitmap, EditState) -> Bitmap)? = null
+    private val router = FxRouter { frame, look, time -> requireNotNull(bakeAt)(frame, look, time) }
+    var bakeAt: ((Bitmap, EditState, Long) -> Bitmap)? = null
+
+    /** Efek yang pada ekspor terakhir berjalan di CPU. */
+    val slowEffects get() = router.slow
     private var player: ExoPlayer? = null
     private var source: Uri? = null
     private var completion: (() -> Unit)? = null
@@ -69,8 +74,20 @@ class PlayerSurface(context: Context) : SurfaceView(context) {
         requestLayout()
     }
 
+    /** Posisi putar untuk dibaca thread GL. */
+    @Volatile private var position = 0L
+    private val follow = object : Runnable {
+        override fun run() {
+            val p = player ?: return
+            position = p.currentPosition
+            if (p.playWhenReady) postDelayed(this, 30)
+        }
+    }
+
     fun start() {
         val p = player ?: return
+        removeCallbacks(follow)
+        post(follow)
         if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
         p.play()
     }
@@ -94,14 +111,11 @@ class PlayerSurface(context: Context) : SurfaceView(context) {
             if (lookKey != null) { lookKey = null; turn = 0; crop = 0f; applyEffects(emptyList()) }
             return true
         }
-        val spatial = state.fx.any { it.on && (it.type != "neonglow" || it.animated) } || state.overlay.isNotEmpty() || state.vignette ||
-            state.exposureKeys.isNotEmpty() || state.contrastKeys.isNotEmpty() || state.saturationKeys.isNotEmpty()
-        if (broken || spatial) return false
-        val key = listOf<Any>(state.rotation, state.crop, state.filter, state.grade, state.lut,
-            state.matrix(state.inMs).contentToString(), state.fx)
+        if (broken) return false
+        val key = listOf<Any>(state.copy(text = "", layers = emptyList()))
         if (key == lookKey) return true
         return runCatching {
-            val next = effectsFor(state)
+            val next = effectsFor(state, allowCpu = true, preview = true)
             turn = state.rotation
             lookKey = key
             applyEffects(next)
@@ -109,21 +123,28 @@ class PlayerSurface(context: Context) : SurfaceView(context) {
     }
 
     /** Daftar efek yang sama untuk preview dan ekspor. */
-    fun effectsFor(state: EditState): List<Effect> {
+    fun effectsFor(state: EditState, allowCpu: Boolean = false, preview: Boolean = false): List<Effect> {
             val next = ArrayList<Effect>()
             if (state.rotation != 0) next.add(ScaleAndRotateTransformation.Builder()
                 .setRotationDegrees(-state.rotation.toFloat()).build())
             val ratio = state.crop.split(":").mapNotNull { it.toIntOrNull() }
             crop = if (ratio.size == 2) ratio[0].toFloat() / ratio[1] else 0f
             if (crop > 0f) next.add(Presentation.createForAspectRatio(crop, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+            val clock: (() -> Long)? = if (preview) { { position } } else null
+            // Overlay, vignette, dan keyframe adjust belum punya shader: seluruh warna+efek diolah CPU.
+            if (preview && (state.overlay.isNotEmpty() || state.vignette || state.exposureKeys.isNotEmpty() ||
+                    state.contrastKeys.isNotEmpty() || state.saturationKeys.isNotEmpty())) {
+                next.add(Presentation.createForHeight(PREVIEW_HEIGHT))
+                next.add(CpuFx(context.applicationContext, state.copy(rotation = 0, crop = "none"), clock))
+                return next
+            }
             val plain = state.copy(rotation = 0, crop = "none", fx = emptyList())
             if (plain.changesPicture()) next.add(colorLut(plain))
-            state.fx.filter { it.on && it.type == "neonglow" }.forEach { fx ->
-                val values = fx.valuesAt(state.inMs)
-                val params = ProFx.DEFS.getValue("neonglow").params.associateBy { it.id }
-                fun value(id: String) = values[id] ?: params.getValue(id).default
-                next.add(NeonGlowEffect(value("color").toInt(), value("radius"), value("power")))
-            }
+            val chain = requireNotNull(router.build(context, state, allowCpu, clock)) { "perlu CPU" }
+            val slowAt = chain.indexOfFirst { it is CpuFx }
+            next.addAll(chain)
+            // Efek CPU di preview dikerjakan pada 480p agar tetap bisa diputar.
+            if (preview && slowAt >= 0) next.add(next.size - chain.size + slowAt, Presentation.createForHeight(PREVIEW_HEIGHT))
             return next
     }
 
@@ -167,6 +188,8 @@ class PlayerSurface(context: Context) : SurfaceView(context) {
             meta.release()
         }
     }
+
+    private companion object { const val PREVIEW_HEIGHT = 480 }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         var w = MeasureSpec.getSize(widthMeasureSpec)

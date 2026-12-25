@@ -14,6 +14,15 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.59 (versionCode 108)
+- Preview semua efek lewat Media3; efek tanpa shader diproses CPU pada 480p. Belum dikompilasi.
+
+### 1.4.58 (versionCode 107)
+- FxRouter: semua efek masuk jalur Transformer (shader, LUT otomatis, atau cadangan CPU). Belum dikompilasi.
+
+### 1.4.57 (versionCode 106)
+- ShaderFx: satu mesin shader untuk efek; 12 efek (Light, Blur, Sharpen, Stylize, Texture) kini di GPU. Belum dikompilasi.
+
 ### 1.4.56 (versionCode 105)
 - Neon Glow menjadi shader GPU (preview dan ekspor). Ekspor video dengan editan dasar + Neon Glow lewat Media3 Transformer. Belum dikompilasi.
 

@@ -16,8 +16,10 @@ object ProFx {
     private fun color(id: String, label: String, d: Int) =
         FxParam(id, label, label, ParamType.COLOR, d.toFloat(), 0f, 0xFFFFFF.toFloat(), 1f, keyframable = false)
 
-    class Def(val label: String, val category: EffectCategory, val params: List<FxParam>)
-    private fun def(id: String, label: String, c: EffectCategory, vararg p: FxParam) = id to Def(label, c, p.toList())
+    class Def(val label: String, val category: EffectCategory, val params: List<FxParam>, val gpu: String = "")
+    /** Satu konfigurasi per efek: id, nama, kategori, parameter, dan shader GPU (opsional). */
+    private fun def(id: String, label: String, c: EffectCategory, vararg p: FxParam, gpu: String = "") =
+        id to Def(label, c, p.toList(), gpu)
 
     val DEFS = linkedMapOf(
         def("temperature", "Temperature", EffectCategory.COLOR, f("temp", "Suhu", .3f, -1f), f("tint", "Tint", 0f, -1f)),
@@ -77,18 +79,18 @@ object ProFx {
             def("filmburn", "Film Burn", EffectCategory.FILM, color("color", "Warna", 0xFF5A1E), f("x", "Posisi X", 1f), f("y", "Posisi Y", .5f), f("size", "Ukuran", .6f, .2f)),
             def("heathaze", "Heat Haze", EffectCategory.MOTION, power(), f("speed", "Laju", 6f, 1f, 15f, "")),
             def("turbulence", "Turbulent Displace", EffectCategory.DISTORTION, power(), f("scale", "Skala", .25f, .05f, .6f), f("speed", "Laju", 2f, 0f, 10f, "")),
-            def("bloom", "Bloom", EffectCategory.LIGHT, limit(), int("radius", "Radius", 6, 1, 20), power()),
-            def("neonglow", "Neon Glow", EffectCategory.LIGHT, color("color", "Warna", 0x30C0FF), int("radius", "Radius", 6, 1, 20), power()),
-            def("halation", "Halation", EffectCategory.LIGHT, limit(), color("color", "Warna", 0xFF4020), int("radius", "Radius", 8, 1, 20), power()),
-            def("streak", "Streak", EffectCategory.LIGHT, angle(0f, 90f), int("length", "Panjang", 12, 2, 40), limit()),
-            def("dream", "Dream", EffectCategory.LIGHT, int("radius", "Radius", 6, 1, 20), power()),
-            def("clarity", "Clarity", EffectCategory.SHARPEN, int("radius", "Radius", 10, 2, 24), f("power", "Jumlah", .8f, 0f, 2f)),
-            def("detail", "Detail Enhance", EffectCategory.SHARPEN, int("radius", "Radius", 2, 1, 8), f("power", "Jumlah", 1.5f, 0f, 3f)),
-            def("defocus", "Defocus", EffectCategory.BLUR, int("radius", "Radius", 5, 1, 20)),
-            def("bokeh", "Bokeh", EffectCategory.BLUR, int("radius", "Radius", 6, 1, 20), f("power", "Highlight", .6f)),
-            def("halftone", "Halftone", EffectCategory.STYLIZE, f("size", "Ukuran", .05f, .02f, .15f), angle(30f, 80f)),
-            def("sketch", "Sketch", EffectCategory.STYLIZE, edge(), f("gain", "Tebal garis", 3f, 1f, 8f, "")),
-            def("paper", "Paper", EffectCategory.TEXTURE, color("color", "Warna kertas", 0xF2E8D0), f("grain", "Tekstur", .5f), f("power", "Opasitas", .7f)),
+            def("bloom", "Bloom", EffectCategory.LIGHT, limit(), int("radius", "Radius", 6, 1, 20), power(), gpu = FxShaders.bloom),
+            def("neonglow", "Neon Glow", EffectCategory.LIGHT, color("color", "Warna", 0x30C0FF), int("radius", "Radius", 6, 1, 20), power(), gpu = FxShaders.neonglow),
+            def("halation", "Halation", EffectCategory.LIGHT, limit(), color("color", "Warna", 0xFF4020), int("radius", "Radius", 8, 1, 20), power(), gpu = FxShaders.halation),
+            def("streak", "Streak", EffectCategory.LIGHT, angle(0f, 90f), int("length", "Panjang", 12, 2, 40), limit(), gpu = FxShaders.streak),
+            def("dream", "Dream", EffectCategory.LIGHT, int("radius", "Radius", 6, 1, 20), power(), gpu = FxShaders.dream),
+            def("clarity", "Clarity", EffectCategory.SHARPEN, int("radius", "Radius", 10, 2, 24), f("power", "Jumlah", .8f, 0f, 2f), gpu = FxShaders.clarity),
+            def("detail", "Detail Enhance", EffectCategory.SHARPEN, int("radius", "Radius", 2, 1, 8), f("power", "Jumlah", 1.5f, 0f, 3f), gpu = FxShaders.detail),
+            def("defocus", "Defocus", EffectCategory.BLUR, int("radius", "Radius", 5, 1, 20), gpu = FxShaders.defocus),
+            def("bokeh", "Bokeh", EffectCategory.BLUR, int("radius", "Radius", 6, 1, 20), f("power", "Highlight", .6f), gpu = FxShaders.bokeh),
+            def("halftone", "Halftone", EffectCategory.STYLIZE, f("size", "Ukuran", .05f, .02f, .15f), angle(30f, 80f), gpu = FxShaders.halftone),
+            def("sketch", "Sketch", EffectCategory.STYLIZE, edge(), f("gain", "Tebal garis", 3f, 1f, 8f, ""), gpu = FxShaders.sketch),
+            def("paper", "Paper", EffectCategory.TEXTURE, color("color", "Warna kertas", 0xF2E8D0), f("grain", "Tekstur", .5f), f("power", "Opasitas", .7f), gpu = FxShaders.paper),
             def("surface", "Surface Blur", EffectCategory.BLUR, int("radius", "Radius", 6, 1, 20), int("threshold", "Ambang", 30, 5, 100)),
             def("godrays", "God Rays", EffectCategory.LIGHT, limit(), power(), cx(), f("y", "Posisi Y", .2f)),
             def("curves", "Curves", EffectCategory.COLOR, f("shadow", "Bayangan", -.4f, -1f, 1f), f("mid", "Tengah", 0f, -1f, 1f), f("light", "Terang", .4f, -1f, 1f)),

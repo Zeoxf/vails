@@ -180,6 +180,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
         val uri = source ?: return say("belum ada media")
         if (isTimed && hasVideo && GpuExport.supports(engine.state) && gpuEffects != null) return gpuRender()
         GpuExport.lastError = ""
+        GpuExport.note = ""
         // Kanvas project harus ikut ke hasil, walau tidak ada editan lain.
         if (ProjectCanvas.active != null && isTimed && hasVideo) return renderVideo()
         when (exportPlan) {
