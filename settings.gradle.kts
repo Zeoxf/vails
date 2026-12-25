@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Vails"
-include(":app")
+include(":app", ":contract")

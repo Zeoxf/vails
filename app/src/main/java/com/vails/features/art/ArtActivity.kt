@@ -15,7 +15,7 @@ import java.util.UUID
 
 /** Layar kanvas Sketch: bar atas ringkas, kanvas, ukuran/opacity, dock alat. */
 class ArtActivity : Activity() {
-    private enum class Tool(val label: String) { BRUSH("Brush"), ERASER("Hapus"), FILL("Isi"), PICK("Pipet"), MOVE("Geser") }
+    private enum class Tool(val label: String) { BRUSH("Brush"), ERASER("Hapus"), FILL("Isi"), PICK("Pipet"), MOVE("Geser"), LINE("Garis"), RECT("Kotak"), OVAL("Oval") }
 
     private lateinit var engine: ArtEngine
     private lateinit var canvas: Board
@@ -60,10 +60,10 @@ class ArtActivity : Activity() {
         val bottom = LinearLayout(this)
         Tool.values().forEach { t ->
             val b = button(t.label) { tool = t; refresh() }
-            dock.add(b); bottom.addView(b, LinearLayout.LayoutParams(0, -1, 1f))
+            dock.add(b); bottom.addView(b, LinearLayout.LayoutParams(dp(60), -1))
         }
-        bottom.addView(button("● Warna") { colorSheet() }.also { dock.add(it) }, LinearLayout.LayoutParams(0, -1, 1f))
-        root.addView(bottom, -1, dp(56))
+        bottom.addView(button("● Warna") { colorSheet() }.also { dock.add(it) }, LinearLayout.LayoutParams(dp(76), -1))
+        root.addView(HorizontalScrollView(this).apply { addView(bottom, -2, -1) }, -1, dp(56))
         setContentView(root)
         open(state == null)
         info.postDelayed(tick, 30_000)
@@ -136,6 +136,16 @@ class ArtActivity : Activity() {
             "Hijau" to 0xFF30A46C.toInt(), "Biru" to 0xFF3E7BFA.toInt(), "Ungu" to 0xFF8E5CF7.toInt()).forEach { (name, value) ->
             s.button("● $name") { color = value; refresh() }.setTextColor(value)
         }
+        s.button("Warna lain (kode HEX)…") {
+            com.vails.core.ui.VailsInputSheet(this, "Warna")
+                .field("Kode HEX, contoh #FF8800", "#%06X".format(color and 0xFFFFFF), 1)
+                .show { values ->
+                    val text = values[0].trim().let { if (it.startsWith("#")) it else "#$it" }
+                    val parsed = if (text.length == 7) runCatching { Color.parseColor(text) }.getOrNull() else null
+                    if (parsed != null) { color = parsed; refresh() }
+                    if (parsed == null) "Kode tidak valid" else null
+                }
+        }
         s.show()
     }
 
@@ -150,6 +160,20 @@ class ArtActivity : Activity() {
         fun act(label: String, f: () -> Unit) = s.button(label) { f(); refresh(); layerSheet() }
         act("+ Tambah layer") { engine.add() }
         act("Hapus layer") { engine.remove() }
+        act("Gandakan layer") { engine.duplicate() }
+        act("Satukan ke bawah") { engine.mergeDown() }
+        act("Kosongkan layer") { engine.clear() }
+        s.button("Ganti nama layer") {
+            com.vails.core.ui.VailsInputSheet(this, "Nama layer").field("Nama", engine.layers[engine.active].name, 1)
+                .show { values ->
+                    val name = values[0].trim()
+                    if (name.isNotEmpty()) engine.change { it.copy(name = name) }
+                    null
+                }
+        }
+        s.button("Tambah gambar sebagai layer") {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 2)
+        }
         act("Naikkan") { engine.move(1) }
         act("Turunkan") { engine.move(-1) }
         act("Tampil/sembunyi") { engine.change { it.copy(visible = !it.visible) } }
@@ -160,6 +184,15 @@ class ArtActivity : Activity() {
 
     private fun exportSheet() {
         val s = VailsSheet(this, "Ekspor & kanvas")
+        s.button("Kanvas ukuran bebas…") {
+            com.vails.core.ui.VailsInputSheet(this, "Kanvas baru").field("Lebar x tinggi, contoh 1200x1600", "1200x1600", 1)
+                .show { values ->
+                    val n = values[0].lowercase().split("x", "×").mapNotNull { it.trim().toIntOrNull() }
+                    val valid = n.size == 2 && n.all { it in 16..ArtEngine.MAX_SIDE }
+                    if (valid) { save(); engine = ArtEngine(n[0], n[1]); engine.dirty = true; canvas.reset(); refresh() }
+                    if (valid) null else "Tiap sisi 16 sampai ${ArtEngine.MAX_SIDE}"
+                }
+        }
         s.button("Ekspor PNG (transparan)") { export(true) }
         s.button("Ekspor JPG") { export(false) }
         s.button("Simpan proyek .vailsart") {
@@ -177,7 +210,9 @@ class ArtActivity : Activity() {
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         val uri = data?.data ?: return
-        if (request != 1 || result != RESULT_OK) return
+        if (result != RESULT_OK) return
+        if (request == 2) return addImage(uri)
+        if (request != 1) return
         try {
             val tmp = File(cacheDir, "open.vailsart")
             var total = 0L
@@ -194,6 +229,21 @@ class ArtActivity : Activity() {
             val loaded = ArtProject.load(tmp, cacheDir)
             save(); engine = loaded; engine.dirty = true; canvas.reset(); refresh()
         } catch (e: Exception) { info.text = "Proyek ditolak atau rusak" }
+    }
+
+    /** Gambar dipaskan ke tengah kanvas sebagai layer baru. */
+    private fun addImage(uri: Uri) {
+        try {
+            val source = fromImage(uri)
+            val image = Bitmap.createBitmap(source.layers[0].px, source.w, source.h, Bitmap.Config.ARGB_8888)
+            val target = Bitmap.createBitmap(engine.w, engine.h, Bitmap.Config.ARGB_8888)
+            val k = minOf(engine.w.toFloat() / source.w, engine.h.toFloat() / source.h)
+            val left = (engine.w - source.w * k) / 2
+            val top = (engine.h - source.h * k) / 2
+            Canvas(target).drawBitmap(image, null, RectF(left, top, left + source.w * k, top + source.h * k), Paint(Paint.FILTER_BITMAP_FLAG))
+            engine.addImage(IntArray(engine.w * engine.h).also { target.getPixels(it, 0, engine.w, 0, 0, engine.w, engine.h) })
+            refresh()
+        } catch (e: Exception) { info.text = "Gambar tidak terbaca" }
     }
 
     /** Tulis ke berkas sementara lalu ganti nama; baru didaftarkan ke AssetIndex bila utuh. */
@@ -219,6 +269,12 @@ class ArtActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 info.text = if (done == null) "Ekspor gagal" else "Tersimpan di pustaka"
                 if (done != null) VailsSheet(this, "Ekspor selesai").apply {
+                    button("Bagikan") {
+                        val send = Intent(Intent.ACTION_SEND).setType(done.second).putExtra(Intent.EXTRA_STREAM, done.first)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = android.content.ClipData.newRawUri("art", done.first)
+                        startActivity(Intent.createChooser(send, "Bagikan"))
+                    }
                     button("Buka di aplikasi lain") {
                         startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(done.first, done.second)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Buka"))
@@ -237,6 +293,11 @@ class ArtActivity : Activity() {
         private var lastX = 0f
         private var lastY = 0f
         private var drawing = false
+        private var gesture = false
+        private var startX = 0f
+        private var startY = 0f
+        private var midX = 0f
+        private var midY = 0f
         private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(d: ScaleGestureDetector): Boolean {
                 val next = (zoom * d.scaleFactor).coerceIn(.1f, 8f)
@@ -269,7 +330,19 @@ class ArtActivity : Activity() {
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (tool == Tool.MOVE) pinch.onTouchEvent(e)
+            // Dua jari selalu zoom/geser, apa pun alatnya; goresan yang sedang berjalan dibatalkan.
+            pinch.onTouchEvent(e)
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) gesture = false
+            if (e.pointerCount > 1) {
+                val cx = (e.getX(0) + e.getX(1)) / 2
+                val cy = (e.getY(0) + e.getY(1)) / 2
+                if (drawing) { engine.cancel(); drawing = false; redraw() }
+                if (gesture && e.actionMasked == MotionEvent.ACTION_MOVE) { view.postTranslate(cx - midX, cy - midY); invalidate() }
+                gesture = e.actionMasked != MotionEvent.ACTION_POINTER_UP
+                midX = cx; midY = cy
+                return true
+            }
+            if (gesture && e.actionMasked != MotionEvent.ACTION_DOWN) return true
             view.invert(inverse)
             val p = floatArrayOf(e.x, e.y).also { inverse.mapPoints(it) }
             val x = p[0]; val y = p[1]
@@ -280,7 +353,8 @@ class ArtActivity : Activity() {
                     val inside = x >= 0 && y >= 0 && x < engine.w && y < engine.h
                     when (tool) {
                         Tool.BRUSH, Tool.ERASER -> { engine.begin(); drawing = true; line(x, y) }
-                        Tool.FILL -> if (inside) { engine.fill(x.toInt(), y.toInt(), ArtEngine.withAlpha(color, ink * 255 / 100)); redraw() }
+                        Tool.FILL -> {}
+                        Tool.LINE, Tool.RECT, Tool.OVAL -> { engine.begin(); drawing = true; startX = x; startY = y }
                         Tool.PICK -> if (inside) { color = engine.pixel(y.toInt() * engine.w + x.toInt(), -1); refresh() }
                         Tool.MOVE -> {}
                     }
@@ -289,15 +363,36 @@ class ArtActivity : Activity() {
                     if (tool == Tool.MOVE) {
                         if (!pinch.isInProgress && e.pointerCount == 1) { view.postTranslate(e.x - lastX, e.y - lastY); invalidate() }
                         lastX = e.x; lastY = e.y
-                    } else if (drawing) line(lastX + (x - lastX) * .65f, lastY + (y - lastY) * .65f) // stabilizer
-                MotionEvent.ACTION_POINTER_UP -> if (tool == Tool.MOVE) { lastX = e.getX(if (e.actionIndex == 0) 1 else 0); lastY = e.getY(if (e.actionIndex == 0) 1 else 0) }
+                    } else if (drawing && tool >= Tool.LINE) shape(x, y)
+                    else if (drawing) line(lastX + (x - lastX) * .65f, lastY + (y - lastY) * .65f) // stabilizer
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (tool == Tool.FILL && e.actionMasked == MotionEvent.ACTION_UP && x >= 0 && y >= 0 && x < engine.w && y < engine.h) {
+                        engine.fill(x.toInt(), y.toInt(), ArtEngine.withAlpha(color, ink * 255 / 100)); redraw()
+                    }
                     if (drawing) { engine.end(); drawing = false }
                     info.text = "${engine.w}×${engine.h} · ${(zoom * 100).toInt()}%"
                 }
             }
             return true
         }
+        /** Bentuk digambar ulang dari awal tiap gerakan jari. */
+        private fun shape(x: Float, y: Float) {
+            engine.restore()
+            val points = when (tool) {
+                Tool.LINE -> listOf(startX to startY, x to y)
+                Tool.RECT -> listOf(startX to startY, x to startY, x to y, startX to y, startX to startY)
+                else -> List(73) {
+                    val a = it * Math.PI / 36
+                    ((startX + x) / 2 + (x - startX) / 2 * Math.cos(a).toFloat()) to
+                        ((startY + y) / 2 + (y - startY) / 2 * Math.sin(a).toFloat())
+                }
+            }
+            points.zipWithNext().forEach { (a, b) ->
+                engine.stroke(a.first, a.second, b.first, b.second, size / 2f + .5f, color, ink / 100f, false)
+            }
+            redraw()
+        }
+
         private fun line(x: Float, y: Float) {
             val r = size / 2f + .5f
             engine.stroke(lastX, lastY, x, y, r, color, ink / 100f, tool == Tool.ERASER)

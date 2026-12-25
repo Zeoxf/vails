@@ -5,14 +5,24 @@ dengan pemisahan paket logis `core/` · `contract/` · `features/`.
 
 - `core/` — UI & layanan inti (Main, Viewer, Downloader). Memanggil fitur **hanya** lewat `contract.ModuleRouter`.
 - `contract/` — `ModuleContract`, `ModuleRouter`, `SecurityUtils`, `PackageImporter`, `VailsFiles`, `TermuxBridge`.
-- `features/` — `converter`, `editor`, `art` (placeholder, dimuat lewat nama kelas oleh router).
+- `features/` — `converter`, `editor`, `art` (kanvas gambar, dimuat lewat nama kelas oleh router).
 - `release/manifest.json` — manifest rilis (schemaVersion 1).
 
 Build: buka folder ini di Code on the Go lalu jalankan `assembleDebug`.
 Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 
+## Art (Sketch)
+
+- Kuas, penghapus, isi warna, pipet, garis, kotak, dan oval, dengan ukuran dan opacity.
+- Sampai 8 layer: opacity, blend, sembunyi, gandakan, satukan, ganti nama, dan impor gambar.
+- Dua jari untuk zoom dan geser. Warna bebas lewat kode HEX.
+- Kanvas sampai 2048 px, autosave, proyek `.vailsart`, ekspor PNG/JPG, dan bagikan.
+
 ## Changelog
+
+### 1.4.60 (versionCode 109)
+- Art: alat bentuk, zoom dua jari, warna HEX, operasi layer, impor gambar, kanvas bebas, bagikan. Belum dikompilasi.
 
 ### 1.4.59 (versionCode 108)
 - Preview semua efek lewat Media3; efek tanpa shader diproses CPU pada 480p. Belum dikompilasi.

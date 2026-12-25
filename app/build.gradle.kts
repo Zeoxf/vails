@@ -11,8 +11,8 @@ android {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 35
-        versionCode = 108
-        versionName = "1.4.59"
+        versionCode = 110
+        versionName = "1.4.61"
     }
 
     buildTypes {
@@ -31,6 +31,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":contract"))
     // Hanya kelas Java; pustaka native dipasang saat aplikasi berjalan.
     implementation(files("libs/ffmpeg-kit-6.1.1-classes.jar"))
     implementation("com.arthenica:smart-exception-java:0.2.1")

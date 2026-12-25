@@ -33,6 +33,33 @@ class ArtEngine(val w: Int, val h: Int, start: List<Layer> = listOf(Layer("Latar
     }
     fun change(f: (Layer) -> Layer) = stack(layers.mapIndexed { i, l -> if (i == active) f(l) else l }, active)
 
+    fun duplicate() {
+        if (layers.size >= MAX_LAYERS) return
+        val source = layers[active]
+        val copy = source.copy(name = source.name + " salinan", px = source.px.copyOf())
+        stack(layers.toMutableList().also { it.add(active + 1, copy) }, active + 1)
+    }
+
+    /** Satukan layer aktif ke layer di bawahnya. */
+    fun mergeDown() {
+        if (active == 0) return
+        val top = layers[active]
+        val low = layers[active - 1]
+        val px = IntArray(w * h) {
+            var out = if (low.visible) mix(0, low.px[it], low.opacity, Blend.NORMAL) else 0
+            if (top.visible) out = mix(out, top.px[it], top.opacity, top.blend)
+            out
+        }
+        val merged = low.copy(px = px, visible = true, opacity = 1f)
+        stack(layers.toMutableList().also { it[active - 1] = merged; it.removeAt(active) }, active - 1)
+    }
+
+    fun addImage(px: IntArray) {
+        if (layers.size < MAX_LAYERS && px.size == w * h) stack(layers + Layer("Gambar", px), layers.size)
+    }
+
+    fun clear() = change { it.copy(px = IntArray(w * h)) }
+
     private var before: IntArray? = null
     private var cover = FloatArray(0)
     private var box = intArrayOf(w, h, -1, -1)
@@ -62,6 +89,18 @@ class ArtEngine(val w: Int, val h: Int, start: List<Layer> = listOf(Layer("Latar
 
     private fun grow(x: Int, y: Int) {
         box[0] = min(box[0], x); box[1] = min(box[1], y); box[2] = max(box[2], x); box[3] = max(box[3], y)
+    }
+
+    /** Kembalikan goresan berjalan ke awal (pratinjau bentuk). */
+    fun restore() {
+        before?.copyInto(layers[active].px)
+        cover.fill(0f)
+    }
+
+    /** Batalkan goresan berjalan tanpa masuk riwayat. */
+    fun cancel() {
+        restore()
+        before = null
     }
 
     /** Simpan hanya persegi yang berubah. */
