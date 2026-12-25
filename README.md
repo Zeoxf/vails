@@ -14,6 +14,12 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.51 (versionCode 100)
+- Gabungan 1.4.47 (preview berefek, SDK 35) dengan beranda project Editor, panel Buat Project, layar ekspor, dan tema aplikasi. Belum dikompilasi.
+
+### 1.4.47 (versionCode 96)
+- `compileSdk` dan `targetSdk` naik ke 35. Penegakan edge-to-edge Android 15 dimatikan lewat tema. Belum dikompilasi dan belum diuji.
+
 ### 1.4.46 (versionCode 95)
 - Preview video kini menampilkan warna, efek, LUT, crop/putar, vignette, dan overlay saat diputar (`LivePreview`). Resolusi turun otomatis (540 sampai 144 px) dan frame dilewati bila render lambat.
 - Overlay sisipan pojok juga tampil di preview diam.

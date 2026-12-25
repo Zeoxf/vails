@@ -51,7 +51,9 @@ class ConverterEntry : ModuleEntry, StageProvider {
         if (payload.action == ModuleActions.EDITOR_RENDER) return try {
             val json = org.json.JSONArray(payload.params.getValue("args"))
             val backend = com.vails.features.converter.exec.FfmpegRuntime.backend(context)
-            val code = backend?.run(List(json.length()) { json.getString(it) }, com.vails.features.converter.exec.JobControl()) {}
+            val code = backend?.run(List(json.length()) { json.getString(it) }, com.vails.features.converter.exec.JobControl()) { line ->
+                line.removePrefix("FFmpeg ").removeSuffix(" dtk").toLongOrNull()?.let { com.vails.contract.ExportProgress.seconds = it }
+            }
             when (code) {
                 0 -> ModuleResult.Success("ok")
                 null -> ModuleResult.Failure("Mesin FFmpeg belum terpasang")

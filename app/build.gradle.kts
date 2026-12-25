@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.vails.core"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.vails.core"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 95
-        versionName = "1.4.46"
+        targetSdk = 35
+        versionCode = 100
+        versionName = "1.4.51"
     }
 
     buildTypes {

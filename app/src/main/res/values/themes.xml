@@ -3,6 +3,8 @@
     <!-- Tema gelap bawaan framework (tanpa AppCompat/Material library). -->
     <style name="Theme.Vails" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowActivityTransitions">true</item>
+        <!-- targetSdk 35: pertahankan tata letak lama, jangan paksa edge-to-edge di Android 15. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="35">true</item>
         <item name="android:windowBackground">@color/vails_background</item>
         <item name="android:statusBarColor">@color/vails_background</item>
         <item name="android:navigationBarColor">@color/vails_background</item>

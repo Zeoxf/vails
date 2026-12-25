@@ -83,7 +83,7 @@ class CrashJournal(
 
     /** Teks laporan untuk disalin pengguna. */
     fun report(module: String? = null): String = entries().filter { module == null || it.module == module }
-        .reversed().joinToString("\n\n") {
+        .asReversed().joinToString("\n\n") {
         "Vails ${it.version} · ${it.module}/${it.operation} · ${if (it.fatal) "fatal" else "tertangkap"} · t=${it.at}\n${it.stack}"
     }.ifEmpty { "Belum ada catatan crash." }
 
