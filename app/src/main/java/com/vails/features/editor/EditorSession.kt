@@ -126,6 +126,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
 
     /** Satu pekerjaan berat sekaligus, di luar main thread. */
     var exportListener: ExportListener? = null
+    var gpuEffects: ((EditState) -> List<androidx.media3.common.Effect>)? = null
 
     private fun <T> job(running: String, failed: String, work: () -> T, export: Boolean = false, done: (T) -> Unit) {
         if (busy) return say("masih memproses…")
@@ -143,7 +144,7 @@ class EditorSession(private val context: Context, private val say: (String) -> U
                 try {
                     result.onSuccess(done).onFailure { say(failed) }
                     if (export) result.onSuccess { exportListener?.finished(it as? com.vails.contract.MediaAsset) }
-                        .onFailure { exportListener?.failed(failed) }
+                        .onFailure { exportListener?.failed(failed + GpuExport.lastError) }
                 } catch (t: Throwable) {
                     if (!Failures.recoverable(t)) throw t
                     Failures.report("editor", "hasil pekerjaan", t)
@@ -157,8 +158,28 @@ class EditorSession(private val context: Context, private val say: (String) -> U
     val exportPlan get() = engine.state.exportPlan(isTimed, hasVideo, profile != ExportProfiles.DEFAULT)
 
     /** Tombol ekspor utama: tidak pernah membuang editan video secara diam-diam. */
+    private fun gpuRender() {
+        val uri = source ?: return
+        val sink = sink() ?: return
+        val st = engine.state
+        val p = profile
+        val end = endMs
+        // Bitmap LUT dipanggang di thread utama, sebelum pekerjaan dimulai.
+        val effects = runCatching { gpuEffects!!.invoke(st) + listOfNotNull(GpuExport.presentation(ProjectCanvas.active)) }
+            .getOrElse { return say("efek GPU gagal disiapkan") }
+        val bitrate = (p.videoBitrate.removeSuffix("M").toFloatOrNull() ?: 5f) * 1_000_000
+        val dir = VailsFiles.convertedDir(context)
+        job("merender di GPU…", "render gagal", {
+            engine.export(context.cacheDir, dir, "vails_${System.currentTimeMillis()}.mp4", "video/mp4", sink) { file ->
+                GpuExport.run(context, uri, st, end, effects, bitrate.toInt(), file)
+            }
+        }, export = true) { say("tersimpan: ${it.title}") }
+    }
+
     fun export() {
         val uri = source ?: return say("belum ada media")
+        if (isTimed && hasVideo && GpuExport.supports(engine.state) && gpuEffects != null) return gpuRender()
+        GpuExport.lastError = ""
         // Kanvas project harus ikut ke hasil, walau tidak ada editan lain.
         if (ProjectCanvas.active != null && isTimed && hasVideo) return renderVideo()
         when (exportPlan) {

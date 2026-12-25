@@ -11,8 +11,8 @@ android {
         applicationId = "com.vails.core"
         minSdk = 24
         targetSdk = 35
-        versionCode = 104
-        versionName = "1.4.55"
+        versionCode = 105
+        versionName = "1.4.56"
     }
 
     buildTypes {
@@ -39,6 +39,7 @@ dependencies {
     // Preview editor (GPU). 1.4.x cocok dengan Kotlin 1.9.
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-effect:1.4.1")
+    implementation("androidx.media3:media3-transformer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
 
     testImplementation("junit:junit:4.13.2")

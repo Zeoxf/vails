@@ -94,25 +94,37 @@ class PlayerSurface(context: Context) : SurfaceView(context) {
             if (lookKey != null) { lookKey = null; turn = 0; crop = 0f; applyEffects(emptyList()) }
             return true
         }
-        val spatial = state.fx.any { it.on } || state.overlay.isNotEmpty() || state.vignette ||
+        val spatial = state.fx.any { it.on && (it.type != "neonglow" || it.animated) } || state.overlay.isNotEmpty() || state.vignette ||
             state.exposureKeys.isNotEmpty() || state.contrastKeys.isNotEmpty() || state.saturationKeys.isNotEmpty()
         if (broken || spatial) return false
         val key = listOf<Any>(state.rotation, state.crop, state.filter, state.grade, state.lut,
-            state.matrix(state.inMs).contentToString())
+            state.matrix(state.inMs).contentToString(), state.fx)
         if (key == lookKey) return true
         return runCatching {
+            val next = effectsFor(state)
+            turn = state.rotation
+            lookKey = key
+            applyEffects(next)
+        }.isSuccess
+    }
+
+    /** Daftar efek yang sama untuk preview dan ekspor. */
+    fun effectsFor(state: EditState): List<Effect> {
             val next = ArrayList<Effect>()
             if (state.rotation != 0) next.add(ScaleAndRotateTransformation.Builder()
                 .setRotationDegrees(-state.rotation.toFloat()).build())
             val ratio = state.crop.split(":").mapNotNull { it.toIntOrNull() }
             crop = if (ratio.size == 2) ratio[0].toFloat() / ratio[1] else 0f
             if (crop > 0f) next.add(Presentation.createForAspectRatio(crop, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
-            val plain = state.copy(rotation = 0, crop = "none")
+            val plain = state.copy(rotation = 0, crop = "none", fx = emptyList())
             if (plain.changesPicture()) next.add(colorLut(plain))
-            turn = state.rotation
-            lookKey = key
-            applyEffects(next)
-        }.isSuccess
+            state.fx.filter { it.on && it.type == "neonglow" }.forEach { fx ->
+                val values = fx.valuesAt(state.inMs)
+                val params = ProFx.DEFS.getValue("neonglow").params.associateBy { it.id }
+                fun value(id: String) = values[id] ?: params.getValue(id).default
+                next.add(NeonGlowEffect(value("color").toInt(), value("radius"), value("power")))
+            }
+            return next
     }
 
     private fun colorLut(state: EditState): Effect {

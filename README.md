@@ -14,6 +14,9 @@ Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
 
 ## Changelog
 
+### 1.4.56 (versionCode 105)
+- Neon Glow menjadi shader GPU (preview dan ekspor). Ekspor video dengan editan dasar + Neon Glow lewat Media3 Transformer. Belum dikompilasi.
+
 ### 1.4.55 (versionCode 104)
 - Timeline: seret ujung klip untuk trim, tahan untuk pindah urutan, cubit untuk zoom. Studio: sampai 8 layer teks/gambar dengan urutan, sembunyi, kunci, ukuran, opasitas, dan waktu tampil. Belum dikompilasi.
 

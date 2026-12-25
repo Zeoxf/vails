@@ -171,6 +171,7 @@ class EditorStage(private val activity: Activity, private val container: ViewGro
         canvasBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> canvasBox.post { fitDock() } }
         video.setOnCompletionListener { advance() }
         video.bake = { frame, look -> session.renderer.renderVideoFrame(frame, look, look.inMs, 0) }
+        session.gpuEffects = { video.effectsFor(it) }
         ProjectCanvas.active?.let { spec ->
             val back = View(activity).apply { setBackgroundColor(spec.color) }
             canvasBox.addView(back, 0, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
