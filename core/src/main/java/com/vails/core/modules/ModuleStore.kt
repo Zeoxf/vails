@@ -53,7 +53,7 @@ object ModuleStore {
     fun install(c: Context, input: InputStream): String? {
         val target = file(c)
         target.parentFile!!.mkdirs()
-        val part = File(target.path + ".part")
+        val part = File(target.parentFile, "art.part.apk")
         part.delete()
         try {
             part.outputStream().use { out ->

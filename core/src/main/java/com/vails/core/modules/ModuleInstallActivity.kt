@@ -32,7 +32,7 @@ class ModuleInstallActivity : Activity() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         io.execute {
             val error = try {
-                val con = URL("https://github.com/Zeoxf/vails/releases/download/v$version/Vails-Art.apk")
+                val con = URL("https://github.com/Zeoxf/vails/releases/download/v$version/Vails-Art.vmod")
                     .openConnection() as HttpURLConnection
                 con.connectTimeout = 10000
                 con.readTimeout = 20000

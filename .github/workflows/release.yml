@@ -39,9 +39,10 @@ jobs:
             "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/$n.apk /tmp/$n.apk
             "$BT/apksigner" verify dist/$n.apk
           done
+          mv dist/Vails-Art.apk dist/Vails-Art.vmod
           cp release/manifest.json dist/
-          cd dist && sha256sum *.apk manifest.json > SHA256SUMS
+          cd dist && sha256sum *.apk *.vmod manifest.json > SHA256SUMS
       - name: Terbitkan draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/manifest.json dist/SHA256SUMS --draft --title "Vails ${GITHUB_REF_NAME#v}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/*.vmod dist/manifest.json dist/SHA256SUMS --draft --title "Vails ${GITHUB_REF_NAME#v}" --generate-notes

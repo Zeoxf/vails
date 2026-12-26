@@ -869,12 +869,9 @@ class MainActivity : Activity() {
                         .show()
                     modules[i] == ModuleId.ART && status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
                         .setTitle("Modul Art")
-                        .setItems(arrayOf<CharSequence>("Unduh dari GitHub", "Pasang dari berkas")) { _, w ->
-                            startActivity(
-                                Intent(this, com.vails.core.modules.ModuleInstallActivity::class.java)
-                                    .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_FILE, w == 1)
-                            )
-                        }
+                        .setMessage("Paket modul diunduh dari GitHub lalu langsung menyatu di Vails.")
+                        .setPositiveButton("Unduh") { _, _ -> installArt(false) }
+                        .setNeutralButton("Dari berkas") { _, _ -> installArt(true) }
                         .setNegativeButton("Tutup", null)
                         .show()
                     status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
@@ -888,6 +885,13 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Tutup", null)
             .show()
+    }
+
+    private fun installArt(fromFile: Boolean) {
+        startActivity(
+            Intent(this, com.vails.core.modules.ModuleInstallActivity::class.java)
+                .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_FILE, fromFile)
+        )
     }
 
     private fun showAboutDialog() {
