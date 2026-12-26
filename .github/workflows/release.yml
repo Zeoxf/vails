@@ -26,7 +26,8 @@ jobs:
       - name: Build Universal dan Core
         run: |
           mkdir dist
-          bash gradlew :app:assembleRelease
+          bash gradlew :app:assembleRelease :plugin:art:assembleRelease
+          cp plugin/art/build/outputs/apk/release/art-release-unsigned.apk /tmp/Vails-Art.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/Vails-Universal.apk
           bash gradlew clean :app:assembleRelease -Pvails.art=false -Pvails.converter=false -Pvails.editor=false
           cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/Vails-Core.apk
@@ -34,7 +35,7 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > /tmp/release.jks
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          for n in Vails-Universal Vails-Core; do
+          for n in Vails-Universal Vails-Core Vails-Art; do
             "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/$n.apk /tmp/$n.apk
             "$BT/apksigner" verify dist/$n.apk
           done

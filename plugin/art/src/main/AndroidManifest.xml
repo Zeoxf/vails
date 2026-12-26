@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Hanya aplikasi bertanda tangan sama yang boleh membuka plugin. -->
+    <permission
+        android:name="com.vails.permission.PLUGIN"
+        android:protectionLevel="signature" />
+
+    <application
+        android:name="com.vails.core.VailsApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Vails Art"
+        android:theme="@style/Theme.Vails">
+
+        <activity
+            android:name=".EntryActivity"
+            android:exported="true"
+            android:permission="com.vails.permission.PLUGIN"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

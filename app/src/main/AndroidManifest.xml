@@ -21,6 +21,11 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
 
+    <permission
+        android:name="com.vails.permission.PLUGIN"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.vails.permission.PLUGIN" />
+
     <!-- Android 11+: agar ModuleRouter (mode split) bisa mengecek paket plugin. -->
     <queries>
         <package android:name="com.vails.pkg.converter" />

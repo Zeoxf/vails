@@ -19,11 +19,11 @@ Satu versi, satu kali tampil. Cek paling sering sekali sehari. Bisa dimatikan. D
 ## Tampilan dan font
 Beranda kartu modul, warna/sudut/ikon seragam, satu bahasa. Font usulan: Plus Jakarta Sans (OFL).
 
-## Tahapan
-| Versi | Isi | Status |
-|---|---|---|
-| 1.5.0 | Pop up dan menu Pembaruan, Tentang dengan tautan GitHub, label Indonesia | dikerjakan, belum di-build |
-| 1.5.1 | Font Plus Jakarta Sans (sistem desain menyusul) | dikerjakan, belum di-build |
-| 1.5.2 | Susunan panel (beranda baru menyusul) | dikerjakan, belum di-build |
-| 1.5.3 | Pilih versi aplikasi (dikerjakan, belum di-build). Berikutnya: Pusat Modul (paket aset dan engine), Riwayat, Sampah | rencana |
-| 1.5.4 | APK plugin, mulai dari Art; unduh dan pasang dari aplikasi | rencana |
+## Tahapan (semua tetap 1.5)
+| Tahap | Versi | Isi | Status |
+|---|---|---|---|
+| A | 1.5.0-1.5.4 | Pembaruan, pilih versi, font, ukuran teks, cache, info perangkat | 1.5.4 lolos build |
+| B | 1.5.5-1.5.8 | Riwayat unduhan, Sampah, cadangan, Pusat Modul, Pemulihan | 1.5.7 lolos build |
+| C | 1.5.9 dst. | APK plugin mulai dari Art, versi per modul, pasang dari aplikasi, R8 | rencana |
+
+Beranda tidak diubah.

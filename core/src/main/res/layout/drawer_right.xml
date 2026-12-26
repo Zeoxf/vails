@@ -422,6 +422,26 @@
                     android:text="Sampah" />
             </LinearLayout>
 
+            <!-- Pemulihan -->
+            <LinearLayout
+                android:tag="vt:drawer.item"
+                android:id="@+id/rowRecovery"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    android:tag="vt:tint.primary"
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_info" />
+
+                <TextView
+                    android:tag="vt:text vt:font.display"
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Pemulihan" />
+            </LinearLayout>
+
             <!-- Tampilan -->
             <LinearLayout
                 android:tag="vt:drawer.item"

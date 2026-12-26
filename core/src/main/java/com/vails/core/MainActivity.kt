@@ -669,6 +669,10 @@ class MainActivity : Activity() {
             drawer.closeDrawers()
             com.vails.core.library.TrashDialog.open(this)
         }
+        findViewById<View>(R.id.rowRecovery).setOnClickListener {
+            drawer.closeDrawers()
+            showRecovery(null)
+        }
         findViewById<View>(R.id.rowTools).setOnClickListener {
             drawer.closeDrawers()
             com.vails.core.ui.AppTools.openMenu(this)

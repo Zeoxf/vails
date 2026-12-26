@@ -31,7 +31,9 @@ class ModuleRouter(
     /** Tujuan handoff dari aset. SHARE = chooser sistem (bukan modul). */
     enum class HandoffTarget { CONVERTER, EDITOR, ART, SHARE }
 
-    private fun inProcess(module: ModuleId) = module.isCore || mode == Mode.MONOLITH
+    // Monolith tanpa kelas fitur (dibangun tanpa modul itu) memakai APK plugin bila terpasang.
+    private fun inProcess(module: ModuleId) =
+        module.isCore || (mode == Mode.MONOLITH && loadEntry(module) != null)
 
     /** Status untuk UI. Pada split, status plugin hanya "terpasang atau tidak". */
     fun statusOf(module: ModuleId): ModuleStatus =
