@@ -268,7 +268,7 @@ class RecoveryTest {
 
     /** Penjaga regresi NPE 1.4.26: properti yang dipakai render() harus ada sebelum init. */
     @Test fun downloaderPanelDeclaresLeavingBeforeInit() {
-        val path = "src/main/java/com/vails/core/downloader/ui/DownloaderPanel.kt"
+        val path = "../../core/src/main/java/com/vails/core/downloader/ui/DownloaderPanel.kt"
         val source = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val declared = source.indexOf("val leaving =")
         assertTrue(declared >= 0 && declared < source.indexOf("    init {"))

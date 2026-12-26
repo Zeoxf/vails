@@ -1,0 +1,46 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.KEYSTORE_B64 }}
+      KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Cek lisensi, secret, dan tag
+        run: |
+          test -f LICENSE
+          test -n "$KS_B64" -a -n "$KS_PASS" -a -n "$KEY_ALIAS" -a -n "$KEY_PASS"
+          grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts
+      - name: Test
+        run: bash gradlew :core:testDebugUnitTest :features:art:testDebugUnitTest :features:converter:testDebugUnitTest :features:editor:testDebugUnitTest
+      - name: Build Universal dan Core
+        run: |
+          mkdir dist
+          bash gradlew :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/Vails-Universal.apk
+          bash gradlew clean :app:assembleRelease -Pvails.art=false -Pvails.converter=false -Pvails.editor=false
+          cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/Vails-Core.apk
+      - name: Tanda tangan dan checksum
+        run: |
+          echo "$KS_B64" | base64 -d > /tmp/release.jks
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for n in Vails-Universal Vails-Core; do
+            "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/$n.apk /tmp/$n.apk
+            "$BT/apksigner" verify dist/$n.apk
+          done
+          cp release/manifest.json dist/
+          cd dist && sha256sum *.apk manifest.json > SHA256SUMS
+      - name: Terbitkan draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/manifest.json dist/SHA256SUMS --draft --title "Vails ${GITHUB_REF_NAME#v}" --generate-notes

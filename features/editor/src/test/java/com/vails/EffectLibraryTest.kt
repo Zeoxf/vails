@@ -78,7 +78,7 @@ class EffectLibraryTest {
     }
 
     @Test fun switchingThemeChangesStateColors() {
-        fun colors(name: String) = (ThemeMdParser.parse(File("src/main/assets/themes/$name/theme.md").readText())
+        fun colors(name: String) = (ThemeMdParser.parse(File("../../core/src/main/assets/themes/$name/theme.md").readText())
             as ThemeMdParser.Result.Ok).spec.colors
         val dark = colors("vails-midnight")
         val light = colors("vails-daylight")
