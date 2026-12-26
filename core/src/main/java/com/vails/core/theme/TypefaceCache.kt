@@ -44,6 +44,9 @@ class TypefaceCache(private val packDir: File?) {
                 }
             }
         }
+        AppFont.forFamily(ref.systemFamily, ref.bold)?.let {
+            return Loaded(if (ref.italic) Typeface.create(it, style) else it, false)
+        }
         return Loaded(Typeface.create(ref.systemFamily, style), false)
     }
 }

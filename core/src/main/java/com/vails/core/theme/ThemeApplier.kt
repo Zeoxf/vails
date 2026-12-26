@@ -35,6 +35,10 @@ class ThemeApplier(context: Context, val spec: VailsThemeSpec, val packDir: File
     private val density = ctx.resources.displayMetrics.density
     private val fontCache = TypefaceCache(packDir)
 
+    init {
+        AppFont.init(ctx)
+    }
+
     val colors get() = spec.colors
     val surfaces get() = spec.surfaces
 

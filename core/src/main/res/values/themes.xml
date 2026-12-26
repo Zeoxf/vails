@@ -3,6 +3,7 @@
     <!-- Tema gelap bawaan framework (tanpa AppCompat/Material library). -->
     <style name="Theme.Vails" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowActivityTransitions">true</item>
+        <item name="android:fontFamily">@font/jakarta</item>
         <!-- targetSdk 35: pertahankan tata letak lama, jangan paksa edge-to-edge di Android 15. -->
         <item name="android:windowOptOutEdgeToEdgeEnforcement" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="35">true</item>
         <item name="android:windowBackground">@color/vails_background</item>
@@ -35,7 +36,8 @@
 
     <style name="Vails.Text.RowTitle" parent="android:TextAppearance.Material">
         <item name="android:textSize">15sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">@font/jakarta</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/vails_on_background</item>
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
