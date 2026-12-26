@@ -67,6 +67,102 @@
             android:orientation="vertical"
             android:padding="12dp">
 
+            <TextView
+                android:tag="vt:text.muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="4dp"
+                android:text="Modul"
+                android:textColor="@color/vails_muted"
+                android:textSize="12sp" />
+
+            <!-- Package Manager -->
+            <LinearLayout
+                android:tag="vt:drawer.item"
+                android:id="@+id/rowPackage"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    android:tag="vt:tint.primary"
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_package" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:tag="vt:text vt:font.display"
+                        style="@style/Vails.Text.RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/row_package" />
+
+                    <TextView
+                        android:tag="vt:text.muted"
+                        style="@style/Vails.Text.RowSub"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:id="@+id/tvPackageSub"
+                        android:text="@string/row_package_sub" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Module Health Center -->
+            <LinearLayout
+                android:tag="vt:drawer.item"
+                android:id="@+id/rowHealth"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    android:tag="vt:tint.primary"
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_shield" />
+
+                <TextView
+                    android:tag="vt:text vt:font.display"
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Kesehatan Modul" />
+            </LinearLayout>
+
+            <!-- Pembaruan -->
+            <LinearLayout
+                android:tag="vt:drawer.item"
+                android:id="@+id/rowUpdate"
+                style="@style/Vails.Drawer.Row">
+
+                <ImageView
+                    android:tag="vt:tint.primary"
+                    style="@style/Vails.Drawer.RowIcon"
+                    android:src="@drawable/ic_info" />
+
+                <TextView
+                    android:tag="vt:text vt:font.display"
+                    style="@style/Vails.Text.RowTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Pembaruan" />
+            </LinearLayout>
+
+            <TextView
+                android:tag="vt:text.muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="20dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="4dp"
+                android:text="Aplikasi"
+                android:textColor="@color/vails_muted"
+                android:textSize="12sp" />
+
             <!-- Settings (expandable) -->
             <LinearLayout
                 android:tag="vt:drawer.item"
@@ -253,40 +349,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Package Manager -->
-            <LinearLayout
-                android:tag="vt:drawer.item"
-                android:id="@+id/rowPackage"
-                style="@style/Vails.Drawer.Row">
-
-                <ImageView
-                    android:tag="vt:tint.primary"
-                    style="@style/Vails.Drawer.RowIcon"
-                    android:src="@drawable/ic_package" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:tag="vt:text vt:font.display"
-                        style="@style/Vails.Text.RowTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/row_package" />
-
-                    <TextView
-                        android:tag="vt:text.muted"
-                        style="@style/Vails.Text.RowSub"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:id="@+id/tvPackageSub"
-                        android:text="@string/row_package_sub" />
-                </LinearLayout>
-            </LinearLayout>
-
             <!-- Termux Bridge -->
             <LinearLayout
                 android:tag="vt:drawer.item"
@@ -318,46 +380,6 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
-            </LinearLayout>
-
-            <!-- Module Health Center -->
-            <LinearLayout
-                android:tag="vt:drawer.item"
-                android:id="@+id/rowHealth"
-                style="@style/Vails.Drawer.Row">
-
-                <ImageView
-                    android:tag="vt:tint.primary"
-                    style="@style/Vails.Drawer.RowIcon"
-                    android:src="@drawable/ic_shield" />
-
-                <TextView
-                    android:tag="vt:text vt:font.display"
-                    style="@style/Vails.Text.RowTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Module Health Center" />
-            </LinearLayout>
-
-            <!-- Pembaruan -->
-            <LinearLayout
-                android:tag="vt:drawer.item"
-                android:id="@+id/rowUpdate"
-                style="@style/Vails.Drawer.Row">
-
-                <ImageView
-                    android:tag="vt:tint.primary"
-                    style="@style/Vails.Drawer.RowIcon"
-                    android:src="@drawable/ic_info" />
-
-                <TextView
-                    android:tag="vt:text vt:font.display"
-                    style="@style/Vails.Text.RowTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Pembaruan" />
             </LinearLayout>
 
             <!-- About -->

@@ -32,7 +32,7 @@
     <string name="drawer_right_sub">Pengaturan &amp; paket</string>
     <string name="row_settings">Pengaturan</string>
     <string name="row_settings_sub">Mode router &amp; preferensi</string>
-    <string name="row_package">Package Manager</string>
+    <string name="row_package">Paket</string>
     <string name="row_package_sub">Unduh dan kelola paket</string>
     <string name="row_theme">Theme Pack</string>
     <string name="row_provider">Provider Downloader</string>

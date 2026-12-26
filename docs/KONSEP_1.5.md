@@ -24,6 +24,6 @@ Beranda kartu modul, warna/sudut/ikon seragam, satu bahasa. Font usulan: Plus Ja
 |---|---|---|
 | 1.5.0 | Pop up dan menu Pembaruan, Tentang dengan tautan GitHub, label Indonesia | dikerjakan, belum di-build |
 | 1.5.1 | Font Plus Jakarta Sans (sistem desain menyusul) | dikerjakan, belum di-build |
-| 1.5.2 | Susunan panel dan beranda baru | rencana |
+| 1.5.2 | Susunan panel (beranda baru menyusul) | dikerjakan, belum di-build |
 | 1.5.3 | Pusat Modul (paket aset dan engine), Riwayat, Sampah | rencana |
 | 1.5.4 | APK plugin, mulai dari Art; unduh dan pasang dari aplikasi | rencana |

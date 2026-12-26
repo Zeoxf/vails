@@ -32,7 +32,11 @@ class ModuleCardPanel(
     var onDiagnose: (ModuleId) -> Unit = {}
 
     init {
-        (btnOpen.parent as android.view.ViewGroup).addView(Ui.button(activity, "Diagnostik") { onDiagnose(module) })
+        (btnOpen.parent as android.view.ViewGroup).addView(Ui.button(activity, "Diagnostik") { onDiagnose(module) }.apply {
+            background = null
+            isAllCaps = false
+            setTextColor(activity.getColor(com.vails.core.R.color.vails_muted))
+        })
         btnOpen.setOnClickListener { onOpen(module) }
     }
 
