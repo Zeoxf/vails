@@ -38,6 +38,7 @@ import com.vails.core.ui.DualEdgeDrawerLayout
 import com.vails.core.ui.DualEdgeDrawerLayout.Side
 import com.vails.core.ui.ModuleCardPanel
 import com.vails.core.ui.Ui
+import com.vails.core.update.UpdateChecker
 import android.content.res.ColorStateList
 import java.io.File
 import java.util.concurrent.Executors
@@ -102,6 +103,7 @@ class MainActivity : Activity() {
         converterState = savedInstanceState?.getBundle("converter")
         editorState = savedInstanceState?.getBundle("editor")
         Recovery.guard("app", "izin notifikasi") { askNotificationPermissionOnce() }
+        if (savedInstanceState == null) Recovery.guard("app", "cek pembaruan") { UpdateChecker.checkOnStart(this, versionName()) }
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
         Recovery.guard("bridge", "init bridge") { bridge = TermuxBridgeFactory.create(this) }
@@ -651,6 +653,10 @@ class MainActivity : Activity() {
             drawer.closeDrawers()
             showBridgeDialog()
         }
+        findViewById<View>(R.id.rowUpdate).setOnClickListener {
+            drawer.closeDrawers()
+            UpdateChecker.openMenu(this, versionName())
+        }
         findViewById<View>(R.id.rowAbout).setOnClickListener {
             drawer.closeDrawers()
             showAboutDialog()
@@ -821,19 +827,29 @@ class MainActivity : Activity() {
     }
 
     private fun showAboutDialog() {
+        val repo = UpdateChecker.REPO
+        val links = listOf(
+            "Kode sumber (GitHub)" to repo,
+            "Rilis" to "$repo/releases",
+            "Laporkan masalah" to "$repo/issues",
+            "Lisensi MIT" to "$repo/blob/main/LICENSE",
+            "Komponen pihak ketiga" to "$repo/blob/main/THIRD_PARTY_NOTICES.md",
+        )
+        val labels: Array<CharSequence> = (links.map { it.first } + "Salin log (disanitasi)" + "Pemulihan").toTypedArray()
         VailsDialog.Builder(this)
-            .setTitle("Vails")
-            .setMessage(
-                "Open-source modular media suite\n" +
-                    "Versi ${versionName()}\n" +
-                    "Mode router: ${router.mode.name.lowercase()}"
-            )
-            .setNeutralButton("Salin log (disanitasi)") { _, _ ->
-                val ok = DiagLog.copySanitized(this)
-                com.vails.core.ui.VailsToast.show(this, if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log")
+            .setTitle("Vails v${versionName()}")
+            .setMessage("Suite media open-source untuk Android. Dibuat oleh Zeoxf.\nMode router: ${router.mode.name.lowercase()}")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    in links.indices -> UpdateChecker.open(this, links[which].second)
+                    links.size -> {
+                        val ok = DiagLog.copySanitized(this)
+                        com.vails.core.ui.VailsToast.show(this, if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log")
+                    }
+                    else -> showRecovery(null)
+                }
             }
-            .setPositiveButton("OK", null)
-            .setNegativeButton("Pemulihan") { _, _ -> showRecovery(null) }
+            .setNegativeButton("Tutup", null)
             .show()
     }
 
