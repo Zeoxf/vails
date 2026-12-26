@@ -246,10 +246,17 @@ class ModuleRouter(
     }
 
     @Synchronized
+    /** Kelas bawaan lebih dulu; bila tidak ada, cari di modul unduhan. */
+    private fun entryClass(name: String): Class<*> = try {
+        Class.forName(name)
+    } catch (e: ClassNotFoundException) {
+        Class.forName(name, true, moduleLoader?.invoke() ?: throw e)
+    }
+
     private fun loadEntry(module: ModuleId): ModuleEntry? {
         entries[module]?.let { return it }
         return try {
-            (Class.forName(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry)
+            (entryClass(module.entryClass).getDeclaredConstructor().newInstance() as? ModuleEntry)
                 ?.also { entries[module] = it }
         } catch (e: ReflectiveOperationException) {
             null
@@ -268,6 +275,10 @@ class ModuleRouter(
     }
 
     companion object {
+        /** Dipasang host: pemuat kelas modul unduhan. */
+        @Volatile
+        var moduleLoader: (() -> ClassLoader?)? = null
+
         /** Resolver bersama untuk semua instance router (dipasang sekali di VailsApp). */
         @Volatile
         var defaultAssetResolver: AssetResolver? = null

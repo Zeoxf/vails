@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -36,6 +37,8 @@
     </queries>
 
     <application
+        android:appComponentFactory="com.vails.core.modules.ModuleFactory"
+        tools:replace="android:appComponentFactory"
         android:name="com.vails.core.VailsApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -133,6 +136,16 @@
         </provider>
         <activity
             android:name="com.vails.core.ui.BackupActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Kelasnya bisa berasal dari modul unduhan. -->
+        <activity
+            android:name="com.vails.features.art.ArtActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.vails.core.modules.ModuleInstallActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>

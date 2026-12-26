@@ -858,6 +858,25 @@ class MainActivity : Activity() {
                 when {
                     i == modules.size -> startActivity(Intent(this, ImportScreen::class.java))
                     i == modules.size + 1 -> showHealthCenter()
+                    modules[i] == ModuleId.ART && com.vails.core.modules.ModuleStore.isInstalled(this) -> VailsDialog.Builder(this)
+                        .setTitle("Modul Art")
+                        .setMessage(status[i].label)
+                        .setPositiveButton("Hapus modul") { _, _ ->
+                            com.vails.core.modules.ModuleStore.remove(this)
+                            com.vails.core.modules.ModuleStore.restart(this)
+                        }
+                        .setNegativeButton("Tutup", null)
+                        .show()
+                    modules[i] == ModuleId.ART && status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
+                        .setTitle("Modul Art")
+                        .setItems(arrayOf<CharSequence>("Unduh dari GitHub", "Pasang dari berkas")) { _, w ->
+                            startActivity(
+                                Intent(this, com.vails.core.modules.ModuleInstallActivity::class.java)
+                                    .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_FILE, w == 1)
+                            )
+                        }
+                        .setNegativeButton("Tutup", null)
+                        .show()
                     status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
                         .setTitle(modules[i].displayName)
                         .setMessage("Belum terpasang. Modul ini ada di APK Universal.")
