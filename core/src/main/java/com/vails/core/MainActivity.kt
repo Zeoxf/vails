@@ -50,6 +50,9 @@ import java.util.concurrent.Executors
  * (Viewer, Converter, Editor, Art) HANYA lewat [ModuleRouter]; tidak ada import dari features/.
  */
 class MainActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private class NavRow(val module: ModuleId, val row: Int, val status: Int)
 
@@ -657,6 +660,10 @@ class MainActivity : Activity() {
             drawer.closeDrawers()
             UpdateChecker.openMenu(this, versionName())
         }
+        findViewById<View>(R.id.rowTools).setOnClickListener {
+            drawer.closeDrawers()
+            com.vails.core.ui.AppTools.openMenu(this)
+        }
         findViewById<View>(R.id.rowAbout).setOnClickListener {
             drawer.closeDrawers()
             showAboutDialog()
@@ -835,7 +842,7 @@ class MainActivity : Activity() {
             "Lisensi MIT" to "$repo/blob/main/LICENSE",
             "Komponen pihak ketiga" to "$repo/blob/main/THIRD_PARTY_NOTICES.md",
         )
-        val labels: Array<CharSequence> = (links.map { it.first } + "Salin log (disanitasi)" + "Pemulihan").toTypedArray()
+        val labels: Array<CharSequence> = (links.map { it.first } + "Salin log (disanitasi)" + "Pemulihan" + "Salin info perangkat").toTypedArray()
         VailsDialog.Builder(this)
             .setTitle("Vails v${versionName()}")
             .setMessage("Suite media open-source untuk Android. Dibuat oleh Zeoxf.\nMode router: ${router.mode.name.lowercase()}")
@@ -846,7 +853,8 @@ class MainActivity : Activity() {
                         val ok = DiagLog.copySanitized(this)
                         com.vails.core.ui.VailsToast.show(this, if (ok) "Log tersanitasi disalin (token & path perangkat disamarkan)" else "Gagal menyalin log")
                     }
-                    else -> showRecovery(null)
+                    links.size + 1 -> showRecovery(null)
+                    else -> com.vails.core.ui.AppTools.copyDeviceInfo(this, versionName())
                 }
             }
             .setNegativeButton("Tutup", null)

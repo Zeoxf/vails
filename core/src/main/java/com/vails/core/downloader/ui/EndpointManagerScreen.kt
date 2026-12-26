@@ -26,6 +26,9 @@ import java.util.concurrent.Executors
  * teks ke layar pemanggil lewat [EXTRA_LINES].
  */
 class EndpointManagerScreen : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var engine: DownloadEngine

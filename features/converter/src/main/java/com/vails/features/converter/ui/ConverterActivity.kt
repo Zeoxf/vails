@@ -74,6 +74,9 @@ import java.util.concurrent.TimeUnit
 
 /** Pembungkus layar penuh untuk handoff dari Viewer/Downloader. */
 class ConverterActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
     private var stage: ConverterStage? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {

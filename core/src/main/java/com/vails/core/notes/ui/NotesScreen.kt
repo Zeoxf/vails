@@ -47,6 +47,9 @@ import java.util.concurrent.Executors
  * Memanggil Viewer hanya lewat [ModuleRouter]. Warna/font dari ThemeManager (ikut hot-preview).
  */
 class NotesScreen : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var router: ModuleRouter

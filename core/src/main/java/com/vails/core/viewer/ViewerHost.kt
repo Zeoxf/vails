@@ -96,6 +96,9 @@ import kotlin.math.min
  * Hanya memakai API platform (tanpa Media3) agar build tetap ringan di Code on the Go.
  */
 class ViewerHost : Activity(), PlayerController.Listener {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = com.vails.contract.GuardedExecutor("viewer")

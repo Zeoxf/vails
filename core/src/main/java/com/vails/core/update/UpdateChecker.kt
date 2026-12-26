@@ -6,7 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import com.vails.core.ui.VailsDialog
 import com.vails.core.ui.VailsToast
-import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 /** Pembaruan dari GitHub Releases. Draft tidak terlihat oleh endpoint "latest". */
 object UpdateChecker {
     const val REPO = "https://github.com/Zeoxf/vails"
-    private const val API = "https://api.github.com/repos/Zeoxf/vails/releases/latest"
+    private const val LIST_API = "https://api.github.com/repos/Zeoxf/vails/releases"
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private val io = Executors.newSingleThreadExecutor()
 
@@ -38,27 +38,22 @@ object UpdateChecker {
         return false
     }
 
-    private fun fetch(): Release? = try {
-        val con = URL(API).openConnection() as HttpURLConnection
+    private fun get(url: String): String? = try {
+        val con = URL(url).openConnection() as HttpURLConnection
         try {
             con.connectTimeout = 8000
             con.readTimeout = 8000
             con.setRequestProperty("Accept", "application/vnd.github+json")
             con.setRequestProperty("User-Agent", "Vails")
-            if (con.responseCode != 200) null else {
-                val o = JSONObject(con.inputStream.bufferedReader().use { it.readText() })
-                Release(
-                    o.getString("tag_name").removePrefix("v"),
-                    if (o.isNull("body")) "" else o.optString("body"),
-                    "$REPO/releases/tag/" + o.getString("tag_name"),
-                )
-            }
+            if (con.responseCode != 200) null else con.inputStream.bufferedReader().use { it.readText() }
         } finally {
             con.disconnect()
         }
     } catch (e: Exception) {
         null
     }
+
+    private fun fetch(): Release? = get("$LIST_API/latest")?.let { parseReleases("[$it]")?.firstOrNull() }
 
     fun open(activity: Activity, url: String) {
         try {
@@ -94,9 +89,11 @@ object UpdateChecker {
         VailsDialog.Builder(activity)
             .setTitle("Pembaruan")
             .setItems(
-                arrayOf<CharSequence>("Cek sekarang", if (on) "Matikan pop up pembaruan" else "Nyalakan pop up pembaruan")
+                arrayOf<CharSequence>("Cek sekarang", if (on) "Matikan pop up pembaruan" else "Nyalakan pop up pembaruan", "Pilih versi")
             ) { _, which ->
-                if (which == 0) {
+                if (which == 2) {
+                    openVersions(activity, current)
+                } else if (which == 0) {
                     VailsToast.show(activity, "Memeriksa…")
                     io.execute {
                         val r = fetch()
@@ -118,10 +115,49 @@ object UpdateChecker {
             .show()
     }
 
+    /** Daftar rilis publik; null bila JSON tidak valid. Draft dan pra-rilis dilewati. */
+    fun parseReleases(json: String): List<Release>? = try {
+        val a = JSONArray(json)
+        (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+            .map {
+                val tag = it.getString("tag_name")
+                Release(tag.removePrefix("v"), if (it.isNull("body")) "" else it.optString("body"), "$REPO/releases/tag/$tag")
+            }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun openVersions(activity: Activity, current: String) {
+        VailsToast.show(activity, "Memuat daftar versi…")
+        io.execute {
+            val p = prefs(activity)
+            val fresh = get("$LIST_API?per_page=20")?.takeIf { parseReleases(it) != null }
+            if (fresh != null) p.edit().putString("releases", fresh).apply()
+            // Offline atau kena batas GitHub: pakai daftar terakhir.
+            val list = parseReleases(fresh ?: p.getString("releases", null) ?: "[]").orEmpty()
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (list.isEmpty()) {
+                    VailsToast.show(activity, "Belum ada rilis publik atau GitHub tidak terjangkau")
+                    return@runOnUiThread
+                }
+                val labels: Array<CharSequence> = list.map {
+                    "v${it.version}" + if (it.version == current) " (terpasang)" else ""
+                }.toTypedArray()
+                VailsDialog.Builder(activity)
+                    .setTitle(if (fresh == null) "Versi (daftar tersimpan)" else "Pilih versi")
+                    .setItems(labels) { _, i -> show(activity, list[i], current) }
+                    .setNegativeButton("Tutup", null)
+                    .show()
+            }
+        }
+    }
+
     private fun show(activity: Activity, r: Release, current: String) {
         VailsDialog.Builder(activity)
-            .setTitle("Pembaruan tersedia")
-            .setMessage("Vails v${r.version} (terpasang: v$current)\n\n" + r.notes.take(600))
+            .setTitle(if (isNewer(r.version, current)) "Pembaruan tersedia" else "Vails v${r.version}")
+            .setMessage("Vails v${r.version} (terpasang: v$current)\n\n" + (if (isNewer(current, r.version)) "Versi lebih lama: Vails harus dicopot dulu dan data aplikasi terhapus. Cadangkan dulu.\n\n" else "") + r.notes.take(600))
             .setPositiveButton("Unduh") { _, _ -> open(activity, r.url) }
             .setNegativeButton("Nanti", null)
             .show()

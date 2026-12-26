@@ -14,6 +14,9 @@ import java.io.File
 
 /** Layar editor untuk satu project; hasil suntingan disimpan per project. */
 class EditorActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
     private lateinit var stage: EditorStage
     private lateinit var file: File
 

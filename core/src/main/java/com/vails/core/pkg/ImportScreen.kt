@@ -40,6 +40,9 @@ import java.util.concurrent.Executors
  * -> ekstrak aman (anti Zip Slip) ke filesDir/packs/<id>.
  */
 class ImportScreen : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var header: TextView

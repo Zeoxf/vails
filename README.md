@@ -1,16 +1,17 @@
 # Vails
 
-Suite media modular open-source untuk Android (Kotlin). Tahap ini: **monolith** satu modul `app/`
-dengan pemisahan paket logis `core/` · `contract/` · `features/`.
+Suite media open-source untuk Android (Kotlin), lisensi MIT.
 
-- `core/` — UI & layanan inti (Main, Viewer, Downloader). Memanggil fitur **hanya** lewat `contract.ModuleRouter`.
-- `contract/` — `ModuleContract`, `ModuleRouter`, `SecurityUtils`, `PackageImporter`, `VailsFiles`, `TermuxBridge`.
-- `features/` — `converter`, `editor`, `art` (kanvas gambar, dimuat lewat nama kelas oleh router).
-- `release/manifest.json` — manifest rilis (schemaVersion 1).
+- `:contract` kontrak modul dan router.
+- `:core` beranda, Viewer, Downloader, paket, tema.
+- `:features:art`, `:features:converter`, `:features:editor` fitur opsional saat build.
 
-Build: buka folder ini di Code on the Go lalu jalankan `assembleDebug`.
-Jangan menaruh `.jks` / `.keystore` / kredensial di repo.
+Rilis: **Universal** (semua fitur) dan **Core** (tanpa Art, Converter, Editor).
 
+Build: `./gradlew :app:assembleDebug`
+Test: `./gradlew :core:testDebugUnitTest :features:art:testDebugUnitTest :features:converter:testDebugUnitTest :features:editor:testDebugUnitTest`
+
+Komponen pihak ketiga: `THIRD_PARTY_NOTICES.md` (font: `docs/fonts-OFL.txt`).
 
 ## Art (Sketch)
 

@@ -42,6 +42,9 @@ private val FPS = listOf("24", "30", "60")
 private val BACKGROUNDS = listOf("Transparan", "Hitam", "Putih", "Hijau", "Biru")
 
 class EditorHomeActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
     // Warna mengikuti tema aktif aplikasi.
     private val theme get() = ThemeManager.current.colors
     private val BG get() = theme.background

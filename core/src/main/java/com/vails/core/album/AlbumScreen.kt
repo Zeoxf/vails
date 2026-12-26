@@ -34,6 +34,9 @@ import com.vails.core.recovery.Recovery
 
 /** Beranda Album: hanya aset milik Vails. */
 class AlbumScreen : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
     private var stage: AlbumStage? = null
 
     override fun onCreate(state: Bundle?) {

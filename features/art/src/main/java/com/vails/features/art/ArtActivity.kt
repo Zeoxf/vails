@@ -15,6 +15,9 @@ import java.util.UUID
 
 /** Layar kanvas Sketch: bar atas ringkas, kanvas, ukuran/opacity, dock alat. */
 class ArtActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
     private enum class Tool(val label: String) { BRUSH("Brush"), ERASER("Hapus"), FILL("Isi"), PICK("Pipet"), MOVE("Geser"), LINE("Garis"), RECT("Kotak"), OVAL("Oval") }
 
     private lateinit var engine: ArtEngine

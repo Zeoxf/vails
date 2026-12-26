@@ -17,6 +17,9 @@ import com.vails.core.ui.Ui
  * Isinya sama dengan modul default di beranda: [DownloaderPanel].
  */
 class DownloaderScreen : Activity() {
+    override fun attachBaseContext(base: android.content.Context) =
+        super.attachBaseContext(com.vails.core.ui.AppTools.scaled(base))
+
 
     private var panel: DownloaderPanel? = null
 
