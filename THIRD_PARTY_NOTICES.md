@@ -13,3 +13,4 @@ Vails is licensed under the MIT License (see `LICENSE`). This application bundle
 ## AndroidX & Jetpack Media3 1.4.1 (`:features:editor` - optional)
 - Source: https://github.com/androidx/media and https://developer.android.com/jetpack/androidx
 - License: Apache License 2.0
+- Plus Jakarta Sans (SIL OFL 1.1): docs/fonts-OFL.txt
