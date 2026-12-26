@@ -30,8 +30,14 @@ object AppTools {
         val size = files(activity.cacheDir).sumOf { it.length() } / (1024f * 1024f)
         VailsDialog.Builder(activity)
             .setTitle("Tampilan & penyimpanan")
-            .setItems(arrayOf<CharSequence>("Ukuran teks", "Bersihkan cache (%.1f MB)".format(size))) { _, which ->
-                if (which == 0) textSize(activity) else clearCache(activity)
+            .setItems(arrayOf<CharSequence>("Ukuran teks", "Bersihkan cache (%.1f MB)".format(size), "Cadangkan pengaturan", "Pulihkan pengaturan")) { _, which ->
+                when (which) {
+                    0 -> textSize(activity)
+                    1 -> clearCache(activity)
+                    else -> activity.startActivity(
+                        android.content.Intent(activity, BackupActivity::class.java).putExtra(BackupActivity.EXTRA_RESTORE, which == 3)
+                    )
+                }
             }
             .setNegativeButton("Tutup", null)
             .show()

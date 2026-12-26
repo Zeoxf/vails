@@ -650,8 +650,9 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.rowPackage).setOnClickListener {
             drawer.closeDrawers()
-            startActivity(Intent(this, ImportScreen::class.java))
+            showModuleCenter()
         }
+        findViewById<View>(R.id.rowHealth).visibility = View.GONE
         findViewById<View>(R.id.rowBridge).setOnClickListener {
             drawer.closeDrawers()
             showBridgeDialog()
@@ -659,6 +660,14 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.rowUpdate).setOnClickListener {
             drawer.closeDrawers()
             UpdateChecker.openMenu(this, versionName())
+        }
+        findViewById<View>(R.id.rowHistory).setOnClickListener {
+            drawer.closeDrawers()
+            com.vails.core.downloader.ui.HistoryDialog.open(this)
+        }
+        findViewById<View>(R.id.rowTrash).setOnClickListener {
+            drawer.closeDrawers()
+            com.vails.core.library.TrashDialog.open(this)
         }
         findViewById<View>(R.id.rowTools).setOnClickListener {
             drawer.closeDrawers()
@@ -831,6 +840,31 @@ class MainActivity : Activity() {
             "Tidak tersedia: $reason\n\nOpsional — aplikasi tetap berjalan penuh tanpa Termux. Lihat docs/BRIDGE.md."
         }
         VailsDialog.Builder(this).setTitle("Termux Bridge").setMessage(msg).setPositiveButton("OK", null).show()
+    }
+
+    /** Pusat Modul: status tiap modul, paket, dan kesehatan modul dalam satu tempat. */
+    private fun showModuleCenter() {
+        val modules = ModuleId.values()
+        val status = modules.map { router.statusOf(it) }
+        val labels: Array<CharSequence> = (modules.indices.map { "${modules[it].displayName}\n${status[it].label}" } +
+            "Paket & engine" + "Kesehatan modul").toTypedArray()
+        VailsDialog.Builder(this)
+            .setTitle("Pusat Modul")
+            .setItems(labels) { _, i ->
+                when {
+                    i == modules.size -> startActivity(Intent(this, ImportScreen::class.java))
+                    i == modules.size + 1 -> showHealthCenter()
+                    status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
+                        .setTitle(modules[i].displayName)
+                        .setMessage("Belum terpasang. Modul ini ada di APK Universal.")
+                        .setPositiveButton("Buka halaman rilis") { _, _ -> UpdateChecker.open(this, UpdateChecker.REPO + "/releases") }
+                        .setNegativeButton("Tutup", null)
+                        .show()
+                    else -> com.vails.core.ui.VailsToast.show(this, "${modules[i].displayName}: ${status[i].label}")
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun showAboutDialog() {
