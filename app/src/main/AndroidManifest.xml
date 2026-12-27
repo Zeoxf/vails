@@ -148,5 +148,22 @@
             android:name="com.vails.core.modules.ModuleInstallActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
+            android:name="com.vails.features.converter.ui.ConverterActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.vails.features.editor.home.EditorHomeActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.vails.features.editor.home.EditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false"
+            tools:ignore="MissingClass" />
     </application>
 </manifest>

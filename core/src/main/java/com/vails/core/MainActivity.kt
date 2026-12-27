@@ -858,22 +858,9 @@ class MainActivity : Activity() {
                 when {
                     i == modules.size -> startActivity(Intent(this, ImportScreen::class.java))
                     i == modules.size + 1 -> showHealthCenter()
-                    modules[i] == ModuleId.ART && com.vails.core.modules.ModuleStore.isInstalled(this) -> VailsDialog.Builder(this)
-                        .setTitle("Modul Art")
-                        .setMessage(status[i].label)
-                        .setPositiveButton("Hapus modul") { _, _ ->
-                            com.vails.core.modules.ModuleStore.remove(this)
-                            com.vails.core.modules.ModuleStore.restart(this)
-                        }
-                        .setNegativeButton("Tutup", null)
-                        .show()
-                    modules[i] == ModuleId.ART && status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
-                        .setTitle("Modul Art")
-                        .setMessage("Paket modul diunduh dari GitHub lalu langsung menyatu di Vails.")
-                        .setPositiveButton("Unduh") { _, _ -> installArt(false) }
-                        .setNeutralButton("Dari berkas") { _, _ -> installArt(true) }
-                        .setNegativeButton("Tutup", null)
-                        .show()
+                    // Art dan Converter dikelola di layar paket (unduh, pasang dari berkas, hapus).
+                    modules[i] == ModuleId.ART || modules[i] == ModuleId.CONVERTER || modules[i] == ModuleId.EDITOR ->
+                        startActivity(Intent(this, ImportScreen::class.java))
                     status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
                         .setTitle(modules[i].displayName)
                         .setMessage("Belum terpasang. Modul ini ada di APK Universal.")
@@ -885,13 +872,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Tutup", null)
             .show()
-    }
-
-    private fun installArt(fromFile: Boolean) {
-        startActivity(
-            Intent(this, com.vails.core.modules.ModuleInstallActivity::class.java)
-                .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_FILE, fromFile)
-        )
     }
 
     private fun showAboutDialog() {

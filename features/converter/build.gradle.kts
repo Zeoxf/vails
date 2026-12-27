@@ -16,8 +16,9 @@ android {
 
 dependencies {
     // Hanya kelas Java; pustaka native dipasang saat aplikasi berjalan.
-    implementation(files("libs/ffmpeg-kit-6.1.1-classes.jar"))
-    implementation("com.arthenica:smart-exception-java:0.2.1")
+    compileOnly(files("libs/ffmpeg-kit-6.1.1-classes.jar"))
+    testImplementation(files("libs/ffmpeg-kit-6.1.1-classes.jar"))
+    compileOnly("com.arthenica:smart-exception-java:0.2.1")
     implementation(project(":contract"))
     implementation(project(":core"))
     testImplementation("junit:junit:4.13.2")

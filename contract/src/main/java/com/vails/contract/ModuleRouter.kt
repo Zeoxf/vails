@@ -250,7 +250,7 @@ class ModuleRouter(
     private fun entryClass(name: String): Class<*> = try {
         Class.forName(name)
     } catch (e: ClassNotFoundException) {
-        Class.forName(name, true, moduleLoader?.invoke() ?: throw e)
+        Class.forName(name, true, moduleLoader?.invoke(name) ?: throw e)
     }
 
     private fun loadEntry(module: ModuleId): ModuleEntry? {
@@ -277,7 +277,7 @@ class ModuleRouter(
     companion object {
         /** Dipasang host: pemuat kelas modul unduhan. */
         @Volatile
-        var moduleLoader: (() -> ClassLoader?)? = null
+        var moduleLoader: ((String) -> ClassLoader?)? = null
 
         /** Resolver bersama untuk semua instance router (dipasang sekali di VailsApp). */
         @Volatile

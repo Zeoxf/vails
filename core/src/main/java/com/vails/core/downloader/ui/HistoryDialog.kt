@@ -22,21 +22,35 @@ object HistoryDialog {
     )
 
     fun open(activity: Activity) {
-        val labels: Array<CharSequence> = filters.map { it.first }.toTypedArray()
+        val labels: Array<CharSequence> = (filters.map { it.first } + "Cari…").toTypedArray()
         VailsDialog.Builder(activity)
             .setTitle("Riwayat unduhan")
-            .setItems(labels) { _, i -> list(activity, filters[i].second) }
+            .setItems(labels) { _, i -> if (i < filters.size) list(activity, filters[i].second) else search(activity) }
             .setNegativeButton("Tutup", null)
             .show()
     }
 
-    private fun list(activity: Activity, status: DownloadStatus?) {
+    private fun search(activity: Activity) {
+        val input = android.widget.EditText(activity).apply {
+            hint = "Nama berkas atau tautan"
+            setSingleLine()
+        }
+        VailsDialog.Builder(activity)
+            .setTitle("Cari riwayat")
+            .setView(input)
+            .setPositiveButton("Cari") { _, _ -> list(activity, null, input.text.toString().trim()) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun list(activity: Activity, status: DownloadStatus?, query: String = "") {
         val items = DownloadEngine.get(activity).store.list()
             .filter { it.status.isTerminal && (status == null || it.status == status) }
+            .filter { query.isEmpty() || (it.outputName ?: it.fileName).contains(query, true) || it.url.contains(query, true) }
             .sortedByDescending { it.createdAt }
             .take(50)
         if (items.isEmpty()) {
-            VailsToast.show(activity, "Belum ada riwayat")
+            VailsToast.show(activity, if (query.isEmpty()) "Belum ada riwayat" else "Tidak ditemukan")
             return
         }
         val date = SimpleDateFormat("d MMM HH:mm", Locale("id"))

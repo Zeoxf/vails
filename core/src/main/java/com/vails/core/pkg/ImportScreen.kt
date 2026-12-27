@@ -73,7 +73,7 @@ class ImportScreen : Activity() {
         }
         root.addView(engineBox, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(this@ImportScreen, 12) })
         engine = EngineSection(this).also { it.attach(engineBox) }
-        artCard(root)
+        com.vails.core.modules.ModuleStore.Module.values().forEach { moduleCard(root, it) }
         header = Ui.body(this, "")
         root.addView(header)
         fileLabel = Ui.body(this, "Belum ada berkas dipilih")
@@ -180,29 +180,30 @@ class ImportScreen : Activity() {
         VailsToast.show(this, "SHA-256 disalin", Severity.SUCCESS)
     }
 
-    /** Paket Art (.vmod): bawaan di Universal; di Core bisa diunduh, dipasang dari berkas, atau dihapus. */
-    private fun artCard(parent: LinearLayout) {
+    /** Paket modul (.vmod): bawaan di Universal; di Core bisa diunduh, dipasang dari berkas, atau dihapus. */
+    private fun moduleCard(parent: LinearLayout, m: com.vails.core.modules.ModuleStore.Module) {
         val store = com.vails.core.modules.ModuleStore
         fun install(fromFile: Boolean) = startActivity(
             android.content.Intent(this, com.vails.core.modules.ModuleInstallActivity::class.java)
                 .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_FILE, fromFile)
+                .putExtra(com.vails.core.modules.ModuleInstallActivity.EXTRA_MODULE, m.id)
         )
+        val name = m.id.replaceFirstChar { it.uppercase() }
         val builtIn = try {
-            Class.forName("com.vails.features.art.ArtEntry"); true
+            Class.forName("${m.prefix}${name}Entry"); true
         } catch (e: ClassNotFoundException) {
             false
         }
         when {
-            builtIn -> card(parent, "Vails Art · sudah bawaan aplikasi")
-            store.isInstalled(this) -> card(
+            builtIn -> card(parent, "${m.title} · sudah bawaan aplikasi")
+            store.isInstalled(this, m) -> card(
                 parent,
-                // Berkas ada tetapi ditolak bila versinya beda, mis. setelah Vails diperbarui.
-                if (store.loader(this) != null) "Vails Art · terpasang" else "Vails Art · tidak cocok, unduh ulang",
+                if (store.loader(this, m) != null) "${m.title} · terpasang" else "${m.title} · tidak cocok, unduh ulang",
                 Ui.button(this, "Unduh ulang") { install(false) },
-                Ui.button(this, "Hapus") { store.remove(this); store.restart(this) },
+                Ui.button(this, "Hapus") { store.remove(this, m); store.restart(this) },
             )
             else -> card(
-                parent, "Vails Art (.vmod) · belum terpasang",
+                parent, "${m.title} (.vmod) · belum terpasang",
                 Ui.button(this, "Unduh dari GitHub") { install(false) },
                 Ui.button(this, "Pasang dari berkas") { install(true) },
             )

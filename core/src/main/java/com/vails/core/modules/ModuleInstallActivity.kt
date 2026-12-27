@@ -11,6 +11,9 @@ import java.util.concurrent.Executors
 /** Pasang modul Art dari rilis GitHub versi yang sama, atau dari berkas. */
 class ModuleInstallActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
+    private val module by lazy {
+        ModuleStore.Module.values().firstOrNull { it.id == intent.getStringExtra(EXTRA_MODULE) } ?: ModuleStore.Module.ART
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,17 +31,17 @@ class ModuleInstallActivity : Activity() {
     }
 
     private fun download() {
-        toast("Mengunduh modul Art…")
+        toast("Mengunduh ${module.title}…")
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         io.execute {
             val error = try {
-                val con = URL("https://github.com/Zeoxf/vails/releases/download/v$version/Vails-Art.vmod")
+                val con = URL("https://github.com/Zeoxf/vails/releases/download/v$version/${module.asset}")
                     .openConnection() as HttpURLConnection
                 con.connectTimeout = 10000
                 con.readTimeout = 20000
                 try {
                     if (con.responseCode != 200) "Modul v$version belum ada di rilis (${con.responseCode})"
-                    else con.inputStream.use { ModuleStore.install(applicationContext, it) }
+                    else con.inputStream.use { ModuleStore.install(applicationContext, module, it) }
                 } finally {
                     con.disconnect()
                 }
@@ -54,7 +57,7 @@ class ModuleInstallActivity : Activity() {
         if (resultCode != RESULT_OK || uri == null) return finish()
         io.execute {
             val error = try {
-                contentResolver.openInputStream(uri)!!.use { ModuleStore.install(applicationContext, it) }
+                contentResolver.openInputStream(uri)!!.use { ModuleStore.install(applicationContext, module, it) }
             } catch (e: Exception) {
                 "Berkas tidak bisa dibaca"
             }
@@ -64,7 +67,7 @@ class ModuleInstallActivity : Activity() {
 
     private fun finishInstall(error: String?) {
         if (error != null) return done(error)
-        toast("Modul Art terpasang")
+        toast("${module.title} terpasang")
         ModuleStore.restart(this)
     }
 
@@ -77,5 +80,6 @@ class ModuleInstallActivity : Activity() {
 
     companion object {
         const val EXTRA_FILE = "file"
+        const val EXTRA_MODULE = "module"
     }
 }

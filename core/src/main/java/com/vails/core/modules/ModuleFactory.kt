@@ -13,13 +13,14 @@ class ModuleFactory : AppComponentFactory() {
     override fun instantiateApplication(cl: ClassLoader, className: String): Application =
         super.instantiateApplication(cl, className).also { created ->
             app = created
-            ModuleRouter.moduleLoader = { ModuleStore.loader(created) }
+            ModuleRouter.moduleLoader = { name -> ModuleStore.of(name)?.let { ModuleStore.loader(created, it) } }
         }
 
     override fun instantiateActivity(cl: ClassLoader, className: String, intent: Intent?): Activity {
         val context = app
-        if (context != null && className.startsWith("com.vails.features.art.")) {
-            ModuleStore.loader(context)?.let { return super.instantiateActivity(it, className, intent) }
+        val module = ModuleStore.of(className)
+        if (context != null && module != null) {
+            ModuleStore.loader(context, module)?.let { return super.instantiateActivity(it, className, intent) }
         }
         return super.instantiateActivity(cl, className, intent)
     }

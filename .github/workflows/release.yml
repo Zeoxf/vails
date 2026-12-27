@@ -26,7 +26,9 @@ jobs:
       - name: Build Universal dan Core
         run: |
           mkdir dist
-          bash gradlew :app:assembleRelease :plugin:art:assembleRelease
+          bash gradlew :app:assembleRelease :plugin:art:assembleRelease :plugin:converter:assembleRelease :plugin:editor:assembleRelease
+          cp plugin/editor/build/outputs/apk/release/editor-release-unsigned.apk /tmp/Vails-Editor.apk
+          cp plugin/converter/build/outputs/apk/release/converter-release-unsigned.apk /tmp/Vails-Converter.apk
           cp plugin/art/build/outputs/apk/release/art-release-unsigned.apk /tmp/Vails-Art.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/Vails-Universal.apk
           bash gradlew clean :app:assembleRelease -Pvails.art=false -Pvails.converter=false -Pvails.editor=false
@@ -35,11 +37,13 @@ jobs:
         run: |
           echo "$KS_B64" | base64 -d > /tmp/release.jks
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          for n in Vails-Universal Vails-Core Vails-Art; do
+          for n in Vails-Universal Vails-Core Vails-Art Vails-Converter Vails-Editor; do
             "$BT/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out dist/$n.apk /tmp/$n.apk
             "$BT/apksigner" verify dist/$n.apk
           done
           mv dist/Vails-Art.apk dist/Vails-Art.vmod
+          mv dist/Vails-Converter.apk dist/Vails-Converter.vmod
+          mv dist/Vails-Editor.apk dist/Vails-Editor.vmod
           cp release/manifest.json dist/
           cd dist && sha256sum *.apk *.vmod manifest.json > SHA256SUMS
       - name: Terbitkan draft

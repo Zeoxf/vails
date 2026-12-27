@@ -10,8 +10,8 @@ android {
         applicationId = "com.vails.pkg.art"
         minSdk = 24
         targetSdk = 35
-        versionCode = 129
-        versionName = "1.5.12"
+        versionCode = 133
+        versionName = "1.5.16"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
