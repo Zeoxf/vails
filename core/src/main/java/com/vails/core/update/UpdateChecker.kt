@@ -158,7 +158,16 @@ object UpdateChecker {
         VailsDialog.Builder(activity)
             .setTitle(if (isNewer(r.version, current)) "Pembaruan tersedia" else "Vails v${r.version}")
             .setMessage("Vails v${r.version} (terpasang: v$current)\n\n" + (if (isNewer(current, r.version)) "Versi lebih lama: Vails harus dicopot dulu dan data aplikasi terhapus. Cadangkan dulu.\n\n" else "") + r.notes.take(600))
-            .setPositiveButton("Unduh") { _, _ -> open(activity, r.url) }
+            .setPositiveButton("Unduh") { _, _ ->
+                // Versi lebih baru dipasang dari aplikasi; versi lama tetap lewat halaman rilis.
+                if (isNewer(r.version, current) && android.os.Build.VERSION.SDK_INT >= 28) {
+                    activity.startActivity(
+                        Intent(activity, UpdateInstallActivity::class.java).putExtra(UpdateInstallActivity.EXTRA_VERSION, r.version)
+                    )
+                } else {
+                    open(activity, r.url)
+                }
+            }
             .setNegativeButton("Nanti", null)
             .show()
     }

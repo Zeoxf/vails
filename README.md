@@ -8,6 +8,14 @@ Suite media open-source untuk Android (Kotlin), lisensi MIT.
 
 Rilis: **Universal** (semua fitur) dan **Core** (tanpa Art, Converter, Editor).
 
+## Modul tambahan (APK Core)
+
+Buka **Impor Paket**, pilih Art, Converter, atau Editor, lalu **Unduh dari GitHub**. Paket `.vmod` menyatu tanpa memasang aplikasi lain (Android 9+). Setelah Vails diperbarui, unduh ulang modulnya.
+
+## Cadangan
+
+**Tampilan & penyimpanan** menyediakan cadangan pengaturan dan proyek. Berkas media asli tidak ikut.
+
 Build: `./gradlew :app:assembleDebug`
 Test: `./gradlew :core:testDebugUnitTest :features:art:testDebugUnitTest :features:converter:testDebugUnitTest :features:editor:testDebugUnitTest`
 

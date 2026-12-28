@@ -1,6 +1,10 @@
 package com.vails.core.downloader.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import com.vails.core.downloader.DownloadDraft
 import com.vails.core.downloader.DownloadEngine
 import com.vails.core.downloader.DownloadEntry
@@ -8,6 +12,7 @@ import com.vails.core.downloader.DownloadStatus
 import com.vails.core.downloader.engine.AddResult
 import com.vails.core.ui.VailsDialog
 import com.vails.core.ui.VailsToast
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,12 +27,56 @@ object HistoryDialog {
     )
 
     fun open(activity: Activity) {
-        val labels: Array<CharSequence> = (filters.map { it.first } + "Cari…").toTypedArray()
+        val labels: Array<CharSequence> = (filters.map { it.first } + "Cari…" + "Hasil konversi & ekspor").toTypedArray()
         VailsDialog.Builder(activity)
-            .setTitle("Riwayat unduhan")
-            .setItems(labels) { _, i -> if (i < filters.size) list(activity, filters[i].second) else search(activity) }
+            .setTitle("Riwayat")
+            .setItems(labels) { _, i -> when {
+                    i < filters.size -> list(activity, filters[i].second)
+                    i == filters.size -> search(activity)
+                    else -> results(activity)
+                }
+            }
             .setNegativeButton("Tutup", null)
             .show()
+    }
+
+    /** Diambil dari berkas yang masih ada di folder hasil aplikasi. */
+    private fun results(activity: Activity) {
+        val folders = listOfNotNull(
+            File(activity.filesDir, "library/converted"),
+            File(activity.filesDir, "export"),
+            activity.getExternalFilesDir(null)?.let { File(it, "Export") },
+        )
+        val files = folders.flatMap { dir -> dir.listFiles().orEmpty().filter { it.isFile } }
+            .sortedByDescending { it.lastModified() }
+            .take(50)
+        if (files.isEmpty()) {
+            VailsToast.show(activity, "Belum ada hasil")
+            return
+        }
+        val date = SimpleDateFormat("d MMM HH:mm", Locale("id"))
+        val labels: Array<CharSequence> = files.map {
+            val kind = if (it.parentFile?.name == "converted") "Konversi" else "Ekspor"
+            "${it.name}\n$kind · ${date.format(Date(it.lastModified()))}"
+        }.toTypedArray()
+        VailsDialog.Builder(activity)
+            .setTitle("Hasil konversi & ekspor")
+            .setItems(labels) { _, i -> share(activity, files[i]) }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun share(activity: Activity, file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            send.clipData = ClipData.newRawUri(file.name, uri)
+            activity.startActivity(Intent.createChooser(send, "Bagikan"))
+        } catch (e: Exception) {
+            VailsToast.show(activity, "Berkas tidak bisa dibagikan")
+        }
     }
 
     private fun search(activity: Activity) {

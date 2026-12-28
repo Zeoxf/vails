@@ -43,7 +43,7 @@ object ModuleStore {
 
     // Beberapa versi Android hanya mengisi tanda tangan berkas bila GET_SIGNATURES ikut diminta.
     @Suppress("DEPRECATION")
-    private fun signers(c: Context, pkg: String?, path: String?): Set<String> {
+    internal fun signers(c: Context, pkg: String?, path: String?): Set<String> {
         val flags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         val pm = c.packageManager
         val info = if (path != null) pm.getPackageArchiveInfo(path, flags) else pm.getPackageInfo(pkg!!, flags)

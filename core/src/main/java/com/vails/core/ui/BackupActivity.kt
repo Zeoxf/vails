@@ -13,10 +13,11 @@ class BackupActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return
         val restore = intent.getBooleanExtra(EXTRA_RESTORE, false)
+        val projects = intent.getBooleanExtra(EXTRA_PROJECTS, false)
         val pick = Intent(if (restore) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(if (restore) "*/*" else "application/json")
-        if (!restore) pick.putExtra(Intent.EXTRA_TITLE, "vails-pengaturan.json")
+            .setType(if (restore) "*/*" else if (projects) "application/zip" else "application/json")
+        if (!restore) pick.putExtra(Intent.EXTRA_TITLE, if (projects) "vails-proyek.zip" else "vails-pengaturan.json")
         try {
             startActivityForResult(pick, if (restore) 2 else 1)
         } catch (e: Exception) {
@@ -27,6 +28,7 @@ class BackupActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) return finish()
+        if (intent.getBooleanExtra(EXTRA_PROJECTS, false)) return projects(uri, requestCode == 1)
         try {
             if (requestCode == 1) {
                 contentResolver.openOutputStream(uri, "wt")!!.use { it.write(export().toByteArray()) }
@@ -49,6 +51,26 @@ class BackupActivity : Activity() {
         } catch (e: Exception) {
             done("Gagal: berkas tidak bisa diproses")
         }
+    }
+
+    private fun projects(uri: android.net.Uri, saving: Boolean) {
+        val app = applicationContext
+        Thread {
+            val message = try {
+                if (saving) {
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { ProjectBackup.export(app, it) }
+                    "Proyek dicadangkan"
+                } else {
+                    app.contentResolver.openInputStream(uri)!!.use { ProjectBackup.restore(app, it) }
+                    "Proyek dipulihkan. Buka ulang Vails"
+                }
+            } catch (e: IllegalArgumentException) {
+                "Gagal: ${e.message}"
+            } catch (e: Exception) {
+                "Gagal memproses cadangan"
+            }
+            runOnUiThread { done(message) }
+        }.start()
     }
 
     private fun done(message: String) {
@@ -100,6 +122,7 @@ class BackupActivity : Activity() {
 
     companion object {
         const val EXTRA_RESTORE = "restore"
+        const val EXTRA_PROJECTS = "projects"
         private val NAMES = listOf("vails_ui", "vails_net", "vails_album")
     }
 }
