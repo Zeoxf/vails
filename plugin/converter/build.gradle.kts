@@ -10,8 +10,8 @@ android {
         applicationId = "com.vails.pkg.converter"
         minSdk = 24
         targetSdk = 35
-        versionCode = 136
-        versionName = "1.5.19"
+        versionCode = 140
+        versionName = "1.5.23"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {

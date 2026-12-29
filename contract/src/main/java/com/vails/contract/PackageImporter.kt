@@ -117,7 +117,12 @@ class PackageImporter(
                 previous?.takeIf { it.first != type }?.let { (t, ids) -> runCatching { dispatcher.handlerFor(t)?.uninstall(ids) } }
                 ImportResult.Success(packageId, dest, count)
             } finally {
-                if (committed) backup.deleteRecursively()
+                // Ganti nama dulu (atomik) agar cadangan yang setengah terhapus tidak pernah dipulihkan.
+                if (committed) {
+                    val trash = File(packsDir, ".trash-$packageId")
+                    trash.deleteRecursively()
+                    if (backup.renameTo(trash)) trash.deleteRecursively() else backup.deleteRecursively()
+                }
                 else {
                     val added = receipt - oldReceipt.toSet()
                     if (added.isNotEmpty()) runCatching { handler?.uninstall(added) }
@@ -135,6 +140,15 @@ class PackageImporter(
             ImportResult.Rejected("Pemasangan gagal: ${e.message}", e)
         } finally {
             staging.deleteRecursively()
+        }
+    }
+
+    /** Selesaikan pemasangan yang terputus (mis. aplikasi crash): versi lama dikembalikan. */
+    fun recover() {
+        for (id in recoverFolders(packsDir)) {
+            val dest = File(packsDir, id)
+            val (type, receipt) = readMarker(dest) ?: continue
+            runCatching { dispatcher.handlerFor(type)?.install(dest, receipt) }
         }
     }
 
@@ -197,6 +211,23 @@ class PackageImporter(
         private val ELF_MAGIC = byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte())
         private val DEX_MAGIC = "dex\n".toByteArray()
         private val NATIVE_RE = Regex("\\.(so(\\.\\d+)*|dex|jar|apk|aar)$", RegexOption.IGNORE_CASE)
+        /** Hapus sisa staging, lalu kembalikan cadangan yang belum di-commit. Hasil: ID yang dipulihkan. */
+        fun recoverFolders(packsDir: File): List<String> {
+            val restored = ArrayList<String>()
+            for (dir in packsDir.listFiles().orEmpty()) {
+                val name = dir.name
+                if (name.startsWith(".staging-") || name.startsWith(".trash-")) {
+                    dir.deleteRecursively()
+                } else if (name.startsWith(".backup-")) {
+                    val id = name.removePrefix(".backup-")
+                    if (!ID_RE.matches(id)) continue
+                    val dest = File(packsDir, id)
+                    if (dest.deleteRecursively() && dir.renameTo(dest)) restored.add(id)
+                }
+            }
+            return restored
+        }
+
         private val ID_RE = Regex("^[a-z0-9][a-z0-9._-]{0,63}$")
     }
 }

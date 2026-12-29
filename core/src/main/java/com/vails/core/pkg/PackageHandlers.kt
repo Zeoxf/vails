@@ -103,6 +103,8 @@ internal class EditorPresetHandler : PackageHandler {
 }
 
 object PackageImporters {
+    @Volatile private var recovered = false
+
     fun create(context: Context, editor: () -> UserRegistryEditor): PackageImporter {
         val app = context.applicationContext
         @Suppress("DEPRECATION")
@@ -117,12 +119,18 @@ object PackageImporters {
             EditorPresetHandler(),
             ConverterPresetHandler({ router.mode }) { module, payload -> router.route(module, payload) },
         )
-        return PackageImporter(
+        val importer = PackageImporter(
             VailsFiles.packsDir(app),
             JsonInstalledRegistry(File(app.filesDir, "installed_packages.json")),
             version,
             Build.SUPPORTED_ABIS.toList(),
             PackageDispatcher(handlers),
         )
+        // Sekali per proses, supaya tidak mengganggu pemasangan yang sedang berjalan.
+        if (!recovered) {
+            recovered = true
+            runCatching { importer.recover() }
+        }
+        return importer
     }
 }

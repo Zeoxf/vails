@@ -13,7 +13,7 @@ object HealthCenter {
     fun show(activity: Activity, onRetry: (String) -> Unit, onDisable: (String) -> Unit) {
         val names = RecoveryUi.NAMES
         val labels = names.map { "$it  ·  ${Recovery.moduleState(it).name}" }.toTypedArray()
-        VailsDialog.Builder(activity).setTitle("Module Health Center")
+        VailsDialog.Builder(activity).setTitle("Kesehatan Modul")
             .setItems(labels, DialogInterface.OnClickListener { _, i -> detail(activity, names[i], onRetry, onDisable) })
             .setNegativeButton("Tutup", null)
             .show()

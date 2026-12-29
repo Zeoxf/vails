@@ -12,6 +12,9 @@ class TrashStore(private val file: File) {
 
     private var writable = true
 
+    /** (id, true) saat masuk Sampah; (id, false) saat keluar. */
+    var listener: ((String, Boolean) -> Unit)? = null
+
     private fun ids(): LinkedHashSet<String> {
         cache?.let { return it }
         // Berkas rusak dikarantina dulu; ID yang masih terbaca dipertahankan.
@@ -37,12 +40,18 @@ class TrashStore(private val file: File) {
 
     @Synchronized
     fun add(id: String) {
-        if (ids().add(id)) save()
+        if (ids().add(id)) {
+            save()
+            listener?.invoke(id, true)
+        }
     }
 
     @Synchronized
     fun restore(id: String) {
-        if (ids().remove(id)) save()
+        if (ids().remove(id)) {
+            save()
+            listener?.invoke(id, false)
+        }
     }
 
     private fun write(set: Set<String>) = SafeJsonFile.writeAtomic(file, JSONArray(set.toList()).toString())

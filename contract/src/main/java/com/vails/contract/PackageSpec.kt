@@ -49,6 +49,10 @@ data class PackageSpec(
 
         /** @throws IllegalArgumentException bila bidang ada tetapi tipenya salah. */
         fun from(o: JSONObject): PackageSpec {
+            // Tanpa schemaVersion dianggap 1 agar paket lama tetap bisa dipasang.
+            require(!o.has("schemaVersion") || o.optInt("schemaVersion", -1) == 1) {
+                "schemaVersion paket tidak didukung"
+            }
             fun positive(source: JSONObject?, key: String): Long? {
                 if (source == null || !source.has(key) || source.isNull(key)) return null
                 val n = source.opt(key) as? Number

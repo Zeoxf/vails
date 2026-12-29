@@ -107,6 +107,7 @@ class MainActivity : Activity() {
         editorState = savedInstanceState?.getBundle("editor")
         Recovery.guard("app", "izin notifikasi") { askNotificationPermissionOnce() }
         if (savedInstanceState == null) Recovery.guard("app", "cek pembaruan") { UpdateChecker.checkOnStart(this, versionName()) }
+        if (savedInstanceState == null) Recovery.guard("library", "hapus sampah lama") { com.vails.core.library.TrashDialog.purgeExpired(this) }
         val mode = RouterPrefs.load(this)
         router = ModuleRouter(this, mode)
         Recovery.guard("bridge", "init bridge") { bridge = TermuxBridgeFactory.create(this) }
@@ -663,7 +664,7 @@ class MainActivity : Activity() {
         }
         findViewById<View>(R.id.rowHistory).setOnClickListener {
             drawer.closeDrawers()
-            com.vails.core.downloader.ui.HistoryDialog.open(this)
+            com.vails.core.history.HistoryCenter.open(this)
         }
         findViewById<View>(R.id.rowTrash).setOnClickListener {
             drawer.closeDrawers()
@@ -859,8 +860,8 @@ class MainActivity : Activity() {
                     i == modules.size -> startActivity(Intent(this, ImportScreen::class.java))
                     i == modules.size + 1 -> showHealthCenter()
                     // Art dan Converter dikelola di layar paket (unduh, pasang dari berkas, hapus).
-                    modules[i] == ModuleId.ART || modules[i] == ModuleId.CONVERTER || modules[i] == ModuleId.EDITOR ->
-                        startActivity(Intent(this, ImportScreen::class.java))
+                    com.vails.core.modules.ModuleStore.Module.values().any { it.name == modules[i].name } ->
+                        com.vails.core.modules.ModuleDetail.open(this, com.vails.core.modules.ModuleStore.Module.valueOf(modules[i].name))
                     status[i] == ModuleStatus.NOT_INSTALLED -> VailsDialog.Builder(this)
                         .setTitle(modules[i].displayName)
                         .setMessage("Belum terpasang. Modul ini ada di APK Universal.")

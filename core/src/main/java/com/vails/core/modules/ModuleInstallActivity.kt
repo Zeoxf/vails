@@ -41,6 +41,7 @@ class ModuleInstallActivity : Activity() {
                 con.readTimeout = 20000
                 try {
                     if (con.responseCode != 200) "Modul v$version belum ada di rilis (${con.responseCode})"
+                    else if (con.contentLengthLong * 2 > filesDir.usableSpace) "Ruang penyimpanan tidak cukup"
                     else con.inputStream.use { ModuleStore.install(applicationContext, module, it) }
                 } finally {
                     con.disconnect()
