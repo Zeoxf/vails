@@ -123,6 +123,7 @@ class DownloaderPanel(
     private val theme get() = ThemeManager.current
 
     private val chipsSource: LinearLayout = root.findViewById(R.id.chipsSource)
+        .also { FullBleed.apply(root.findViewById(R.id.queueTable)) }
     private var target = DownloadTarget.AUTO
     private var latest: List<DownloadEntry> = emptyList()
     private var lastSignature: String? = null
@@ -699,31 +700,44 @@ class DownloaderPanel(
         }.start()
     }
 
+    /** Cari, filter, format, kualitas, dan tampilan digabung dalam satu menu. */
     private fun addViewChips() {
+        val changed = query.isNotEmpty() || filter != QueueFilter.ALL
+        val label = "Menu antrean" + if (filter != QueueFilter.ALL) " · " + filter.label else ""
+        chipsSource.addView(chip(label, changed) { showQueueMenu() })
+    }
+
+    private fun showQueueMenu() {
         val s = engine.settingsStore.load()
-        chipsSource.addView(chip(if (query.isEmpty()) "Cari" else "Cari: aktif", query.isNotEmpty()) { showSearch() })
-        chipsSource.addView(chip("Filter: " + filter.label, filter != QueueFilter.ALL) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += (if (query.isEmpty()) "Cari" else "Cari: aktif") to { showSearch() }
+        items += ("Filter: " + filter.label) to {
             filter = QueueFilter.values()[(filter.ordinal + 1) % QueueFilter.values().size]
             buildSourceBadges()
             render(latest)
-        })
-        chipsSource.addView(chip(if (s.audioOnly) "Format: Audio" else "Format: Video", s.audioOnly) {
-            val now = engine.settingsStore.load()
-            engine.settingsStore.save(now.copy(audioOnly = !now.audioOnly))
+        }
+        items += (if (s.audioOnly) "Format: Audio" else "Format: Video") to {
+            engine.settingsStore.save(engine.settingsStore.load().copy(audioOnly = !s.audioOnly))
             buildSourceBadges()
-        })
-        if (!s.audioOnly) chipsSource.addView(chip("Kualitas: " + s.videoQuality, false) {
+        }
+        if (!s.audioOnly) items += ("Kualitas: " + s.videoQuality) to {
             val now = engine.settingsStore.load()
             val q = com.vails.core.downloader.provider.ProviderSettings.QUALITIES
             engine.settingsStore.save(now.copy(videoQuality = q[(q.indexOf(now.videoQuality) + 1) % q.size]))
             buildSourceBadges()
-        })
-        chipsSource.addView(chip(if (prefs.cardMode) "Tampilan: Kartu" else "Tampilan: Tabel", false) {
+        }
+        items += (if (prefs.cardMode) "Tampilan: Kartu" else "Tampilan: Tabel") to {
             prefs.cardMode = !prefs.cardMode
             buildSourceBadges()
             lastSignature = null
             render(latest)
-        })
+        }
+        items += "Pratinjau: Simple / Express" to { showViewMenu() }
+        com.vails.core.ui.VailsDialog.Builder(activity)
+            .setTitle("Menu antrean")
+            .setItems(items.map { it.first as CharSequence }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun matches(e: DownloadEntry): Boolean {
