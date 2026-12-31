@@ -99,7 +99,10 @@ class VailsDialog private constructor(context: Context) : Dialog(context) {
                 }
             }
             // Tombol berdampingan: Batal di kiri, aksi utama bergradien di kanan.
-            val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            val bar = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                isBaselineAligned = false
+            }
             fun isCancel(label: String) = label == "Batal" || label == "Tutup"
             buttons.withIndex().sortedBy { if (isCancel(it.value.first)) 0 else 1 }.forEach { (which, button) ->
                 val (label, l) = button
@@ -119,7 +122,7 @@ class VailsDialog private constructor(context: Context) : Dialog(context) {
                         l?.onClick(dialog, which)
                     }
                 }
-                bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                     marginStart = Ui.dp(context, 4)
                     marginEnd = Ui.dp(context, 4)
                     topMargin = Ui.dp(context, 12)

@@ -20,6 +20,32 @@
         android:importantForAccessibility="no"
         android:src="@drawable/ic_status_dot" />
 
+    <FrameLayout
+        android:id="@+id/boxThumb"
+        android:layout_width="64dp"
+        android:layout_height="80dp"
+        android:layout_marginEnd="12dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/imgThumb"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#22FFFFFF"
+            android:contentDescription="Putar pratinjau"
+            android:scaleType="centerCrop" />
+
+        <TextView
+            android:id="@+id/tvThumb"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="#99000000"
+            android:gravity="center"
+            android:textColor="#FFFFFF"
+            android:textSize="10sp" />
+    </FrameLayout>
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -92,4 +118,13 @@
         android:textColor="@color/vails_accent"
         android:textSize="13sp"
         android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/btnMore"
+        android:layout_width="40dp"
+        android:layout_height="48dp"
+        android:contentDescription="Menu lainnya"
+        android:scaleType="center"
+        android:src="@drawable/ic_menu_dots_vertical"
+        android:tag="vt:tint.primary" />
 </LinearLayout>

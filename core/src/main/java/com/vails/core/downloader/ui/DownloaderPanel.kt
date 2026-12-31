@@ -140,6 +140,10 @@ class DownloaderPanel(
         val dot: ImageView = view.findViewById(R.id.imgStatus)
         val progress: ProgressBar = view.findViewById(R.id.pbItem)
         val action: TextView = view.findViewById(R.id.btnAction)
+        val more: View = view.findViewById(R.id.btnMore)
+        val thumbBox: View = view.findViewById(R.id.boxThumb)
+        val thumb: android.widget.ImageView = view.findViewById(R.id.imgThumb)
+        val thumbText: TextView = view.findViewById(R.id.tvThumb)
         val note: TextView = view.findViewById(R.id.btnNote)
         var status: DownloadStatus? = null
     }
@@ -197,7 +201,7 @@ class DownloaderPanel(
         val box = root as LinearLayout
         header?.let { box.removeView(it) }
         header = com.vails.core.ui.ModuleHeader(activity, R.drawable.ic_download, null, "Unduh media dari tautan.",
-            { activity.filesDir }).also {
+            { activity.filesDir }, ::showHeaderMenu).also {
             box.addView(it, 0, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Ui.dp(activity, 12) })
         }
     }
@@ -269,6 +273,32 @@ class DownloaderPanel(
     }
 
     // ------------------------------------------------------------------ URL, More Options, selector
+
+    private fun showHeaderMenu() {
+        com.vails.core.ui.VailsDialog.Builder(activity)
+            .setTitle("Downloader")
+            .setItems(arrayOf<CharSequence>("Status FFmpeg", "Menu tampilan")) { _, i ->
+                if (i == 0) com.vails.core.ui.EngineSheet.show(activity) else showViewMenu()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showViewMenu() {
+        val prefs = activity.getSharedPreferences("vails_ui", android.content.Context.MODE_PRIVATE)
+        com.vails.core.ui.VailsDialog.Builder(activity)
+            .setTitle("Tampilan antrean")
+            .setSingleChoiceItems(
+                arrayOf<CharSequence>("Simple: nama dan status", "Express: pratinjau dan detail"),
+                if (prefs.getBoolean("express", true)) 1 else 0,
+            ) { d, i ->
+                prefs.edit().putBoolean("express", i == 1).apply()
+                d.dismiss()
+                refresh()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
 
     private fun updateUrlAction() {
         val empty = etUrl.text.isEmpty()
@@ -1082,7 +1112,27 @@ class DownloaderPanel(
             h.action.text = "Pilih $offers"
             h.action.setOnClickListener { showPicker(e) }
         }
-        h.view.setOnClickListener { showActions(e) }
+        val express = activity.getSharedPreferences("vails_ui", android.content.Context.MODE_PRIVATE).getBoolean("express", true)
+        val source = e.outputUri?.takeIf { e.status == DownloadStatus.DONE }
+        h.thumbBox.visibility = if (express && source != null) View.VISIBLE else View.GONE
+        if (express && source != null) {
+            Preview.bind(activity, h.thumb, h.thumbText, source)
+            h.thumb.setOnClickListener {
+                Preview.popup(activity, source, e.outputName ?: e.fileName, listOf<Pair<String, () -> Unit>>(
+                    "Buka di Viewer" to { primaryAction(e) },
+                    "Menu lainnya" to { showActions(e) },
+                    "Tutup" to {},
+                ))
+            }
+        }
+        if (!express) {
+            h.meta.text = e.status.label
+            h.detail.visibility = View.GONE
+        }
+        h.more.setOnClickListener { showActions(e) }
+        // Ketuk membuka Viewer bila sudah selesai; tahan menampilkan menu.
+        h.view.setOnClickListener { if (source != null) primaryAction(e) else showActions(e) }
+        h.view.setOnLongClickListener { showActions(e); true }
     }
 
     private fun providerLabel(id: String?): String? = when (id) {
@@ -1114,7 +1164,7 @@ class DownloaderPanel(
     }
 
     private fun actionLabel(e: DownloadEntry): String? = when (e.status) {
-        DownloadStatus.DONE -> if (e.outputUri != null) "Buka" else null
+        DownloadStatus.DONE -> null
         DownloadStatus.RUNNING, DownloadStatus.RESOLVING, DownloadStatus.QUEUED -> "Jeda"
         DownloadStatus.PAUSED -> "Lanjut"
         DownloadStatus.FAILED, DownloadStatus.CANCELED -> "Ulangi"
