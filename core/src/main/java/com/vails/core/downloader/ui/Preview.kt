@@ -22,10 +22,18 @@ import java.util.concurrent.Executors
 object Preview {
     class Info(val bitmap: Bitmap?, val label: String, val isImage: Boolean)
 
-    private val cache = LruCache<String, Info>(60)
+    private val cache = object : LruCache<String, Info>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Info) = value.bitmap?.allocationByteCount ?: 1024
+    }
+    private const val MAX_WIDTH = 720
     private val io = Executors.newSingleThreadExecutor()
 
     fun bind(activity: Activity, image: ImageView, text: TextView, source: String) {
+        // Sudah tampil atau sedang dimuat untuk view ini: jangan antrekan ulang.
+        if (image.tag == source) {
+            cache.get(source)?.let { show(image, text, it) }
+            return
+        }
         image.tag = source
         cache.get(source)?.let { return show(image, text, it) }
         image.setImageDrawable(null)
@@ -53,7 +61,7 @@ object Preview {
         try {
             activity.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             if (bounds.outWidth > 0) {
-                val small = BitmapFactory.Options().apply { inSampleSize = (bounds.outWidth / 200).coerceAtLeast(1) }
+                val small = BitmapFactory.Options().apply { inSampleSize = (bounds.outWidth / MAX_WIDTH).coerceAtLeast(1) }
                 val bitmap = activity.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, small) }
                 return Info(bitmap, size, true)
             }
@@ -65,9 +73,10 @@ object Preview {
             r.setDataSource(activity, uri)
             val sec = (r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000
             val frame = r.frameAtTime?.let {
-                Bitmap.createScaledBitmap(it, 200, (200L * it.height / it.width).toInt().coerceAtLeast(1), true)
+                val w = minOf(it.width, MAX_WIDTH)
+                Bitmap.createScaledBitmap(it, w, (w.toLong() * it.height / it.width).toInt().coerceAtLeast(1), true)
             }
-            Info(frame, listOf("%d:%02d".format(sec / 60, sec % 60), size).filter { it.isNotEmpty() }.joinToString("\n"), false)
+            Info(frame, listOf("%d:%02d".format(sec / 60, sec % 60), size).filter { it.isNotEmpty() }.joinToString(" · "), false)
         } catch (e: Exception) {
             Info(null, size, false)
         } finally {
@@ -93,7 +102,7 @@ object Preview {
         }
         box.addView(label(title))
         val height = (activity.resources.displayMetrics.heightPixels * 0.5f).toInt()
-        val media: View = if (cache.get(source)?.isImage == true) {
+        val media: View = if (cache.get(source)?.isImage ?: (activity.contentResolver.getType(uri)?.startsWith("image/") == true)) {
             ImageView(activity).apply { setImageURI(uri) }
         } else {
             VideoView(activity).apply {

@@ -12,7 +12,6 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.text.Editable
-import android.text.TextUtils
 import android.text.TextWatcher
 import android.app.Activity
 import android.content.ClipData
@@ -35,7 +34,6 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
 import com.vails.contract.LogSanitizer
@@ -137,15 +135,16 @@ class DownloaderPanel(
     private class RowHolder(val view: View) {
         val name: TextView = view.findViewById(R.id.tvName)
         val meta: TextView = view.findViewById(R.id.tvMeta)
-        val detail: TextView = view.findViewById(R.id.tvDetail)
+        val state: TextView = view.findViewById(R.id.tvStatus)
         val dot: ImageView = view.findViewById(R.id.imgStatus)
-        val progress: ProgressBar = view.findViewById(R.id.pbItem)
         val action: TextView = view.findViewById(R.id.btnAction)
+        val info: ImageView = view.findViewById(R.id.btnInfo)
         val more: View = view.findViewById(R.id.btnMore)
-        val thumbBox: View = view.findViewById(R.id.boxThumb)
-        val thumb: android.widget.ImageView = view.findViewById(R.id.imgThumb)
+        val play: View = view.findViewById(R.id.btnPlay)
+        val thumb: ImageView = view.findViewById(R.id.imgThumb)
         val thumbText: TextView = view.findViewById(R.id.tvThumb)
         val note: TextView = view.findViewById(R.id.btnNote)
+        val wave: WaveView = view.findViewById(R.id.waveView)
         var status: DownloadStatus? = null
     }
 
@@ -1004,8 +1003,7 @@ class DownloaderPanel(
             shown.forEachIndexed { i, e ->
                 val h = holders[e.id] ?: RowHolder(inflater.inflate(R.layout.item_queue, queueContainer, false)).also {
                     theme.apply(it.view)
-                    it.meta.maxLines = 1
-                    it.meta.ellipsize = TextUtils.TruncateAt.END
+                    it.view.clipToOutline = true
                     holders[e.id] = it
                     it.view.alpha = 0f // hanya item baru yang memudar masuk
                     it.view.translationY = Ui.dp(activity, 8).toFloat()
@@ -1025,20 +1023,13 @@ class DownloaderPanel(
                     (h.view.parent as? ViewGroup)?.removeView(h.view)
                     queueContainer.addView(h.view, at.coerceAtMost(queueContainer.childCount))
                 }
-                // Latar hanya dibuat ulang bila gaya baris berubah (anti-blink).
-                val style = "${System.identityHashCode(theme)}|$cards|${i % 2}|${i == shown.lastIndex}"
-                if (h.view.tag != style) {
-                    h.view.tag = style
-                    h.view.background = if (cards) theme.card(16f) else theme.tableRow(i, last = i == shown.lastIndex)
-                }
-                if (cards) {
-                    (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = Ui.dp(activity, 8)
-                } else {
-                    (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = 0
-                }
+                (h.view.layoutParams as LinearLayout.LayoutParams).bottomMargin = Ui.dp(activity, if (cards) 12 else 4)
             }
         }
         shown.forEach { e -> holders[e.id]?.let { bind(it, e) } }
+        infoView?.let { (id, view) ->
+            all.firstOrNull { it.id == id }?.takeIf { view.isAttachedToWindow }?.let { view.text = infoText(it) }
+        }
         onQueueChanged(all)
     }
 
@@ -1083,36 +1074,15 @@ class DownloaderPanel(
     private fun bind(h: RowHolder, e: DownloadEntry) {
         val host = try { URI(e.url).host.orEmpty() } catch (ex: Exception) { "" }
         h.name.text = e.outputName ?: e.fileName
-        h.meta.text = buildString {
-            if (queuePrefs.isPinned(e.id)) append("Pin • ")
-            append(e.status.label)
-            if (host.isNotEmpty()) append(" • ").append(host)
-            if (e.target != DownloadTarget.AUTO) append(" • ").append(e.target.label)
-            providerLabel(e.provider)?.let { append(" • via ").append(it) }
-            if (e.sha256 != null) append(" • sha256 terverifikasi")
-        }
         h.dot.imageTintList = ColorStateList.valueOf(colorFor(e.status))
         val previous = h.status
         h.status = e.status
         // Hanya perubahan status nyata yang dianimasikan, bukan ikatan pertama.
         if (previous != null && previous != e.status) animateStatus(h, e.status == DownloadStatus.DONE)
 
-        // Progres: batang hanya saat berjalan/verifikasi/dijeda.
-        val showBar = e.status == DownloadStatus.RUNNING || e.status == DownloadStatus.RESOLVING || e.status == DownloadStatus.VERIFYING || e.status == DownloadStatus.PAUSED
-        h.progress.visibility = if (showBar) View.VISIBLE else View.GONE
-        if (showBar) {
-            val pct = e.progressPercent
-            val indeterminate = e.status == DownloadStatus.VERIFYING || e.status == DownloadStatus.RESOLVING || (pct < 0 && e.status == DownloadStatus.RUNNING)
-            h.progress.isIndeterminate = indeterminate
-            if (!indeterminate) h.progress.setProgress(pct.coerceAtLeast(0), true)
-            h.progress.progressTintList = ColorStateList.valueOf(ThemeManager.accentFor("downloader"))
-            h.progress.progressBackgroundTintList = ColorStateList.valueOf(theme.colors.outline)
-            h.progress.indeterminateTintList = ColorStateList.valueOf(ThemeManager.accentFor("downloader"))
-        }
-
-        h.detail.text = detailFor(e)
-        h.detail.visibility = if (h.detail.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        h.detail.setTextColor(if (e.status == DownloadStatus.FAILED) theme.colors.bad else theme.colors.muted)
+        h.wave.setActive(
+            e.status == DownloadStatus.RESOLVING || e.status == DownloadStatus.RUNNING || e.status == DownloadStatus.VERIFYING,
+        )
 
         val label = actionLabel(e)
         h.action.visibility = if (label == null) View.GONE else View.VISIBLE
@@ -1127,21 +1097,31 @@ class DownloaderPanel(
             h.action.setOnClickListener { showPicker(e) }
         }
         val express = activity.getSharedPreferences("vails_ui", android.content.Context.MODE_PRIVATE).getBoolean("express", true)
-        val source = e.outputUri?.takeIf { e.status == DownloadStatus.DONE }
-        h.thumbBox.visibility = if (express && source != null) View.VISIBLE else View.GONE
-        if (express && source != null) {
+        val source = e.outputUri?.takeIf { express && e.status == DownloadStatus.DONE }
+        val size = e.bytesTotal.takeIf { it > 0 && e.strategy != "termux-bridge-job" }?.let { DownloadFormat.bytes(it) }
+        h.state.text = e.status.label
+        h.meta.text = if (!express) "" else listOfNotNull(
+            "Pin".takeIf { queuePrefs.isPinned(e.id) },
+            providerLabel(e.provider),
+            host.ifEmpty { null },
+            e.target.takeIf { it != DownloadTarget.AUTO }?.label,
+        ).joinToString(" • ")
+        h.info.setColorFilter(if (e.status == DownloadStatus.FAILED) theme.colors.bad else 0xFF4EE6D8.toInt())
+        h.info.setOnClickListener { showInfo(e) }
+        h.play.visibility = if (source != null) View.VISIBLE else View.GONE
+        if (source != null) {
             Preview.bind(activity, h.thumb, h.thumbText, source)
-            h.thumb.setOnClickListener {
+            h.play.setOnClickListener {
                 Preview.popup(activity, source, e.outputName ?: e.fileName, listOf<Pair<String, () -> Unit>>(
                     "Buka di Viewer" to { primaryAction(e) },
                     "Menu lainnya" to { showActions(e) },
                     "Tutup" to {},
                 ))
             }
-        }
-        if (!express) {
-            h.meta.text = e.status.label
-            h.detail.visibility = View.GONE
+        } else {
+            h.thumb.tag = null
+            h.thumb.setImageDrawable(null)
+            h.thumbText.text = if (express) size.orEmpty() else ""
         }
         h.more.setOnClickListener { showActions(e) }
         // Ketuk membuka Viewer bila sudah selesai; tahan menampilkan menu.
@@ -1160,21 +1140,46 @@ class DownloaderPanel(
         else -> null
     }
 
-    private fun detailFor(e: DownloadEntry): String? = when (e.status) {
-        DownloadStatus.RUNNING -> when {
-            e.bytesTotal == 100L && e.strategy == "termux-bridge-job" -> "Worker Termux ${e.bytesDone}%"
-            e.bytesTotal > 0 -> "${DownloadFormat.bytes(e.bytesDone)} / ${DownloadFormat.bytes(e.bytesTotal)} · ${e.progressPercent}%"
-            e.bytesDone > 0 -> DownloadFormat.bytes(e.bytesDone)
-            else -> e.log ?: "Menyambung…"
+    private var infoView: Pair<String, TextView>? = null
+
+    private fun showInfo(e: DownloadEntry) {
+        val sheet = VailsSheet(activity, "Detail proses")
+        infoView = e.id to sheet.text(infoText(e))
+        if (!e.log.isNullOrEmpty() || e.error != null) sheet.button("Diagnostik") { showLog(e) }
+        sheet.show()
+    }
+
+    private fun infoText(e: DownloadEntry): String {
+        val reached = when (e.status) {
+            DownloadStatus.QUEUED -> -1
+            DownloadStatus.RESOLVING -> 0
+            DownloadStatus.RUNNING -> 1
+            DownloadStatus.VERIFYING -> 2
+            DownloadStatus.DONE -> 4
+            else -> if (e.bytesDone > 0) 1 else 0
         }
-        DownloadStatus.RESOLVING -> e.log ?: "Mencari tautan media…"
-        DownloadStatus.PAUSED ->
-            if (e.bytesDone > 0) "Dijeda di ${DownloadFormat.bytes(e.bytesDone)}" else "Dijeda"
-        DownloadStatus.VERIFYING -> "Memeriksa SHA-256 & isi arsip…"
-        DownloadStatus.QUEUED -> e.error
-        DownloadStatus.FAILED -> e.log?.let { "$it\n${e.error.orEmpty()}".trim() } ?: e.error
-        DownloadStatus.DONE -> e.log?.let { "$it → Disimpan" } ?: e.error ?: e.bytesTotal.takeIf { it > 0 }?.let { DownloadFormat.bytes(it) }
-        DownloadStatus.CANCELED -> null
+        val stages = listOf("Memproses tautan", "Mengunduh", "Verifikasi", "Selesai").mapIndexed { i, name ->
+            val mark = when {
+                i < reached -> "✓"
+                i > reached -> "○"
+                e.status == DownloadStatus.FAILED -> "✕"
+                else -> "●"
+            }
+            "$mark $name"
+        }.joinToString("\n")
+        val percent = if (e.status == DownloadStatus.DONE) 100 else e.progressPercent
+        val text = buildString {
+            append(e.outputName ?: e.fileName).append("\n\n").append(stages)
+            append("\n\nStatus: ").append(e.status.label)
+            append("\nPersentase: ").append(if (percent >= 0) "$percent%" else "belum diketahui")
+            if (e.bytesDone > 0 && e.strategy != "termux-bridge-job") append("\nTerunduh: ").append(DownloadFormat.bytes(e.bytesDone))
+            append("\nProvider/API: ").append(providerLabel(e.provider) ?: e.provider ?: "belum dipilih")
+            append("\nSumber: ").append(runCatching { URI(e.url).host }.getOrNull() ?: "-")
+            if (e.sha256 != null) append("\nSHA-256: ").append(if (e.status == DownloadStatus.DONE) "cocok" else "belum diperiksa")
+            e.log?.let { append("\n\nJejak:\n").append(ChainTrace.format(it)) }
+            e.error?.let { append(if (e.status == DownloadStatus.FAILED) "\n\nError: " else "\n\nCatatan: ").append(it) }
+        }
+        return com.vails.core.ui.Redaction.mask(activity, LogSanitizer.sanitize(text)).toString()
     }
 
     private fun actionLabel(e: DownloadEntry): String? = when (e.status) {
