@@ -42,6 +42,7 @@ import com.vails.contract.ModuleRouter
 import com.vails.core.R
 import com.vails.core.downloader.BatchUrls
 import com.vails.core.downloader.ChainTrace
+import com.vails.core.downloader.DownloadMime
 import com.vails.core.downloader.DownloadDraft
 import com.vails.core.downloader.exec.FallbackLauncher
 import com.vails.core.downloader.DownloadEngine
@@ -140,7 +141,6 @@ class DownloaderPanel(
         val action: TextView = view.findViewById(R.id.btnAction)
         val info: ImageView = view.findViewById(R.id.btnInfo)
         val more: View = view.findViewById(R.id.btnMore)
-        val play: View = view.findViewById(R.id.btnPlay)
         val thumb: ImageView = view.findViewById(R.id.imgThumb)
         val thumbText: TextView = view.findViewById(R.id.tvThumb)
         val note: TextView = view.findViewById(R.id.btnNote)
@@ -1108,16 +1108,8 @@ class DownloaderPanel(
         ).joinToString(" • ")
         h.info.setColorFilter(if (e.status == DownloadStatus.FAILED) theme.colors.bad else 0xFF4EE6D8.toInt())
         h.info.setOnClickListener { showInfo(e) }
-        h.play.visibility = if (source != null) View.VISIBLE else View.GONE
         if (source != null) {
             Preview.bind(activity, h.thumb, h.thumbText, source)
-            h.play.setOnClickListener {
-                Preview.popup(activity, source, e.outputName ?: e.fileName, listOf<Pair<String, () -> Unit>>(
-                    "Buka di Viewer" to { primaryAction(e) },
-                    "Menu lainnya" to { showActions(e) },
-                    "Tutup" to {},
-                ))
-            }
         } else {
             h.thumb.tag = null
             h.thumb.setImageDrawable(null)
@@ -1126,7 +1118,12 @@ class DownloaderPanel(
         h.more.setOnClickListener { showActions(e) }
         // Ketuk membuka Viewer bila sudah selesai; tahan menampilkan menu.
         h.view.setOnClickListener { if (source != null) primaryAction(e) else showActions(e) }
-        h.view.setOnLongClickListener { showActions(e); true }
+        h.view.setOnLongClickListener {
+            val kind = DownloadMime.forName(e.outputName ?: e.fileName).orEmpty().substringBefore('/')
+            if (e.status == DownloadStatus.DONE && e.outputUri != null && kind in setOf("image", "video", "audio")) openImmersive(h.view, e)
+            else showActions(e)
+            true
+        }
     }
 
     private fun providerLabel(id: String?): String? = when (id) {
@@ -1139,6 +1136,15 @@ class DownloaderPanel(
         "pinterest" -> "Pinterest"
         else -> null
     }
+
+    private fun openImmersive(card: View, e: DownloadEntry) = ImmersiveViewer(
+        activity, e,
+        providerLabel(e.provider) ?: runCatching { URI(e.url).host }.getOrNull() ?: "Vails",
+        onOpen = { report(dispatcher.open(e)) },
+        onShare = { report(dispatcher.share(e)) },
+        onCopyUrl = { copyLinks(listOf(e.url)) },
+        onRemove = { scheduler.remove(e.id) },
+    ).show(card)
 
     private var infoView: Pair<String, TextView>? = null
 

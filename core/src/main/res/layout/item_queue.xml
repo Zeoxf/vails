@@ -6,7 +6,6 @@
     <ImageView android:id="@+id/imgThumb" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no"/>
     <com.vails.core.downloader.ui.WaveView android:id="@+id/waveView" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no"/>
     <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/bg_queue_scrim"/>
-    <ImageView android:id="@+id/btnPlay" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center" android:layout_marginBottom="20dp" android:scaleType="center" android:src="@android:drawable/ic_media_play" android:background="@drawable/bg_queue_chip" android:contentDescription="Putar pratinjau" android:visibility="gone"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="4dp" android:paddingTop="4dp">
         <ImageView android:id="@+id/imgStatus" android:layout_width="10dp" android:layout_height="10dp" android:src="@drawable/ic_status_dot" android:importantForAccessibility="no"/>
         <TextView android:id="@+id/tvStatus" android:tag="vt:font.body" android:layout_width="0dp" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_marginStart="8dp" android:layout_weight="1"/>

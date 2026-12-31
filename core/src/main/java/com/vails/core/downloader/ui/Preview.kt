@@ -1,21 +1,13 @@
 package com.vails.core.downloader.ui
 
 import android.app.Activity
-import android.app.Dialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
-import android.view.Gravity
-import android.view.View
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.VideoView
-import com.vails.core.ui.Ui
 import java.util.concurrent.Executors
 
 /** Thumbnail antrean (gambar, durasi, ukuran) dan pratinjau yang langsung diputar. */
@@ -84,40 +76,13 @@ object Preview {
         }
     }
 
-    /** Pratinjau bergaya kartu: media diputar otomatis, tindakan di bawahnya. */
-    fun popup(activity: Activity, source: String, title: String, actions: List<Pair<String, () -> Unit>>) {
-        val dialog = Dialog(activity)
-        val uri = Uri.parse(source)
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12))
-            setBackgroundColor(Color.rgb(18, 22, 30))
+    /** Info dari cache thumbnail, atau dimuat di latar belakang. */
+    fun fetch(activity: Activity, source: String, done: (Info) -> Unit) {
+        cache.get(source)?.let { return done(it) }
+        io.execute {
+            val info = load(activity, Uri.parse(source))
+            cache.put(source, info)
+            activity.runOnUiThread { done(info) }
         }
-        fun label(value: String) = TextView(activity).apply {
-            text = value
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            minHeight = Ui.dp(activity, 48)
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        box.addView(label(title))
-        val height = (activity.resources.displayMetrics.heightPixels * 0.5f).toInt()
-        val media: View = if (cache.get(source)?.isImage ?: (activity.contentResolver.getType(uri)?.startsWith("image/") == true)) {
-            ImageView(activity).apply { setImageURI(uri) }
-        } else {
-            VideoView(activity).apply {
-                setVideoURI(uri)
-                setOnPreparedListener { it.isLooping = true; start() }
-                setOnErrorListener { _, _, _ -> box.addView(label("Media tidak bisa diputar"), 1); true }
-            }
-        }
-        box.addView(media, LinearLayout.LayoutParams(-1, height).apply { gravity = Gravity.CENTER })
-        actions.forEach { (name, run) -> box.addView(label(name).apply { setOnClickListener { dialog.dismiss(); run() } }) }
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        dialog.setContentView(box)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.setOnDismissListener { (media as? VideoView)?.stopPlayback() }
-        dialog.show()
-        dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
     }
 }
