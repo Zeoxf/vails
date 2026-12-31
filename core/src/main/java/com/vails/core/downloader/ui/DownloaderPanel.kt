@@ -1140,10 +1140,7 @@ class DownloaderPanel(
     private fun openImmersive(card: View, e: DownloadEntry) = ImmersiveViewer(
         activity, e,
         providerLabel(e.provider) ?: runCatching { URI(e.url).host }.getOrNull() ?: "Vails",
-        onOpen = { report(dispatcher.open(e)) },
         onShare = { report(dispatcher.share(e)) },
-        onCopyUrl = { copyLinks(listOf(e.url)) },
-        onRemove = { scheduler.remove(e.id) },
     ).show(card)
 
     private var infoView: Pair<String, TextView>? = null

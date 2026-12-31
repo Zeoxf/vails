@@ -10,8 +10,8 @@ android {
         applicationId = "com.vails.pkg.editor"
         minSdk = 24
         targetSdk = 35
-        versionCode = 145
-        versionName = "1.6.4"
+        versionCode = 146
+        versionName = "1.6.5"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
