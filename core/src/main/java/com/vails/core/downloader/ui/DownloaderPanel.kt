@@ -122,8 +122,8 @@ class DownloaderPanel(
 
     private val theme get() = ThemeManager.current
 
-    private val chipsSource: LinearLayout = root.findViewById(R.id.chipsSource)
-        .also { FullBleed.apply(root.findViewById(R.id.queueTable)) }
+    private val chipsSource: LinearLayout = root.findViewById<LinearLayout>(R.id.chipsSource)
+        .also { FullBleed.apply(root.findViewById<View>(R.id.queueTable)) }
     private var target = DownloadTarget.AUTO
     private var latest: List<DownloadEntry> = emptyList()
     private var lastSignature: String? = null
