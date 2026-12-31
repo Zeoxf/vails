@@ -7,6 +7,9 @@ import com.vails.core.ui.VailsInputSheet
 import com.vails.core.ui.Redaction
 import com.vails.core.library.AssetFiles
 import com.vails.core.ui.VailsSheet
+import com.vails.contract.ModuleActions
+import com.vails.contract.ModulePayload
+import com.vails.contract.ModuleId
 import android.view.ViewGroup
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -1140,8 +1143,48 @@ class DownloaderPanel(
     private fun openImmersive(card: View, e: DownloadEntry) = ImmersiveViewer(
         activity, e,
         providerLabel(e.provider) ?: runCatching { URI(e.url).host }.getOrNull() ?: "Vails",
-        onShare = { report(dispatcher.share(e)) },
-    ).show(card)
+        actions = viewerActions(e),
+    ).let { viewer ->
+        closeViewer = viewer::dismiss
+        viewer.show(card)
+    }
+
+    private var closeViewer: (() -> Unit)? = null
+
+    private fun viewerActions(e: DownloadEntry): List<Action> {
+        val uri = android.net.Uri.parse(e.outputUri)
+        val assetId = "dl-" + e.id
+        return listOf(
+            Action(R.drawable.ic_line_share, "Bagikan") { report(dispatcher.share(e)) },
+            Action(R.drawable.ic_line_open, "Buka dengan aplikasi lain", true) { openExternal(e, uri) },
+            Action(R.drawable.ic_line_edit, "Edit media", true) { report(router.openEditor(null, uri)) },
+            Action(R.drawable.ic_line_convert, "Konversi", true) {
+                report(router.route(ModuleId.CONVERTER, ModulePayload(ModuleActions.CONVERT, listOf(uri))))
+            },
+            Action(R.drawable.ic_line_album, "Sematkan di Album") {
+                if (Library.index.resolve(assetId) == null) toast("Berkas belum ada di Pustaka")
+                else {
+                    com.vails.core.album.AlbumRepository.setPinned(activity, listOf(assetId), true)
+                    toast("Disematkan di Album")
+                }
+            },
+            Action(R.drawable.ic_line_link, "Salin sumber") { copyLinks(listOf(e.url)) },
+            Action(R.drawable.ic_line_trash, "Hapus dari antrean") {
+                VailsSheet(activity, "Hapus dari antrean?").apply {
+                    button("Hapus") { closeViewer?.invoke(); scheduler.remove(e.id) }
+                    button("Batal") {}
+                }.show()
+            },
+        )
+    }
+
+    private fun openExternal(e: DownloadEntry, uri: android.net.Uri) {
+        val view = android.content.Intent(android.content.Intent.ACTION_VIEW)
+            .setDataAndType(uri, DownloadMime.forName(e.outputName ?: e.fileName) ?: "*/*")
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { activity.startActivity(android.content.Intent.createChooser(view, "Buka dengan")) }
+            .onFailure { toast("Tidak ada aplikasi yang bisa membuka berkas ini") }
+    }
 
     private var infoView: Pair<String, TextView>? = null
 
@@ -1162,13 +1205,15 @@ class DownloaderPanel(
             else -> if (e.bytesDone > 0) 1 else 0
         }
         val stages = listOf("Memproses tautan", "Mengunduh", "Verifikasi", "Selesai").mapIndexed { i, name ->
-            val mark = when {
-                i < reached -> "✓"
-                i > reached -> "○"
-                e.status == DownloadStatus.FAILED -> "✕"
-                else -> "●"
+            val state = when {
+                i < reached -> "selesai"
+                i > reached -> "menunggu"
+                e.status == DownloadStatus.FAILED -> "gagal"
+                e.status == DownloadStatus.PAUSED -> "dijeda"
+                e.status == DownloadStatus.CANCELED -> "dibatalkan"
+                else -> "berjalan"
             }
-            "$mark $name"
+            "$name: $state"
         }.joinToString("\n")
         val percent = if (e.status == DownloadStatus.DONE) 100 else e.progressPercent
         val text = buildString {

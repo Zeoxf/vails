@@ -7,12 +7,11 @@ import android.content.*
 import android.content.res.ColorStateList
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.DocumentsContract
-import android.provider.MediaStore
 import android.view.*
 import android.widget.*
 import com.vails.core.R
@@ -25,11 +24,13 @@ import com.vails.core.viewer.stage.CoverColor
 import kotlin.concurrent.thread
 
 /** Pratinjau layar penuh dari kartu antrean. Memakai [PlayerController]; engine unduhan tidak disentuh. */
+class Action(val icon: Int, val label: String, val closesViewer: Boolean = false, val run: () -> Unit)
+
 class ImmersiveViewer(
     private val activity: Activity,
     private val entry: DownloadEntry,
     private val provider: String,
-    private val onShare: () -> Unit,
+    private val actions: List<Action>,
 ) : PlayerController.Listener {
     private val source = entry.outputUri.orEmpty()
     private val uri = Uri.parse(source)
@@ -41,7 +42,9 @@ class ImmersiveViewer(
     private val favorites = activity.getSharedPreferences("vails_favorites", Context.MODE_PRIVATE)
     private var player: PlayerController? = null
     private var surface: Surface? = null
-    private var muted = false
+    private val ui = activity.getSharedPreferences("vails_ui", Context.MODE_PRIVATE)
+    private var muted = ui.getBoolean("viewer_muted", false)
+    private var resumeOnShow = false
     private var tint = 0xFF4EE6D8.toInt()
     private lateinit var card: View
 
@@ -49,8 +52,6 @@ class ImmersiveViewer(
     private fun toast(msg: String) = VailsToast.show(activity, msg)
 
     private val handler = Handler(Looper.getMainLooper())
-    private var completed = false
-    private val facts = linkedMapOf<String, String>()
     private val glow = object : View(activity) {
         private val paint = Paint()
         override fun onDraw(canvas: Canvas) {
@@ -64,18 +65,22 @@ class ImmersiveViewer(
     private val panel = object : LinearLayout(activity) {
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
-            if (visibility != View.VISIBLE) player?.pause()
+            if (visibility != View.VISIBLE) {
+                if (player?.isPlaying == true) resumeOnShow = true
+                player?.pause()
+            } else if (resumeOnShow) {
+                resumeOnShow = false
+                player?.play()
+            }
         }
     }
     private val stage = FrameLayout(activity)
-    private val playButton = icon(R.drawable.ic_pause, "Putar atau jeda") {
-        completed = false
+    private val playButton = icon(R.drawable.ic_line_pause, "Putar atau jeda") {
         player?.toggle()
         scheduleHide()
     }
     private val seek = SeekBar(activity)
     private val time = text("0:00 / 0:00", 11f, MUTED)
-    private val info = text("", 12f, MUTED)
     private val hide = Runnable { playButton.animate().alpha(0f).withEndAction { playButton.visibility = View.GONE }.setDuration(200).start() }
 
     private fun text(value: CharSequence, size: Float, color: Int = Color.WHITE) = TextView(activity).apply {
@@ -99,6 +104,8 @@ class ImmersiveViewer(
         setOnClickListener { onClick() }
     }
 
+    fun dismiss() = dialog.dismiss()
+
     fun show(from: View) {
         card = from
         panel.orientation = LinearLayout.VERTICAL
@@ -109,14 +116,9 @@ class ImmersiveViewer(
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(6), dp(4), dp(6))
-            addView(text(provider.take(1).uppercase(), 15f, ACCENT).apply { gravity = Gravity.CENTER; background = box(0xFF17263A.toInt(), 18) }, dp(36), dp(36))
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), 0, 0, 0)
-                addView(text(Redaction.name(activity, name), 14f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                addView(text("$provider · ${name.substringAfterLast('.', "").uppercase()}", 12f, MUTED).apply { maxLines = 1 })
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(icon(R.drawable.ic_close, "Tutup") { close() })
+            addView(text("A", 15f, ACCENT).apply { gravity = Gravity.CENTER; background = box(0xFF17263A.toInt(), 18) }, dp(36), dp(36))
+            addView(text("(disamarkan)", 14f).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(icon(R.drawable.ic_line_close, "Tutup") { close() })
         }
 
         stage.setBackgroundColor(0xFF080B14.toInt())
@@ -134,63 +136,41 @@ class ImmersiveViewer(
             }
         }
 
-        val mute = icon(R.drawable.ic_volume_on, "Bisukan") {}
+        val mute = icon(if (muted) R.drawable.ic_line_volume_off else R.drawable.ic_line_volume_on, if (muted) "Bunyikan" else "Bisukan") {}
         mute.setOnClickListener {
             muted = !muted
+            ui.edit().putBoolean("viewer_muted", muted).apply()
             player?.setMuted(muted)
-            mute.setImageResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on)
+            mute.setImageResource(if (muted) R.drawable.ic_line_volume_off else R.drawable.ic_line_volume_on)
             mute.contentDescription = if (muted) "Bunyikan" else "Bisukan"
         }
         seek.progressTintList = ColorStateList.valueOf(ACCENT)
         seek.thumbTintList = ColorStateList.valueOf(ACCENT)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, value: Int, fromUser: Boolean) {
-                if (fromUser) { completed = false; player?.seekTo(value) }
+                if (fromUser) player?.seekTo(value)
             }
             override fun onStartTrackingTouch(s: SeekBar) = Unit
             override fun onStopTrackingTouch(s: SeekBar) = Unit
         })
         val playback = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, dp(4), 0)
-            addView(seek, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(time)
-            addView(mute)
-        }
-        playback.visibility = if (isImage) View.GONE else View.VISIBLE
-
-        var saved = favorites.getBoolean(entry.id, false)
-        val favorite = icon(R.drawable.ic_bookmark, "Favorit") {}
-        fun paintFavorite() {
-            favorite.setColorFilter(if (saved) ACCENT else Color.WHITE)
-            favorite.isSelected = saved
-        }
-        paintFavorite()
-        favorite.setOnClickListener {
-            saved = !saved
-            favorites.edit().putBoolean(entry.id, saved).apply()
-            paintFavorite()
-            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            toast(if (saved) "Ditambahkan ke favorit" else "Dihapus dari favorit")
-        }
-        val actions = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(4), dp(4))
-            addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(favorite)
-            addView(icon(R.drawable.ic_send, "Bagikan", onShare))
-            addView(icon(R.drawable.ic_folder_open, "Buka lokasi file") { openLocation() })
+            setPadding(dp(4), 0, dp(4), 0)
+            val timeline = if (isImage) View.INVISIBLE else View.VISIBLE
+            addView(seek.apply { visibility = timeline }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(time.apply { visibility = timeline })
+            addView(mute.apply { visibility = timeline })
+            addView(icon(R.drawable.ic_line_menu, "Aksi media") { showActions() })
         }
 
         panel.addView(header)
         panel.addView(stage, -1, mediaHeight(1f))
         panel.addView(playback)
-        panel.addView(actions)
 
         val frame = FrameLayout(activity).apply {
             fitsSystemWindows = true
             setOnClickListener { close() }
-            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { setMargins(dp(20), dp(12), dp(20), dp(12)) })
+            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(16), dp(20), dp(16), dp(12)) })
         }
         dialog.setContentView(frame)
         dialog.window?.apply {
@@ -205,7 +185,7 @@ class ImmersiveViewer(
         dialog.setOnDismissListener {
             handler.removeCallbacks(hide)
             player?.let {
-                if (!completed && it.positionMs > 0) positions[source] = it.positionMs
+                if (it.positionMs > 0) positions[source] = it.positionMs
                 it.release()
             }
             surface?.release()
@@ -216,10 +196,6 @@ class ImmersiveViewer(
         VailsToast.overlayOn(dialog.window?.decorView as? ViewGroup)
         morph(panel, opening = true)
 
-        runCatching {
-            activity.contentResolver.openAssetFileDescriptor(uri, "r")?.use { if (it.length > 0) facts["size"] = DownloadFormat.bytes(it.length) }
-        }
-        showFacts()
         loadMedia()
         Preview.fetch(activity, source) { result ->
             val bitmap = result.bitmap
@@ -242,7 +218,7 @@ class ImmersiveViewer(
     private fun mediaHeight(ratio: Float): Int {
         val screen = activity.resources.displayMetrics
         val limit = minOf((screen.heightPixels * 0.58f).toInt(), screen.heightPixels - dp(230))
-        return ((screen.widthPixels - dp(40)) / ratio).toInt().coerceIn(minOf(dp(160), limit), limit)
+        return ((screen.widthPixels - dp(32)) / ratio).toInt().coerceIn(minOf(dp(160), limit), limit)
     }
 
     /** Sesuaikan area media dengan ukuran asli; hasilnya ukuran media yang pas tanpa terpotong. */
@@ -250,15 +226,8 @@ class ImmersiveViewer(
         if (width <= 0 || height <= 0) return
         val h = mediaHeight(width.toFloat() / height)
         stage.layoutParams = stage.layoutParams.also { it.height = h }
-        val scale = minOf((activity.resources.displayMetrics.widthPixels - dp(40)).toFloat() / width, h.toFloat() / height)
+        val scale = minOf((activity.resources.displayMetrics.widthPixels - dp(32)).toFloat() / width, h.toFloat() / height)
         view?.layoutParams = FrameLayout.LayoutParams((width * scale).toInt(), (height * scale).toInt(), Gravity.CENTER)
-        facts["resolution"] = "$width×$height"
-        showFacts()
-    }
-
-    private fun showFacts() {
-        info.text = listOfNotNull(facts["size"], name.substringAfterLast('.', "").uppercase(), facts["resolution"], entry.status.label)
-            .joinToString(" · ")
     }
 
     private fun showPlayButton() {
@@ -270,7 +239,7 @@ class ImmersiveViewer(
 
     private fun scheduleHide() {
         handler.removeCallbacks(hide)
-        if (!completed) handler.postDelayed(hide, 2500)
+        handler.postDelayed(hide, 2500)
     }
 
     /** Membesar dari posisi kartu, atau mengecil kembali ke sana. */
@@ -316,6 +285,7 @@ class ImmersiveViewer(
             return
         }
         val controller = PlayerController(activity, this).also { player = it }
+        controller.changeLoopMode(PlayerController.LoopMode.ONE)
         if (!isVideo) {
             controller.load(uri, null, positions[source] ?: 0)
             return
@@ -343,7 +313,6 @@ class ImmersiveViewer(
         fit(texture, videoWidth, videoHeight)
         player?.setMuted(muted)
         player?.play()
-        showPlayButton()
     }
 
     override fun onProgress(positionMs: Int) {
@@ -352,18 +321,15 @@ class ImmersiveViewer(
     }
 
     override fun onPlayingChanged(playing: Boolean) {
-        playButton.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        playButton.setImageResource(if (playing) R.drawable.ic_line_pause else R.drawable.ic_line_play)
     }
 
     override fun onSeekComplete(positionMs: Int) = onProgress(positionMs)
 
-    /** Tanpa loop: berhenti di bingkai terakhir sampai pengguna memutar lagi. */
+    /** Cadangan bila perangkat tetap melaporkan selesai saat mode ulang. */
     override fun onCompleted() {
-        completed = true
-        positions.remove(source)
-        onProgress(seek.max)
-        onPlayingChanged(false)
-        showPlayButton()
+        player?.seekTo(0)
+        player?.play()
     }
 
     override fun onError(message: String) {
@@ -371,17 +337,104 @@ class ImmersiveViewer(
         stage.addView(text(message, 14f).apply { gravity = Gravity.CENTER }, -1, -1)
     }
 
-    private fun openLocation() {
-        if (uri.authority != MediaStore.AUTHORITY || Build.VERSION.SDK_INT < 29) {
-            return toast("Lokasi berkas ini tidak bisa dibuka dari pengelola berkas")
+    private fun showActions() {
+        val sheet = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(16)) }
+        list.addView(View(activity).apply { background = box(0xFF5A616E.toInt(), 2) },
+            LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
+        fun row(action: Action) = list.addView(LinearLayout(activity).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(16), 0, dp(16), 0)
+            addView(ImageView(activity).apply { setImageResource(action.icon); setColorFilter(Color.WHITE) }, dp(24), dp(24))
+            addView(text(action.label, 15f).apply { setPadding(dp(18), 0, 0, 0) })
+            setOnClickListener {
+                sheet.dismiss()
+                if (action.closesViewer) dialog.dismiss()
+                action.run()
+            }
+        })
+        val saved = favorites.getBoolean(entry.id, false)
+        row(Action(if (saved) R.drawable.ic_line_heart_filled else R.drawable.ic_line_heart, if (saved) "Hapus favorit" else "Favorit") {
+            favorites.edit().putBoolean(entry.id, !saved).apply()
+            panel.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            toast(if (saved) "Dihapus dari favorit" else "Ditambahkan ke favorit")
+        })
+        row(Action(R.drawable.ic_line_info, "Lihat detail") { showDetails() })
+        actions.forEach { row(it) }
+
+        /** Geser ke bawah dari posisi paling atas untuk menutup. */
+        val scroll = object : ScrollView(activity) {
+            var startY = 0f
+            override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) startY = e.rawY
+                val pull = e.actionMasked == MotionEvent.ACTION_MOVE && scrollY == 0 && e.rawY - startY > dp(12)
+                return pull || super.onInterceptTouchEvent(e)
+            }
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                val dy = e.rawY - startY
+                if (scrollY == 0 && dy > 0) {
+                    translationY = if (e.actionMasked == MotionEvent.ACTION_MOVE) dy else 0f
+                    if (e.actionMasked == MotionEvent.ACTION_UP && dy > dp(90)) sheet.dismiss()
+                    return true
+                }
+                return super.onTouchEvent(e)
+            }
         }
-        val folder = runCatching {
-            activity.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
-                ?.use { if (it.moveToFirst()) it.getString(0) else null }
-        }.getOrNull()?.trimEnd('/') ?: return toast("Folder tidak ditemukan")
-        val document = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$folder")
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(document, DocumentsContract.Document.MIME_TYPE_DIR)
-        runCatching { activity.startActivity(view) }.onFailure { toast("Berkas ada di folder $folder") }
+        scroll.background = box(0xFF1C1E24.toInt(), 24)
+        scroll.addView(list)
+        val limit = (activity.resources.displayMetrics.heightPixels * 0.7f).toInt()
+        val host = FrameLayout(activity).apply {
+            fitsSystemWindows = true
+            setOnClickListener { sheet.dismiss() }
+            addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        }
+        sheet.setContentView(host)
+        sheet.window?.apply {
+            setLayout(-1, -1)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.45f)
+        }
+        sheet.show()
+        scroll.post {
+            if (scroll.height > limit) scroll.layoutParams = scroll.layoutParams.also { it.height = limit }
+            scroll.translationY = scroll.height.toFloat()
+            scroll.alpha = 0f
+            scroll.animate().translationY(0f).alpha(1f).setDuration(220).start()
+        }
+    }
+
+    private fun showDetails() {
+        val sheet = VailsSheet(activity, "Detail media")
+        val body = sheet.text("Membaca…")
+        sheet.show()
+        thread {
+            val rows = mutableListOf(
+                "Nama: ${Redaction.name(activity, name)}", "Format: $mime",
+                "Provider: $provider", "Status: ${entry.status.label}",
+            )
+            runCatching {
+                activity.contentResolver.openAssetFileDescriptor(uri, "r")?.use { if (it.length > 0) rows += "Ukuran: ${DownloadFormat.bytes(it.length)}" }
+            }
+            val extractor = MediaExtractor()
+            runCatching {
+                extractor.setDataSource(activity, uri, null)
+                for (i in 0 until extractor.trackCount) {
+                    val f = extractor.getTrackFormat(i)
+                    rows += "Codec: ${f.getString(MediaFormat.KEY_MIME)}"
+                    if (f.containsKey(MediaFormat.KEY_WIDTH)) rows += "Resolusi: ${f.getInteger(MediaFormat.KEY_WIDTH)}×${f.getInteger(MediaFormat.KEY_HEIGHT)}"
+                    runCatching { if (f.containsKey(MediaFormat.KEY_FRAME_RATE)) rows += "Frame rate: ${f.getInteger(MediaFormat.KEY_FRAME_RATE)} fps" }
+                    if (f.containsKey(MediaFormat.KEY_DURATION)) rows += "Durasi: ${TimeLabel.clock(f.getLong(MediaFormat.KEY_DURATION) / 1000)}"
+                }
+            }
+            extractor.release()
+            if (isImage) {
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                runCatching { activity.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) } }
+                if (o.outWidth > 0) rows += "Resolusi: ${o.outWidth}×${o.outHeight}"
+            }
+            activity.runOnUiThread { body.text = rows.distinct().joinToString("\n") }
+        }
     }
 
     private companion object {
