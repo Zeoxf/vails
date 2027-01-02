@@ -113,14 +113,6 @@ class ImmersiveViewer(
         panel.clipToOutline = true
         panel.isClickable = true
 
-        val header = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(6), dp(4), dp(6))
-            addView(text("A", 15f, ACCENT).apply { gravity = Gravity.CENTER; background = box(0xFF17263A.toInt(), 18) }, dp(36), dp(36))
-            addView(text("(disamarkan)", 14f).apply { setPadding(dp(10), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(icon(R.drawable.ic_line_close, "Tutup") { close() })
-        }
-
         stage.setBackgroundColor(0xFF080B14.toInt())
         stage.addView(glow, -1, -1)
         playButton.background = box(0x990D1220.toInt(), 28)
@@ -163,14 +155,14 @@ class ImmersiveViewer(
             addView(icon(R.drawable.ic_line_menu, "Aksi media") { showActions() })
         }
 
-        panel.addView(header)
         panel.addView(stage, -1, mediaHeight(1f))
         panel.addView(playback)
 
         val frame = FrameLayout(activity).apply {
             fitsSystemWindows = true
             setOnClickListener { close() }
-            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(16), dp(20), dp(16), dp(12)) })
+            addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { setMargins(dp(16), dp(64), dp(16), dp(12)) })
+            addView(icon(R.drawable.ic_line_back, "Kembali") { close() }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START).apply { setMargins(dp(8), dp(8), 0, 0) })
         }
         dialog.setContentView(frame)
         dialog.window?.apply {
@@ -338,70 +330,16 @@ class ImmersiveViewer(
     }
 
     private fun showActions() {
-        val sheet = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
-        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(16)) }
-        list.addView(View(activity).apply { background = box(0xFF5A616E.toInt(), 2) },
-            LinearLayout.LayoutParams(dp(36), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) })
-        fun row(action: Action) = list.addView(LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16), 0, dp(16), 0)
-            addView(ImageView(activity).apply { setImageResource(action.icon); setColorFilter(Color.WHITE) }, dp(24), dp(24))
-            addView(text(action.label, 15f).apply { setPadding(dp(18), 0, 0, 0) })
-            setOnClickListener {
-                sheet.dismiss()
-                if (action.closesViewer) dialog.dismiss()
-                action.run()
-            }
-        })
         val saved = favorites.getBoolean(entry.id, false)
-        row(Action(if (saved) R.drawable.ic_line_heart_filled else R.drawable.ic_line_heart, if (saved) "Hapus favorit" else "Favorit") {
-            favorites.edit().putBoolean(entry.id, !saved).apply()
-            panel.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            toast(if (saved) "Dihapus dari favorit" else "Ditambahkan ke favorit")
-        })
-        row(Action(R.drawable.ic_line_info, "Lihat detail") { showDetails() })
-        actions.forEach { row(it) }
-
-        /** Geser ke bawah dari posisi paling atas untuk menutup. */
-        val scroll = object : ScrollView(activity) {
-            var startY = 0f
-            override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) startY = e.rawY
-                val pull = e.actionMasked == MotionEvent.ACTION_MOVE && scrollY == 0 && e.rawY - startY > dp(12)
-                return pull || super.onInterceptTouchEvent(e)
-            }
-            override fun onTouchEvent(e: MotionEvent): Boolean {
-                val dy = e.rawY - startY
-                if (scrollY == 0 && dy > 0) {
-                    translationY = if (e.actionMasked == MotionEvent.ACTION_MOVE) dy else 0f
-                    if (e.actionMasked == MotionEvent.ACTION_UP && dy > dp(90)) sheet.dismiss()
-                    return true
-                }
-                return super.onTouchEvent(e)
-            }
-        }
-        scroll.background = box(0xFF1C1E24.toInt(), 24)
-        scroll.addView(list)
-        val limit = (activity.resources.displayMetrics.heightPixels * 0.7f).toInt()
-        val host = FrameLayout(activity).apply {
-            fitsSystemWindows = true
-            setOnClickListener { sheet.dismiss() }
-            addView(scroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        }
-        sheet.setContentView(host)
-        sheet.window?.apply {
-            setLayout(-1, -1)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.45f)
-        }
-        sheet.show()
-        scroll.post {
-            if (scroll.height > limit) scroll.layoutParams = scroll.layoutParams.also { it.height = limit }
-            scroll.translationY = scroll.height.toFloat()
-            scroll.alpha = 0f
-            scroll.animate().translationY(0f).alpha(1f).setDuration(220).start()
-        }
+        val own = listOf(
+            Action(if (saved) R.drawable.ic_line_heart_filled else R.drawable.ic_line_heart, if (saved) "Hapus favorit" else "Favorit") {
+                favorites.edit().putBoolean(entry.id, !saved).apply()
+                panel.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                toast(if (saved) "Dihapus dari favorit" else "Ditambahkan ke favorit")
+            },
+            Action(R.drawable.ic_line_info, "Lihat detail") { showDetails() },
+        )
+        ActionSheet.show(activity, own + actions) { dialog.dismiss() }
     }
 
     private fun showDetails() {

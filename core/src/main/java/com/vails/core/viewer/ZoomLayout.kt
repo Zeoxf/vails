@@ -25,6 +25,9 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
     var onSingleTap: (() -> Unit)? = null
     var onDoubleTap: ((Zone, Float, Float) -> Unit)? = null
     var onLongPress: (() -> Unit)? = null
+    /** startX, startY, geser total x, geser total y; hanya saat tidak di-zoom. */
+    var onSwipe: ((Float, Float, Float, Float) -> Unit)? = null
+    var onSwipeEnd: ((Boolean) -> Unit)? = null
     var onZoomChanged: ((Float) -> Unit)? = null
 
     var scale = 1f
@@ -101,7 +104,11 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
-            if (scale <= 1f || scaleDetector.isInProgress) return false
+            if (scaleDetector.isInProgress) return false
+            if (scale <= 1f) {
+                if (e1 != null && e2.pointerCount == 1) onSwipe?.invoke(e1.x, e1.y, e2.x - e1.x, e2.y - e1.y)
+                return true
+            }
             tx -= dx
             ty -= dy
             applyTransform()
@@ -113,6 +120,10 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) resetAnim?.cancel()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_UP -> onSwipeEnd?.invoke(true)
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> onSwipeEnd?.invoke(false)
+        }
         scaleDetector.onTouchEvent(event)
         gestures.onTouchEvent(event)
         return true

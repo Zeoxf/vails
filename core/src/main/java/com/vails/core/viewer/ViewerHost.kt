@@ -48,6 +48,9 @@ import com.vails.contract.ModuleResult
 import com.vails.contract.ModuleRouter
 import com.vails.contract.TimeFormat
 import com.vails.core.R
+import com.vails.core.ui.VailsSheet
+import com.vails.core.downloader.ui.ActionSheet
+import com.vails.core.downloader.ui.Action
 import com.vails.core.RouterPrefs
 import com.vails.core.ui.IconChip
 import com.vails.core.ui.Icons
@@ -160,6 +163,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
     private lateinit var timeCur: TextView
     private lateinit var timeTotal: TextView
     private lateinit var transportRow: LinearLayout
+    private lateinit var muteBtn: IconChip
     private lateinit var seekRow: LinearLayout
     private lateinit var playBtn: IconChip
     private val chips = ArrayList<TextView>()
@@ -403,11 +407,15 @@ class ViewerHost : Activity(), PlayerController.Listener {
             onSingleTap = { onStageTap() }
             // Saat di-zoom, ketuk ganda hanya kembali ke Fit (tanpa lompat waktu / aksi zona).
             onDoubleTap = { zone, x, y ->
-                if (isZoomed) animateReset() else perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y)
+                if (isZoomed) animateReset() else if (SwipeGestures.on(this@ViewerHost, SwipeGestures.DOUBLE_TAP)) perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y)
             }
             onZoomChanged = { s -> handleZoomChanged(s) }
             // Tekan lama: mode imersif (ChromeController menyembunyikan kontrol dan bar sistem).
-            onLongPress = {
+            val swipes by lazy { SwipeGestures(this@ViewerHost, player) { flash(it) } }
+            onSwipe = { x, y, dx, dy -> if (asset.kind == AssetKind.VIDEO) swipes.move(x, y, dx, dy, width, height) }
+            onSwipeEnd = { apply -> if (asset.kind == AssetKind.VIDEO) swipes.end(apply) }
+            onLongPress = onLongPress@{
+                if (!SwipeGestures.on(this@ViewerHost, SwipeGestures.LONG_PRESS)) return@onLongPress
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 if (chrome.visible) chrome.hide() else chrome.poke()
             }
@@ -436,6 +444,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
             contentDescription = "Menu Viewer"
             setOnClickListener { v -> showMenu(v) }
         }
+        val backButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_line_back)
+            scaleType = ImageView.ScaleType.CENTER
+            contentDescription = "Kembali"
+            setOnClickListener { finishAfterTransition() }
+        }
+        microPill.addView(backButton, LinearLayout.LayoutParams(dp(44), dp(48)))
         microPill.addView(pillMark, LinearLayout.LayoutParams(dp(44), dp(48)))
         typeBadge = TextView(this).apply {
             textSize = 12f
@@ -576,12 +591,23 @@ class ViewerHost : Activity(), PlayerController.Listener {
         bottomPanel.addView(seekRow)
 
         transportRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        transportRow.addView(iconChip(R.drawable.ic_skip_previous, "Sebelumnya") { step(-1) })
-        transportRow.addView(chip("−10s") { seekStep(-1) })
         playBtn = iconChip(R.drawable.ic_play, "Putar / jeda") { player.toggle() }
-        transportRow.addView(playBtn)
-        transportRow.addView(chip("+10s") { seekStep(1) })
-        transportRow.addView(iconChip(R.drawable.ic_skip_next, "Berikutnya") { step(1) })
+        muteBtn = iconChip(R.drawable.ic_line_volume_on, "Bisukan") {
+            player.setMuted(!player.muted)
+            renderMute()
+            chrome.poke()
+        }
+        listOf(
+            muteBtn,
+            iconChip(R.drawable.ic_skip_previous, "Sebelumnya") { step(-1) },
+            iconChip(R.drawable.ic_line_rewind, "Mundur") { seekStep(-1) },
+            playBtn,
+            iconChip(R.drawable.ic_line_forward, "Maju") { seekStep(1) },
+            iconChip(R.drawable.ic_skip_next, "Berikutnya") { step(1) },
+            iconChip(R.drawable.ic_line_more, "Kontrol lanjutan") { setDockExpanded(!dockExpanded) },
+        ).forEach { button ->
+            transportRow.addView(button, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
+        }
         bottomPanel.addView(transportRow)
 
         // baris alat: chip dibangun dari DockSpec renderer aktif (lihat applyDockMode)
@@ -644,7 +670,6 @@ class ViewerHost : Activity(), PlayerController.Listener {
             it.slides = mapOf<View, Float>(microPill to -dp(8).toFloat(), bottomHost to dp(12).toFloat())
             it.onVisibilityChanged = { shown ->
                 applyImmersive(!shown)
-                titleView.visibility = if (shown) View.VISIBLE else View.GONE
                 if (shown) backdrop.request()
             }
         }
@@ -725,7 +750,13 @@ class ViewerHost : Activity(), PlayerController.Listener {
         }
     }
 
+    private fun renderMute() {
+        muteBtn.setIconRes(if (player.muted) R.drawable.ic_line_volume_off else R.drawable.ic_line_volume_on)
+        muteBtn.contentDescription = if (player.muted) "Bunyikan" else "Bisukan"
+    }
+
     private fun setDockExpanded(expanded: Boolean) {
+        android.transition.TransitionManager.beginDelayedTransition(bottomPanel)
         dockExpanded = expanded
         getSharedPreferences(PREFS_GLASS, MODE_PRIVATE).edit().putBoolean(KEY_DOCK + asset.kind.name, expanded).apply()
         applyDockMode()
@@ -749,6 +780,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         toolScroll.visibility = if (spec.chips.isEmpty()) View.GONE else View.VISIBLE
         grabberRow.contentDescription = if (full) "Ciutkan kontrol" else "Perluas kontrol"
         renderDockChips(spec.chips)
+        renderMute()
     }
 
     private fun renderDockChips(list: List<DockChip>) {
@@ -911,7 +943,12 @@ class ViewerHost : Activity(), PlayerController.Listener {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         microPill.background = android.graphics.drawable.InsetDrawable(GlassStyle.pill(t), 0, dp(4), 0, dp(4))
-        bottomPanel.background = GlassStyle.dock(t)
+        // Kaca melayang: warna tema semi-transparan dengan garis aksen tipis.
+        bottomPanel.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor((c.background and 0x00FFFFFF) or 0xCC000000.toInt())
+            cornerRadius = dp(28).toFloat()
+            setStroke(dp(1), (c.accent and 0x00FFFFFF) or 0x55000000)
+        }
         titleView.background = GlassStyle.card(t)
         stateBox.background = GlassStyle.card(t)
         grabber.background = scrim(c.muted, 0xFF, dp(2).toFloat())
@@ -977,23 +1014,6 @@ class ViewerHost : Activity(), PlayerController.Listener {
     /** Kompatibel dengan pemanggil lama: true = tampil penuh, false = sembunyikan. */
     private fun setControls(visible: Boolean) {
         if (visible) chrome.poke() else chrome.hide()
-    }
-
-    /** Header ringkas: avatar, nama disamarkan, dan tombol tutup di sisi kanan. */
-    @Suppress("ClickableViewAccessibility")
-    private fun showHeader() {
-        titleView.text = "(disamarkan)"
-        titleView.gravity = Gravity.CENTER_VERTICAL
-        titleView.compoundDrawablePadding = dp(10)
-        titleView.minWidth = resources.displayMetrics.widthPixels - dp(32)
-        titleView.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_line_avatar_a, 0, R.drawable.ic_line_close, 0)
-        titleView.contentDescription = "Tutup Viewer"
-        titleView.setOnClickListener(null)
-        titleView.setOnTouchListener { v, e ->
-            if (e.actionMasked == MotionEvent.ACTION_UP && e.x > v.width - dp(56)) finishAfterTransition()
-            true
-        }
-        titleView.visibility = View.VISIBLE
     }
 
     private val hideTitle = Runnable { titleView.visibility = View.GONE }
@@ -1303,7 +1323,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         // Handoff/share lewat router butuh resolver yang mengenal aset sementara (belum ada di indeks).
         router.assetResolver = AssetResolver { id -> if (id == asset.id) asset else Library.index.resolve(id) }
 
-        showHeader()
+        titleView.visibility = View.GONE
         counterView.text = if (playlist.size > 1) "${index + 1}/${playlist.size}" else ""
         updateTypeBadge()
         updateRedactChip()
@@ -2117,6 +2137,23 @@ class ViewerHost : Activity(), PlayerController.Listener {
     // ------------------------------------------------------------------ subtitle
 
     private var cues: List<Subtitles.Cue> = emptyList()
+    private var subtitleOffsetMs = 0
+
+    private fun showSubtitleSync() {
+        val sheet = VailsSheet(this, "Sinkronkan subtitle")
+        val value = sheet.text("")
+        fun refresh() { value.text = "Geseran: $subtitleOffsetMs ms (positif = tampil lebih lambat)" }
+        fun shift(ms: Int) {
+            subtitleOffsetMs = if (ms == 0) 0 else subtitleOffsetMs + ms
+            getSharedPreferences("vails_subsync", MODE_PRIVATE).edit().putInt(asset.id, subtitleOffsetMs).apply()
+            refresh()
+        }
+        refresh()
+        sheet.button("Lebih cepat 250 ms", close = false) { shift(-250) }
+        sheet.button("Lebih lambat 250 ms", close = false) { shift(250) }
+        sheet.button("Atur ulang", close = false) { shift(0) }
+        sheet.show()
+    }
     private var subtitleTarget: String? = null
 
     private val subtitleView: TextView by lazy {
@@ -2135,13 +2172,14 @@ class ViewerHost : Activity(), PlayerController.Listener {
 
     private fun loadSubtitles() {
         val file = subtitleFile(asset.id)
+        subtitleOffsetMs = getSharedPreferences("vails_subsync", MODE_PRIVATE).getInt(asset.id, 0)
         cues = if (asset.kind == AssetKind.VIDEO && file.exists()) Subtitles.parse(file.readText()) else emptyList()
         subtitleView.visibility = View.GONE
     }
 
     private fun showCue(positionMs: Long) {
         if (cues.isEmpty() || inPip()) return
-        val text = Subtitles.textAt(cues, positionMs)
+        val text = Subtitles.textAt(cues, positionMs - subtitleOffsetMs)
         if (subtitleView.text.toString() != text) subtitleView.text = text
         subtitleView.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
     }
@@ -2287,12 +2325,38 @@ class ViewerHost : Activity(), PlayerController.Listener {
         inspectorSheet.show(content) { inspector.dispose() }
     }
 
+    /** Aksi utama; sisanya ada di "Menu lengkap". */
     private fun showMenu(anchor: View) {
+        val key = asset.id.removePrefix("dl-")
+        val favorites = getSharedPreferences("vails_favorites", MODE_PRIVATE)
+        val saved = favorites.getBoolean(key, false)
+        fun action(icon: Int, label: String, id: Int) = Action(icon, label) { runMenu(id) }
+        ActionSheet.show(this, listOf(
+            Action(if (saved) R.drawable.ic_line_heart_filled else R.drawable.ic_line_heart, if (saved) "Hapus favorit" else "Favorit") {
+                favorites.edit().putBoolean(key, !saved).apply()
+                toast(if (saved) "Dihapus dari favorit" else "Ditambahkan ke favorit")
+            },
+            action(R.drawable.ic_line_share, "Bagikan", 7),
+            action(R.drawable.ic_line_open, "Buka dengan aplikasi lain", 10),
+            action(R.drawable.ic_line_edit, "Kirim ke Editor", 6),
+            action(R.drawable.ic_line_convert, "Kirim ke Converter", 5),
+            Action(R.drawable.ic_line_album, "Sematkan di Album") {
+                com.vails.core.album.AlbumRepository.setPinned(this, listOf(asset.id), true)
+                toast("Disematkan di Album")
+            },
+            action(R.drawable.ic_line_info, "File Inspector", 1),
+            action(R.drawable.ic_line_edit, "Ganti nama", 16),
+            action(R.drawable.ic_line_trash, "Pindahkan ke Sampah", 17),
+            Action(R.drawable.ic_line_menu, "Menu lengkap") { showFullMenu() },
+        )) {}
+    }
+
+    private fun showFullMenu() {
         val groups = listOfNotNull(
             "Tampilan" to setOf(8, 18, 19, 12, 15),
             ("Pemutaran" to setOf(26, 27, 20, 21, 29)).takeIf { asset.kind != AssetKind.PHOTO },
-            "Subtitle & Catatan" to setOf(22, 23, 3, 9, 14, 4),
-            "Gestur" to setOf(2),
+            "Subtitle & Catatan" to setOf(22, 23, 31, 3, 9, 14, 4),
+            "Gestur" to setOf(2, 30),
             "Berkas & Integrasi" to setOf(1, 10, 6, 5, 7, 16, 17, 24, 25),
             "Sistem" to setOf(13, 11),
         )
@@ -2333,6 +2397,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (asset.kind == AssetKind.VIDEO) {
             entries.add(22 to "Muat subtitle SRT/VTT")
             if (cues.isNotEmpty()) entries.add(23 to "Hapus subtitle")
+            if (cues.isNotEmpty()) entries.add(31 to "Sinkronkan subtitle")
         }
         if (asset.kind == AssetKind.PHOTO) {
             entries.add(24 to "Sensor & pipet warna")
@@ -2341,11 +2406,18 @@ class ViewerHost : Activity(), PlayerController.Listener {
         entries.add(16 to "Ganti nama")
         entries.add(17 to "Pindahkan ke Sampah")
         entries.add(11 to "Kembali")
+        entries.add(30 to "Geser dan tekan")
         entries.retainAll { it.first in ids }
         VailsDialog.Builder(this)
             .setTitle(title)
             .setItems(entries.map { it.second }.toTypedArray()) { _, which ->
-            when (entries[which].first) {
+            runMenu(entries[which].first)
+            }
+            .show()
+    }
+
+    private fun runMenu(id: Int) {
+            when (id) {
                 1 -> showInspector()
                 16 -> renameCurrent()
                 22 -> pickSubtitle()
@@ -2367,6 +2439,8 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 21 -> showSleepTimer()
                 17 -> trashCurrent()
                 2 -> showZoneSettings()
+                30 -> SwipeGestures.showSettings(this)
+                31 -> showSubtitleSync()
                 3 -> importTranscript()
                 4 -> if (markers.isEmpty()) toast("Belum ada penanda") else showMarkerList()
                 5 -> {
@@ -2408,8 +2482,6 @@ class ViewerHost : Activity(), PlayerController.Listener {
                     applyInsets()
                 }
             }
-            }
-            .show()
     }
 
     private fun showZoneSettings() {
