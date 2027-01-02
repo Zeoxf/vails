@@ -24,6 +24,7 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
     var zoomEnabled = true
     var onSingleTap: (() -> Unit)? = null
     var onDoubleTap: ((Zone, Float, Float) -> Unit)? = null
+    var onLongPress: (() -> Unit)? = null
     var onZoomChanged: ((Float) -> Unit)? = null
 
     var scale = 1f
@@ -84,6 +85,10 @@ class ZoomLayout(context: Context) : FrameLayout(context) {
 
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onLongPress(e: MotionEvent) {
+            if (!scaleDetector.isInProgress) onLongPress?.invoke()
+        }
 
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             onSingleTap?.invoke()

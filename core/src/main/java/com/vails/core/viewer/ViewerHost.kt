@@ -406,6 +406,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
                 if (isZoomed) animateReset() else perform(GestureZonePrefs.get(this@ViewerHost, zone), x, y)
             }
             onZoomChanged = { s -> handleZoomChanged(s) }
+            // Tekan lama: mode imersif (ChromeController menyembunyikan kontrol dan bar sistem).
+            onLongPress = {
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                if (chrome.visible) chrome.hide() else chrome.poke()
+            }
         }
         root.addView(zoom, FrameLayout.LayoutParams(match, match))
 
@@ -637,7 +642,11 @@ class ViewerHost : Activity(), PlayerController.Listener {
         chrome = ChromeController(this, listOf(microPill, bottomHost) + backdrop.views).also {
             it.policy = { chromePolicy() }
             it.slides = mapOf<View, Float>(microPill to -dp(8).toFloat(), bottomHost to dp(12).toFloat())
-            it.onVisibilityChanged = { shown -> applyImmersive(!shown); if (shown) backdrop.request() }
+            it.onVisibilityChanged = { shown ->
+                applyImmersive(!shown)
+                titleView.visibility = if (shown) View.VISIBLE else View.GONE
+                if (shown) backdrop.request()
+            }
         }
 
         // urutan fokus TalkBack (§9): pill → stage → dock
@@ -970,12 +979,21 @@ class ViewerHost : Activity(), PlayerController.Listener {
         if (visible) chrome.poke() else chrome.hide()
     }
 
-    private fun flashTitle(text: String) {
-        main.removeCallbacks(hideTitle)
-        if (GestureZonePrefs.redact(this)) { titleView.visibility = View.GONE; return }
-        titleView.text = text
+    /** Header ringkas: avatar, nama disamarkan, dan tombol tutup di sisi kanan. */
+    @Suppress("ClickableViewAccessibility")
+    private fun showHeader() {
+        titleView.text = "(disamarkan)"
+        titleView.gravity = Gravity.CENTER_VERTICAL
+        titleView.compoundDrawablePadding = dp(10)
+        titleView.minWidth = resources.displayMetrics.widthPixels - dp(32)
+        titleView.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_line_avatar_a, 0, R.drawable.ic_line_close, 0)
+        titleView.contentDescription = "Tutup Viewer"
+        titleView.setOnClickListener(null)
+        titleView.setOnTouchListener { v, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP && e.x > v.width - dp(56)) finishAfterTransition()
+            true
+        }
         titleView.visibility = View.VISIBLE
-        main.postDelayed(hideTitle, 2000)
     }
 
     private val hideTitle = Runnable { titleView.visibility = View.GONE }
@@ -1264,7 +1282,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         renderer = null
         player.release()
         player.clearAB()
-        player.changeLoopMode(PlayerController.LoopMode.OFF)
+        player.changeLoopMode(if (a.kind == AssetKind.VIDEO) PlayerController.LoopMode.ONE else PlayerController.LoopMode.OFF)
         mediaHolder.removeAllViews()
         zoom.resetZoom()
         markers = emptyList()
@@ -1285,7 +1303,7 @@ class ViewerHost : Activity(), PlayerController.Listener {
         // Handoff/share lewat router butuh resolver yang mengenal aset sementara (belum ada di indeks).
         router.assetResolver = AssetResolver { id -> if (id == asset.id) asset else Library.index.resolve(id) }
 
-        flashTitle(a.title)
+        showHeader()
         counterView.text = if (playlist.size > 1) "${index + 1}/${playlist.size}" else ""
         updateTypeBadge()
         updateRedactChip()
@@ -2270,6 +2288,21 @@ class ViewerHost : Activity(), PlayerController.Listener {
     }
 
     private fun showMenu(anchor: View) {
+        val groups = listOfNotNull(
+            "Tampilan" to setOf(8, 18, 19, 12, 15),
+            ("Pemutaran" to setOf(26, 27, 20, 21, 29)).takeIf { asset.kind != AssetKind.PHOTO },
+            "Subtitle & Catatan" to setOf(22, 23, 3, 9, 14, 4),
+            "Gestur" to setOf(2),
+            "Berkas & Integrasi" to setOf(1, 10, 6, 5, 7, 16, 17, 24, 25),
+            "Sistem" to setOf(13, 11),
+        )
+        VailsDialog.Builder(this)
+            .setTitle("Menu")
+            .setItems(groups.map { it.first }.toTypedArray()) { _, i -> showMenuGroup(groups[i].first, groups[i].second) }
+            .show()
+    }
+
+    private fun showMenuGroup(title: String, ids: Set<Int>) {
         val entries = ArrayList<Pair<Int, String>>()
         entries.add(1 to "File Inspector")
         entries.add(2 to "Zona gestur…")
@@ -2308,8 +2341,9 @@ class ViewerHost : Activity(), PlayerController.Listener {
         entries.add(16 to "Ganti nama")
         entries.add(17 to "Pindahkan ke Sampah")
         entries.add(11 to "Kembali")
+        entries.retainAll { it.first in ids }
         VailsDialog.Builder(this)
-            .setTitle("Menu")
+            .setTitle(title)
             .setItems(entries.map { it.second }.toTypedArray()) { _, which ->
             when (entries[which].first) {
                 1 -> showInspector()
